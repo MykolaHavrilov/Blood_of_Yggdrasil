@@ -6,7 +6,7 @@
 // ============================================================
 
 (function (RPG) {
-  const { $, el, noteP, link, button, fmtNum, showMsg, journalReward, showChronicle, showFieldLoot } = RPG.ui;
+  const { $, el, noteP, link, button, fmtNum, showMsg, journalReward, showChronicle, showFieldLoot, noticeDialog } = RPG.ui;
   RPG.gameParts = RPG.gameParts || {};
 
   RPG.gameParts.places = function (G) {
@@ -14,12 +14,13 @@
     // Функції з page-game.js та інших частин — через G (частини підключаються по черзі, тому не напряму)
     const renderAll = (...args) => G.renderAll(...args);
     const renderShop = (...args) => G.renderShop(...args);
+    const renderPlace = (...args) => G.renderPlace(...args);
 
     // Темний ліс: зворотний бік Центральної брами
     function renderDarkGate() {
       place.append(noteP(locData.description));
       place.append(noteP("Тут не б'ються. Звідси — дороги до всіх місць Темного лісу (Мапа). Щоб повернутися в Дубову Заставу, гукніть капітана варти."));
-      renderNpc(place, "captain");
+      renderNpcCard(place, "captain");
       const row = el("div", "row");
       row.append(link("Мапа Темного лісу", "maps.html"));
       place.append(row);
@@ -90,7 +91,7 @@
       place.append(noteP(
         `Сюди повертаються загиблі. Відроджені мають ${Math.round(RPG.RESPAWN_HP_PCT * 100)}% здоров'я та 0% мани — ` +
         "відновіться зіллям або вирушайте відпочити в Домівку."));
-      renderNpc(place, "nun");
+      renderNpcCard(place, "nun");
       G.renderAlchemyRow(place, "temple");       // Алхімічний станок Храму — свій казан (alchemy.js)
       const sh = RPG.shamanState(save).stage;
       if (sh >= 1 && sh <= 4) renderRenouncer(place);
@@ -150,9 +151,32 @@
     let springWaking = false;      // сферу щойно поклали — 5 секунд «нічого не відбувається»
     // --- Відречений у тіні за вівтарем (секретний квест «Шлях відреченого» → Шаман потойбіччя) ---
     function renderRenouncer(box) {
+      const card = el("div", "stack npc-card");
+      card.append(RPG.ui.npcHead("npc_renouncer", "Відречений"));
+      const row = el("div", "row npc-actions");
+      row.append(button("Поговорити з Відреченим", "wf wf-button npc-talk-btn", () => {
+        document.querySelector(".npc-window")?.remove();
+        const { dlg, closeBtn } = noticeDialog("npc-window", () => renderAll());
+        const body = el("div", "npc-dialog");
+        dlg.append(closeBtn("Закрити розмову"), body);
+        renouncerTalk(body, () => dlg.close());
+        document.body.append(dlg);
+        dlg.showModal();
+      }));
+      card.append(row);
+      box.append(card);
+    }
+    // Розмова з Відреченим (у вікні); done — закрити вікно після дії (екран перемалюється)
+    function renouncerTalk(card, done) {
+      const renderAll = done;
+      // відмова — у самому вікні (повідомлення внизу екрана сховане під ним); успіх — як завжди, після закриття вікна
+      const showMsg = (m, text, error) => {
+        if (!error) { RPG.ui.showMsg(m, text); return; }
+        card.querySelector(".npc-result")?.remove();
+        card.insertBefore(el("p", "npc-result is-error", text), card.children[1] || null);
+      };
       const S = RPG.SHAMAN;
       const info = RPG.shamanInfo(save);
-      const card = el("div", "stack explore-card");
       card.append(RPG.ui.npcHead("npc_renouncer", "Відречений"));
       card.append(el("p", null, "У тіні за вівтарем, де не дістає світло свічок, стоїть чоловік у запиленому плащі. " +
         "Темні візерунки на його шкірі ледь помітно ворушаться, коли він говорить."));
@@ -213,7 +237,6 @@
           renderAll();
         });
       }
-      box.append(card);
     }
 
     function renderCourtyard(box) {
@@ -418,6 +441,53 @@
       }
     };
 
+    // ---------- Картка NPC на сторінці: портрет з ім'ям, «Поговорити з …» (розмова — у вікні поверх екрана) ----------
+    // і, якщо в NPC можна щось купити, — «Лавка» («Навчання» в Тренера): товари розкриваються під кнопками, повторний натиск ховає.
+    // npcId — з data/npcs.js; для NPC без розмови (Гільдія авантюристів) — будь-який ключ і opts.portrait / opts.name.
+    // opts: { shop(box) — що показати в лавці, shopLabel — назва кнопки (за замовчуванням «Лавка») }
+    const shopOpen = new Set();          // у кого зараз розкрита лавка (лишається між перемальовуваннями екрана)
+    function renderNpcCard(box, npcId, opts = {}) {
+      const npc = RPG.NPCS[npcId];
+      const card = el("div", "stack npc-card");
+      card.append(RPG.ui.npcHead(opts.portrait || npc?.portrait, opts.name || npc?.name, npc?.counter?.(save) || ""));
+      if (npc?.counter) {                                      // лічильник доручення (Скрудж) — щосекунди
+        const t = setInterval(() => {
+          const c = card.querySelector(".npc-counter");
+          if (!card.isConnected || !c) { clearInterval(t); return; }
+          c.textContent = npc.counter(save);
+        }, 1000);
+      }
+      const row = el("div", "row npc-actions");
+      if (npc) row.append(button(npc.talk || "Поговорити", "wf wf-button npc-talk-btn", () => showNpcWindow(npcId)));
+      const open = !!opts.shop && shopOpen.has(npcId);
+      if (opts.shop) {
+        const b = button(opts.shopLabel || "Лавка", "wf " + (open ? "wf-button is-selected" : "wf-secondary") + " npc-shop-btn", () => {
+          if (open) shopOpen.delete(npcId); else shopOpen.add(npcId);
+          renderPlace();
+        });
+        b.setAttribute("aria-expanded", String(open));
+        row.append(b);
+      }
+      card.append(row);
+      box.append(card);
+      if (open) {
+        const shop = el("div", "stack npc-shop");
+        opts.shop(shop);
+        box.append(shop);
+      }
+    }
+    // Розмова з NPC — у вікні поверх екрана; після закриття екран перемальовується (золото, квести…)
+    function showNpcWindow(npcId) {
+      document.querySelector(".npc-window")?.remove();
+      const { dlg, closeBtn } = noticeDialog("npc-window", () => renderAll());
+      const body = el("div");
+      const draw = () => { body.replaceChildren(); renderNpc(body, npcId, { rerender: draw }); };
+      dlg.append(closeBtn("Закрити розмову"), body);
+      draw();
+      document.body.append(dlg);
+      dlg.showModal();
+    }
+
     // opts.rerender — що перемалювати після репліки (розмова у вікні); без нього — увесь екран
     function renderNpc(box, npcId, opts = {}) {
       const npc = RPG.NPCS[npcId];
@@ -457,17 +527,18 @@
     }
 
     function renderTavern() {
-      renderNpc(place, "ostap");
-      place.append(noteP(
-        `${locData.merchant || "Торговець"} продає за ${Math.round(RPG.SHOP_SELL_RATE * RPG.shopPriceMult(save) * 100)}% вартості, ` +
-        `а купує за ${Math.round(RPG.shopBuyRate(save) * 100)}%. Великі та чарівні зілля тут не купиш — лише здобути в бою.`));
-      renderShop(place, locData.shop || []);
-      G.renderFlaskShop(place, { byLevel: true, noGold: true });   // колби тірів, відкритих Алхімією (alchemy.js)
+      renderNpcCard(place, "ostap", { shop: b => {
+        b.append(noteP(
+          `${locData.merchant || "Торговець"} продає за ${Math.round(RPG.SHOP_SELL_RATE * RPG.shopPriceMult(save) * 100)}% вартості, ` +
+          `а купує за ${Math.round(RPG.shopBuyRate(save) * 100)}%. Великі та чарівні зілля тут не купиш — лише здобути в бою.`));
+        renderShop(b, locData.shop || []);
+        G.renderFlaskShop(b, { byLevel: true, noGold: true });   // колби тірів, відкритих Алхімією (alchemy.js)
+      } });
       const row = el("div", "row");
       row.append(link("Мапа", "maps.html"));
       place.append(row);
     }
 
-    return { renderDarkGate, portalOpen, portalCard, renderPortalPlace, renderCityGate, renderTemple, renderNpc, npcCtx, npcResult, renderTavern };
+    return { renderDarkGate, portalOpen, portalCard, renderPortalPlace, renderCityGate, renderTemple, renderNpc, renderNpcCard, showNpcWindow, npcCtx, npcResult, renderTavern };
   };
 })(window.RPG);

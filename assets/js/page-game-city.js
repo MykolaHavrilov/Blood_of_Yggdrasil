@@ -13,7 +13,7 @@
     const { save, place, locData, msg, npcCtx, npcResult } = G;
     // Функції з page-game.js та інших частин — через G (частини підключаються по черзі, тому не напряму)
     const renderGuild = (...args) => G.renderGuild(...args);
-    const renderNpc = (...args) => G.renderNpc(...args);
+    const renderNpcCard = (...args) => G.renderNpcCard(...args);   // портрет + «Поговорити з …» (вікно) + «Лавка» (page-game-places.js)
     const renderRestDistrict = (...args) => G.renderRestDistrict(...args);
     const renderPlace = (...args) => G.renderPlace(...args);
     const renderAll = (...args) => G.renderAll(...args);
@@ -60,7 +60,7 @@
           }));
         }
         else if (d.id === "trade") renderTradeDistrict(box);
-        else if (d.id === "north") renderNpc(box, "captain");
+        else if (d.id === "north") renderNpcCard(box, "captain");
         else if (d.id === "center") renderTownHall(box);
         else if (d.id === "rest") renderRestDistrict(box);
         else if (d.id === "forges") {                                               // Свартгард: знаряддя двергів і філіал Торгової гільдії (колби)
@@ -105,10 +105,10 @@
           return;
         }
         renderTradeGuild(box);
-        G.renderFlaskShop(box, { noGold: true });
         return;
       }
-      renderNpc(box, "kuzma");
+      // Лавка Кузьми (знаряддя для кузні й книга) — лише героям з професією
+      renderNpcCard(box, "kuzma", RPG.hasCraftAccess(save) ? { shop: b => renderToolShop(b) } : {});
       // Кузня Гільдії ремісників: ковадло Кузьми за плату (craft.js → GUILD_FORGE)
       {
         const fr = el("div", "shop-row tool-row fbook-row guild-forge-row");
@@ -134,8 +134,6 @@
         fr.append(info, button("До Рунного горна", "wf wf-button", () => showRuneForge()));
         box.append(fr);
       }
-      if (!RPG.hasCraftAccess(save)) return;
-      renderToolShop(box);
     }
 
     // Знаряддя від Кузьми — одразу стають у кузню вашого дому
@@ -170,23 +168,11 @@
       }
       box.append(row);
     }
-    // Брокк і Ейтрі (data/npcs.js) — дві кнопки «Поговорити»; розмова відкривається у вікні поверх екрана
+    // Брокк і Ейтрі (data/npcs.js) — дві картки з кнопкою «Поговорити»; розмова відкривається у вікні поверх екрана
     function renderBrothers(box) {
-      const row = el("div", "row brothers-row");
-      for (const [id, label] of [["brokk", "Поговорити з Брокком"], ["eitri", "Поговорити з Ейтрі"]]) {
-        row.append(button(label, "wf wf-button", () => showNpcWindow(id)));
-      }
+      const row = el("div", "brothers-row");
+      for (const id of ["brokk", "eitri"]) renderNpcCard(row, id);
       box.append(row);
-    }
-    function showNpcWindow(npcId) {
-      document.querySelector(".npc-window")?.remove();
-      const { dlg, closeBtn } = noticeDialog("npc-window", () => renderAll());
-      const body = el("div");
-      const draw = () => { body.replaceChildren(); renderNpc(body, npcId, { rerender: draw }); };
-      dlg.append(closeBtn("Закрити розмову"), body);
-      draw();
-      document.body.append(dlg);
-      dlg.showModal();
     }
     // Вибір дії на початку — три шляхи вогню
     function showSvarogChoice() {
@@ -470,13 +456,16 @@
     }
 
     function renderTradeGuild(box) {
-      renderNpc(box, "scrooge");
+      renderNpcCard(box, "scrooge", { shop: b => scroogeShop(b) });
+    }
+    function scroogeShop(box) {
       box.append(noteP(`Скрудж продає речі 3 виду (з ${RPG.TRADE_MIN_LEVEL} рівня, для зброї — володіння 20) ` +
         `за ${+(RPG.TRADE_PRICE_MULT * RPG.shopPriceMult(save)).toFixed(2)}× від їхньої вартості, а купує будь-що за ${Math.round(RPG.shopBuyRate(save) * 100)}%.`));
       // Провал доручення Скруджа: ціни в усіх крамницях дорожчі, доки не куплено на SCROOGE.penaltyNeed (quests.js)
       if (RPG.shopPriceMult(save) > 1) box.append(el("p", "status", `Скрудж ображений: ціни в усіх крамницях і лавках усіх світів — +${Math.round((RPG.shopPriceMult(save) - 1) * 100)}%, ` +
         `доки ви не придбаєте в торговців Торгової гільдії речей на ${fmtNum(RPG.SCROOGE.penaltyNeed)} золота.`));
       renderShop(box, RPG.tradeStock(), { priceOf: RPG.tradePrice, buy: RPG.buyFromTrade, stock: true });
+      G.renderFlaskShop(box, { noGold: true });
     }
 
     // --- Мерія: Дошка оголошень (найм у групу) ---
@@ -497,33 +486,37 @@
           memberTabs(mt, save, npcCtx.member, i => { npcCtx.member = i; npcResult.steward = null; renderPlace(); });
           box.append(mt);
         }
-        renderNpc(box, "steward");
-        // Книга «Кров Іггдрасиля — Боги пантеонів» — продається власникам дому (data/books.js → GODS_BOOK)
-        if (RPG.GODS_BOOK) {
-          const B = RPG.GODS_BOOK, has = RPG.hasGodsBook(save), owner = (save.houses || []).length > 0;
-          const r = el("div", "shop-row tool-row fbook-row");
-          const info = el("div", "tool-info");
-          info.append(el("strong", null, `Книга «${B.title}»`), el("small", null, has
-            ? "Книга ваша — читати її можна в бібліотеці свого дому."
-            : owner ? "Довідник Мерії про богів Ірію, Асгарду й сили темряви. Ляже на полицю бібліотеки у вашому домі."
-            : "Мерія продає цей довідник лише власникам дому в Заставі (Спальний район)."));
-          r.append(info);
-          if (has) r.append(el("span", "shop-price tool-have", "✓ ваша"));
-          else {
-            const b = button(`Купити · ${fmtNum(B.price)} зол.`, "wf wf-button", async () => {
-              const res = RPG.buyGodsBook(save);
-              if (!res.ok) { showMsg(msg, res.reason, true); return; }
-              await RPG.saveGame(save);
-              showMsg(msg, `Куплено книгу «${res.name}». −${fmtNum(res.price)} золота. Вона вже на полиці бібліотеки вашого дому.`);
-              renderAll();
-            });
-            b.disabled = !owner || save.character.gold < B.price;
-            r.append(b);
-          }
-          box.append(r);
-        }
+        // Лавка Захара — книга «Кров Іггдрасиля — Боги пантеонів», продається власникам дому (data/books.js → GODS_BOOK)
+        renderNpcCard(box, "steward", RPG.GODS_BOOK ? { shop: b => stewardShop(b) } : {});
         return;
       }
+      hallBoard(box);
+    }
+    function stewardShop(box) {
+      const B = RPG.GODS_BOOK, has = RPG.hasGodsBook(save), owner = (save.houses || []).length > 0;
+      const r = el("div", "shop-row tool-row fbook-row");
+      const info = el("div", "tool-info");
+      info.append(el("strong", null, `Книга «${B.title}»`), el("small", null, has
+        ? "Книга ваша — читати її можна в бібліотеці свого дому."
+        : owner ? "Довідник Мерії про богів Ірію, Асгарду й сили темряви. Ляже на полицю бібліотеки у вашому домі."
+        : "Мерія продає цей довідник лише власникам дому в Заставі (Спальний район)."));
+      r.append(info);
+      if (has) r.append(el("span", "shop-price tool-have", "✓ ваша"));
+      else {
+        const b = button(`Купити · ${fmtNum(B.price)} зол.`, "wf wf-button", async () => {
+          const res = RPG.buyGodsBook(save);
+          if (!res.ok) { showMsg(msg, res.reason, true); return; }
+          await RPG.saveGame(save);
+          showMsg(msg, `Куплено книгу «${res.name}». −${fmtNum(res.price)} золота. Вона вже на полиці бібліотеки вашого дому.`);
+          renderAll();
+        });
+        b.disabled = !owner || save.character.gold < B.price;
+        r.append(b);
+      }
+      box.append(r);
+    }
+    // Дошка оголошень біля Мерії (найм у групу)
+    function hallBoard(box) {
       if (!RPG.isHiringOpen(save)) {
         box.append(el("p", "board-closed", "Біля Мерії стоїть Дошка оголошень: авантюристи шукають собі напарників. Та чужинцеві тут ніхто не довіряє — " +
           `спершу доведіть, що на вас можна покластися: особливе завдання «${RPG.EXPLORE.name}» в Артеміди, адміністратора Гільдії авантюристів ` +

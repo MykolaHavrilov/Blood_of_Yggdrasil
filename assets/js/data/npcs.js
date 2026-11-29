@@ -3,6 +3,7 @@
 //
 // Кожен NPC: name, portrait (assets/images/npc/<portrait>.webp — якщо картинки
 // немає, показується лише текст), nodes — вузли розмови.
+// talk — підпис кнопки на сторінці («Поговорити з …»); розмова відкривається у вікні (page-game-places.js → renderNpcCard)
 // Вузол: { text, replies: [{ text, to, action, show }] }
 //   text   — рядок або функція (save, ctx) → рядок
 //   to     — до якого вузла перейти (за замовчуванням "start")
@@ -36,6 +37,7 @@
     ostap: {
       name: "Шинкар Остап",
       portrait: "npc_ostap",
+      talk: "Поговорити з Остапом",
       nodes: {
         start: {
           text: save => `Остап протирає кухоль і киває вам. «Заходь, ${g(save, "мандрівнику", "мандрівнице")}! Ти ж із тих, кого Перун прислав? ` +
@@ -85,6 +87,7 @@
     nun: {
       name: "Сестра Ївга",
       portrait: "npc_nun",
+      talk: "Поговорити з сестрою Ївгою",
       nodes: {
         start: {
           text: save => "Жриця в сірому вбранні підкладає дубове гілля у священний вогонь. " +
@@ -136,6 +139,7 @@
     steward: {
       name: "Розпорядник Захар Вергун",
       portrait: "npc_steward",
+      talk: "Поговорити із Захаром",
       nodes: {
         start: {
           text: "За широким столом, заваленим сувоями, сидить сивий чоловік у зеленому каптані. «Захар Вергун, розпорядник Мерії. Слухаю вас.»",
@@ -257,6 +261,7 @@
   NPCS.scrooge = {
     name: "Скрудж, управляючий Торгової гільдії",
     portrait: "npc_scrooge",
+    talk: "Поговорити зі Скруджем",
     counter: save => RPG.scroogeCounter(save),        // ліворуч від імені: покупки, корони й час, продаж
     nodes: {
       start: {
@@ -335,6 +340,7 @@
   NPCS.rest_steward = {
     name: "Управитель Спального району Тиміш Дубчак",
     portrait: "npc_rest_steward",
+    talk: "Поговорити з Тимошем",
     nodes: {
       start: {
         text: save => RPG.houseOf(save, "oak")
@@ -360,6 +366,7 @@
   NPCS.kuzma = {
     name: "Коваль Кузьма, майстер Гільдії ремісників",
     portrait: "npc_kuzma",
+    talk: "Поговорити з Кузьмою",
     nodes: {
       start: {
         text: save => RPG.hasCraftAccess(save)
@@ -393,6 +400,7 @@
   NPCS.captain = {
     name: "Капітан Северин Залізняк",
     portrait: "npc_captain",
+    talk: "Поговорити з капітаном Северином",
     nodes: {
       start: {
         text: save => outside(save)
@@ -446,6 +454,7 @@
   NPCS.brokk = {
     name: "Брокк, коваль-дверг",
     portrait: "npc_brokk",
+    talk: "Поговорити з Брокком",
     nodes: {
       start: {
         text: "Рудобородий дверг спирається на руків'я молота й довго мовчить. «Брокк. Тієї купи брухту, що стерегла наше горно, більше немає. " +
@@ -472,6 +481,7 @@
   NPCS.eitri = {
     name: "Ейтрі, коваль-дверг",
     portrait: "npc_eitri",
+    talk: "Поговорити з Ейтрі",
     nodes: {
       start: {
         text: save => `Сивий дверг із кліщами в руці всміхається в бороду. «А ось і ${g(save, "наш визволитель", "наша визволителька")}! Ейтрі, до ваших послуг. ` +

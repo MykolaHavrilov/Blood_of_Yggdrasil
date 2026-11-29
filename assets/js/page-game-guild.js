@@ -34,15 +34,19 @@
                           trainer: ["npc_trainer", "Брут, тренер гільдії"] };
       if (!GUILD_NPC[guildNpc]) guildNpc = "admin";
       const [pic, who] = GUILD_NPC[guildNpc];
-      npc.append(RPG.ui.npcHead(pic, who));   // портрет у рамці + табличка з ім'ям (game-common.js)
-      if (guildNpc === "admin") { giveRunePouch(); renderProfTalk(npc); renderQuestBoard(npc); }
-      else if (guildNpc === "trader") {
-        npc.append(noteP(
+      // Тадеуш і Брут — без розмов: лише «Лавка» / «Навчання», що розкривають товари й навички під кнопкою (page-game-places.js → renderNpcCard)
+      if (guildNpc === "admin") {
+        npc.append(RPG.ui.npcHead(pic, who));   // портрет у рамці + табличка з ім'ям (game-common.js)
+        giveRunePouch(); renderProfTalk(npc); renderQuestBoard(npc);
+      }
+      else if (guildNpc === "trader") G.renderNpcCard(npc, "guild_trader", { portrait: pic, name: who, shop: b => {
+        b.append(noteP(
           `Тадеуш, торговець гільдії, продає зброю 1–2 виду, шкіряну броню (2 вид), малі й середні зілля (за ${Math.round(RPG.SHOP_SELL_RATE * RPG.shopPriceMult(save) * 100)}% вартості), ` +
           `а купує будь-що за ${Math.round(RPG.shopBuyRate(save) * 100)}%.`));
-        renderShop(npc, RPG.GUILD_SHOP || []);
-        G.renderFlaskShop(npc, { byLevel: true, noGold: true });   // колби тірів, відкритих Алхімією (alchemy.js)
-      } else renderTrainer(npc);
+        renderShop(b, RPG.GUILD_SHOP || []);
+        G.renderFlaskShop(b, { byLevel: true, noGold: true });   // колби тірів, відкритих Алхімією (alchemy.js)
+      } });
+      else G.renderNpcCard(npc, "guild_trainer", { portrait: pic, name: who, shopLabel: "Навчання", shop: b => renderTrainer(b) });
       box.append(npc);
     }
 

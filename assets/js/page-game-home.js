@@ -14,7 +14,7 @@
     // Функції з page-game.js та інших частин — через G (частини підключаються по черзі, тому не напряму)
     const renderPlace = (...args) => G.renderPlace(...args);
     const renderAll = (...args) => G.renderAll(...args);
-    const renderNpc = (...args) => G.renderNpc(...args);
+    const renderNpcCard = (...args) => G.renderNpcCard(...args);   // портрет + «Поговорити з …» (вікно) + «Лавка» (page-game-places.js)
 
     function renderHome() {
       const per = RPG.regenPerTick(save);
@@ -527,8 +527,12 @@
     }
 
     // --- Спальний район: управитель продає дім на околиці ---
+    // Дім продається в «Лавці» Тиміша; коли дім уже ваш — «Увійти в дім» видно одразу, без лавки
     function renderRestDistrict(box) {
-      renderNpc(box, "rest_steward");
+      if (RPG.houseOf(save, "oak")) { renderNpcCard(box, "rest_steward"); houseShop(box); }
+      else renderNpcCard(box, "rest_steward", { shop: b => houseShop(b) });
+    }
+    function houseShop(box) {
       const key = "oak", conf = RPG.HOUSES[key], h = RPG.houseOf(save, key);
       const card = el("div", "stack house-card");
       if (!h) {
