@@ -489,10 +489,32 @@
     });
   }
 
+  // ---------- Доручення Скруджа (quests.js → SCROOGE): вікно, коли лічильник дійшов до мети чи час вийшов ----------
+  // Забирає відкладене повідомлення зі стану (scroogePopNote) — сейв після цього зберегти. true — вікно показано
+  function scroogeNotice(save) {
+    const note = RPG.scroogePopNote?.(save);
+    if (!note) return false;
+    const S = RPG.SCROOGE, f = n => fmtNum(n);
+    const pct = Math.round((S.penaltyMult - 1) * 100);
+    // вікно — трохи згодом: інакше той самий натиск Enter (покупка з поля кількості) одразу його закриває
+    const showNotice = (...a) => setTimeout(() => RPG.ui.showNotice(...a), 300);
+    if (note === "offer") showNotice("Скрудж кличе вас", ["Прикажчик Торгової гільдії наздоганяє вас: «Управляючий Скрудж хоче поговорити. Каже, у нього є для вас особливе доручення.»",
+      "Зайдіть до Скруджа в Торговий район Дубової Застави."]);
+    else if (note === "fail") showNotice("Доручення Скруджа провалено", [`Година минула, а ${S.kills} корон короля слайма Скрудж так і не побачив. Корони розсипались слизом у вашій торбі.`,
+      `Скрудж обурений і не розмовлятиме з вами, доки ви не придбаєте речей у торговців Торгової гільдії на ${f(S.penaltyNeed)} золота. ` +
+      `Поки умову не виконано, ціни в усіх крамницях і лавках усіх світів — на ${pct}% дорожчі.`]);
+    else if (note === "forgiven") showNotice("Скрудж готовий говорити", [`Ви витратили в Торговій гільдії ${f(S.penaltyNeed)} золота. Ціни в крамницях знову звичайні.`,
+      "Скрудж знову готовий з вами говорити й дає ще один шанс на особливе доручення."]);
+    else if (note === "rank") showNotice(`Ранг Торгової гільдії: «${S.rankName}»`, [`Ви продали Скруджу речей на ${f(S.sellNeed)} золота. Глава Торгової гільдії присвоює вам 1 ранг — «${S.rankName}».`,
+      `Відтепер усі торговці в усіх світах купують у вас речі за ${Math.round(S.rankSellRate * 100)}% ціни замість ${Math.round(RPG.SHOP_BUY_RATE * 100)}%.`]);
+    return true;
+  }
+
   // ---------- Шапка NPC з портретом (assets/images/npc/<portrait>.webp; без файлу — лише ім'я) ----------
   // Портрет — під круглою рамкою (ui/ui_portrait_frame.webp; «таємничі» — темна рамка), ім'я — на табличці (ui/ui_nameplate.webp)
   const NPC_DARK = new Set(["npc_stranger", "npc_renouncer"]);
-  function npcHead(portrait, name) {
+  // counter — лічильник ліворуч від імені (доручення Скруджа: «0/100 000»)
+  function npcHead(portrait, name, counter = "") {
     const head = el("div", "npc-head");
     const pic = el("span", "npc-pic" + (NPC_DARK.has(portrait) ? " is-dark" : ""));
     const img = new Image();
@@ -501,6 +523,7 @@
     img.src = RPG.asset(`assets/images/npc/${portrait}.webp`);
     pic.append(img);
     head.append(pic);
+    if (counter) head.append(el("span", "npc-counter", counter));
     if (name) head.append(el("strong", "npc-name", name));
     return head;
   }
@@ -2025,7 +2048,7 @@
 
     box.append(el("div", "tip-price", item.locked
       ? "Не продається, не викидається й не розбирається — лише в спільну скриню Домівки."
-      : `Ціна: ${fmtNum(item.price || 0)} зол. · продаж: ${fmtNum(RPG.refSellPrice(ref))} зол.` +
+      : `Ціна: ${fmtNum(item.price || 0)} зол. · продаж: ${fmtNum(RPG.refSellPrice(ref, ms))} зол.` +
         (item.noShop ? (item.profSet || RPG.tierBlueprintDef?.(ref?.id ?? ref) ? " · лише кування за кресленням" : item.tier === 3 ? " · продає лише Торгова гільдія" : " · не продається") : "")));
     return box;
   }
@@ -2041,7 +2064,7 @@
     return `зброя ${r(f.weapon)}, броня ${r(f.armor)}, біжутерія ${r(f.jewel)}`;
   }
 
-  RPG.ui = { guildFeeRange, scoreBox, showScore, showBuriedPage, hardcoreCheck, showGameOver, showGameOverPage, showEnding, showHardcoreLosses, gameOverContent, expeditionPanel, fmtHours, $, el, noteP, link, button, setBar, fmtNum, fmtDate, fmtStat, MSG_SEC, toastParent, raiseToasts, clearToasts, toastHost, showMsg, showNoGame, requireSave, showKeyPocket, showRunePouch, showLootFilter, renderFilterBtn, whenNoDialog, queueDialog, noticeClose, noticeDialog, showNotice, npcHead, journalReward, meetStranger, showParchment, BOOK, bookMotionOff, bookWide, bookBlobs, bookAnimUrl, playBookAnim, dropBookAnim, chronicleSection, showChronicle, forgeBookTable, forgeBookAuto, forgeBookSection, dataBookSection, openLibraryBook, showDataBook, showForgeBook, fieldLootAdd, showFieldLoot, TRAVEL_HREFS, blockLink, lockNavForTravel, unlockNavAfterTravel, showTravelBanner, showExpeditionBanner, startRegenTimer, itemLabel, rarityName, itemIcon, rarityTextClass, miniPlaceholder, fillItemCell, socketMarks, lockMark, lockButton, SLOT_SHORT, fillEquipCell, smallIcon, slotClass, renderHeroDoll, renderHeroGs, miniBar, renderPartyList, memberTabs, groupMemberTabs, classTreeLayout, showClassTree, renderHeroBars, expInfo, bindExpInfo, describeStats, describeEffect, useResultText, locImage, TYPE_NAMES, RARITY_NAMES, itemInfo, MSG_MAX };
+  RPG.ui = { guildFeeRange, scoreBox, showScore, showBuriedPage, hardcoreCheck, showGameOver, showGameOverPage, showEnding, showHardcoreLosses, gameOverContent, expeditionPanel, fmtHours, $, el, noteP, link, button, setBar, fmtNum, fmtDate, fmtStat, MSG_SEC, toastParent, raiseToasts, clearToasts, toastHost, showMsg, showNoGame, requireSave, showKeyPocket, showRunePouch, showLootFilter, renderFilterBtn, whenNoDialog, queueDialog, noticeClose, noticeDialog, showNotice, scroogeNotice, npcHead, journalReward, meetStranger, showParchment, BOOK, bookMotionOff, bookWide, bookBlobs, bookAnimUrl, playBookAnim, dropBookAnim, chronicleSection, showChronicle, forgeBookTable, forgeBookAuto, forgeBookSection, dataBookSection, openLibraryBook, showDataBook, showForgeBook, fieldLootAdd, showFieldLoot, TRAVEL_HREFS, blockLink, lockNavForTravel, unlockNavAfterTravel, showTravelBanner, showExpeditionBanner, startRegenTimer, itemLabel, rarityName, itemIcon, rarityTextClass, miniPlaceholder, fillItemCell, socketMarks, lockMark, lockButton, SLOT_SHORT, fillEquipCell, smallIcon, slotClass, renderHeroDoll, renderHeroGs, miniBar, renderPartyList, memberTabs, groupMemberTabs, classTreeLayout, showClassTree, renderHeroBars, expInfo, bindExpInfo, describeStats, describeEffect, useResultText, locImage, TYPE_NAMES, RARITY_NAMES, itemInfo, MSG_MAX };
   RPG.ui.classEmblem = classEmblem;
   RPG.ui.meetRenouncer = meetRenouncer;   // «Шлях відреченого»
 })(window.RPG);

@@ -506,6 +506,9 @@ button.shop-row:hover { border-color: var(--border-color); filter: brightness(1.
   border: 2px solid var(--border-color);
 }
 .npc-name { font-size: 1.05rem; color: var(--gold); }
+/* Лічильник ліворуч від імені NPC (доручення Скруджа: «0/100 000») */
+.npc-counter { flex: none; padding: 4px 10px; border: 1px solid var(--gold); border-radius: 4px; background: rgba(0, 0, 0, .35);
+  color: var(--gold); font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
 .npc-line { margin: 0; line-height: 1.5; font-style: italic; }
 .npc-result { margin: 0; padding: 6px 10px; border-left: 3px solid var(--gold); background: rgba(255, 255, 255, .04); }
 .npc-result.is-error { border-left-color: #c9564a; }

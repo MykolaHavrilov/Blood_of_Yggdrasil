@@ -1920,8 +1920,9 @@ function forgeMissing(house) {
   return Object.entries(FORGE_TOOLS).filter(([id, t]) => t.need && !tools[id]).map(([id]) => id);
 }
 
-function tradePrice(id) {
-  return Math.ceil((ITEMS[id]?.price || 0) * TRADE_PRICE_MULT);
+// save — провал доручення Скруджа робить усе на 20% дорожчим (quests.js → SCROOGE)
+function tradePrice(id, save) {
+  return Math.ceil((ITEMS[id]?.price || 0) * TRADE_PRICE_MULT * RPG.shopPriceMult(save));
 }
 function buyFromTrade(save, id, qty = 1) {
   if (save.location.map !== "city") return { ok: false, reason: "Торгова гільдія — у Дубовій Заставі, в Торговому районі." };
@@ -1929,11 +1930,12 @@ function buyFromTrade(save, id, qty = 1) {
   if (!tradeStock().includes(id)) return { ok: false, reason: "Скрудж цього не продає." };
   qty = Math.floor(Number(qty));
   if (!(qty >= 1 && qty <= BUY_MAX)) return { ok: false, reason: `Вкажіть кількість від 1 до ${BUY_MAX}.` };
-  const unit = tradePrice(id), price = unit * qty;
+  const unit = tradePrice(id, save), price = unit * qty;
   if (save.character.gold < price) return { ok: false, reason: `Не вистачає золота (потрібно ${price}).` };
   if (fitQty(save, id, qty) < qty) return { ok: false, reason: fullText(save, id, qty) };
   save.character.gold -= price;
   addItem(save, id, qty);
+  RPG.scroogeOnBuy?.(save, price, "scrooge");      // доручення Скруджа: лічильник покупок
   return { ok: true, price, qty, unit };
 }
 
@@ -1965,7 +1967,7 @@ function buyItem(save, id, qty = 1) {
   if (!shop.includes(id) || ITEMS[id]?.noShop) return { ok: false, reason: "Торговець цього не продає." };
   qty = Math.floor(Number(qty));
   if (!(qty >= 1 && qty <= BUY_MAX)) return { ok: false, reason: `Вкажіть кількість від 1 до ${BUY_MAX}.` };
-  const unit = RPG.shopSellPrice(id);
+  const unit = RPG.shopSellPrice(id, save);
   const price = unit * qty;
   if (save.character.gold < price) return { ok: false, reason: `Не вистачає золота (потрібно ${price}).` };
   if (fitQty(save, id, qty) < qty) return { ok: false, reason: fullText(save, id, qty) };
@@ -1986,11 +1988,17 @@ function sellItem(save, invIndex, qty = 1) {
   qty = Math.floor(Number(qty));
   if (!(qty >= 1)) return { ok: false, reason: "Вкажіть кількість від 1." };
   qty = Math.min(qty, entry.qty);
-  const price = RPG.refSellPrice(entry) * qty;   // рідкісніша річ — дорожча
+  const price = RPG.refSellPrice(entry, save) * qty;   // рідкісніша річ — дорожча; ранг торговця — дорожче
   entry.qty -= qty;
   if (entry.qty <= 0) save.inventory.splice(invIndex, 1);
   save.character.gold += price;
+  if (atScrooge(save)) RPG.scroogeOnSell?.(save, price);   // доручення Скруджа: лічильник продажу
   return { ok: true, id: entry.id, qty, price, ref: entry };
+}
+
+// Чи герой зараз у Торговій гільдії Скруджа (Дубова Застава, Торговий район)
+function atScrooge(save) {
+  return save.location?.map === "city" && RPG.whereIs?.(save)?.spot === "trade" && save.character.level >= TRADE_MIN_LEVEL;
 }
 
 // Що з інвентаря піде в «Продати все»: усе з відкритим замком, крім квестових предметів, ключів, мішечків на пояс
@@ -2001,7 +2009,7 @@ function sellAllCandidates(save) {
     const item = ITEMS[entry?.id];
     if (!item || item.quest || item.type === "quest" || item.pocket === "keys" || item.type === "pouch" || item.locked) return;
     if (isItemLocked(entry)) return;
-    out.push({ entry, index, price: RPG.refSellPrice(entry) * (entry.qty || 1) });
+    out.push({ entry, index, price: RPG.refSellPrice(entry, save) * (entry.qty || 1) });
   });
   return out;
 }
@@ -2066,7 +2074,7 @@ Object.assign(RPG, {
   RUNE_POUCH, runeCap, runeAmount, canGetRunePouch, grantRunePouch, migrateRunePouch, runePouchList, runeIds,
   EMBER, syncEmbers, tickEmbers, emberNextOut, altarOf, altarPut, altarTake, altarSlotPrice, altarBuySlot,
   ADMIN_ARMOR_SETS, adminWeaponTypes, adminGearIds, adminGiveGear, INV_SIZE, invFree, fitQty, invSize, BELT_SLOTS, POUCH_DROP, beltOf, beltBonus, putOnBelt, takeFromBelt, rollPouchDrop,
-  TRADE_MIN_LEVEL, TRADE_PRICE_MULT, tradeStock, tradePrice, buyFromTrade, isDistrictOpen, districtLockText,
+  TRADE_MIN_LEVEL, TRADE_PRICE_MULT, tradeStock, tradePrice, buyFromTrade, atScrooge, isDistrictOpen, districtLockText,
   HOUSES, HOUSE_NAME_MAX, houseOf, houseHere, buyHouse, enterHouse,
   FORGE_PRICE, FORGE_TOOLS, hasCraftAccess, forgeHouse, buildForge, buyForgeTool, forgeMissing, hasForgeBook, buyForgeBook, hasGodsBook, buyGodsBook,
   WAREHOUSE_PRICE, CRAFT_CHESTS, CRAFT_CHEST_ALLOW_TEXT, parseCraftChest, chestAllows, chestsHere, buildWarehouse, buyCraftChest, sortToCraftChests,

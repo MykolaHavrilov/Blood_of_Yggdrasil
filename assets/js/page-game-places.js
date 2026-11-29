@@ -352,6 +352,32 @@
           "що береже мудрість поколінь, з глечиком біля ніг. Ви придивляєтеся: на його розкритих долонях — невеликий виступ у формі ромба.",
           to: "veles_yard" };
       },
+      // Особливе доручення Скруджа (quests.js → SCROOGE)
+      async scrooge_ask() {
+        RPG.scroogeAsk(save);
+        await RPG.saveGame(save);
+        return { to: "task" };
+      },
+      async scrooge_accept() {
+        const r = RPG.scroogeAccept(save);
+        if (!r.ok) return { text: `«${r.reason}»`, error: true };
+        await RPG.saveGame(save);
+        return { text: `Доручення взято: ${RPG.SCROOGE.kills} Королів слайм у Печері в лісі за 1 годину. Корони короля слайма падають, лише поки доручення триває. ` +
+          "Відлік — ліворуч від імені Скруджа і в журналі квестів на сторінці «Персонаж».", to: "hunt" };
+      },
+      async scrooge_turn() {
+        const r = RPG.scroogeTurnIn(save);
+        if (r.failed) RPG.ui.scroogeNotice(save);
+        if (!r.ok) { await RPG.saveGame(save); return { text: `«${r.reason}»`, error: true, to: r.failed ? "start" : "hunt" }; }
+        journalReward(save, `Доручення Скруджа виконано`, `Нагорода: ${fmtNum(r.gold)} золота.`);
+        await RPG.saveGame(save);
+        const S = RPG.SCROOGE;
+        RPG.ui.showNotice("Торгова гільдія", [`Після виконання наступної умови глава Торгової гільдії присвоїть вам 1 ранг — «${S.rankName}».`,
+          `Умова: продати Скруджу речей на ${fmtNum(S.sellNeed)} золота (лічильник — ліворуч від імені Скруджа). ` +
+          `Ранг дасть змогу продавати речі всім торговцям в усіх світах за ${Math.round(S.rankSellRate * 100)}% ціни замість ${Math.round(RPG.SHOP_BUY_RATE * 100)}%.`]);
+        return { text: `Скрудж перелічує корони, і вони одна за одною зникають у його скрині. +${fmtNum(r.gold)} золота. ` +
+          "«Схоже, з вами можна спробувати мати справу.»", to: "start" };
+      },
       // Квест «Збір вугілля» (quests.js → COAL)
       async coal_start() {
         const r = RPG.startCoal(save);
@@ -392,13 +418,22 @@
       }
     };
 
-    function renderNpc(box, npcId) {
+    // opts.rerender — що перемалювати після репліки (розмова у вікні); без нього — увесь екран
+    function renderNpc(box, npcId, opts = {}) {
       const npc = RPG.NPCS[npcId];
       const node = npc.nodes[npcNode[npcId]] || npc.nodes.start;
       const wrap = el("div", "npc-dialog");
-      wrap.append(RPG.ui.npcHead(npc.portrait, npc.name));   // портрет у рамці + табличка з ім'ям (game-common.js)
+      // портрет у рамці + табличка з ім'ям (game-common.js); npc.counter — лічильник ліворуч від імені (доручення Скруджа)
+      wrap.append(RPG.ui.npcHead(npc.portrait, npc.name, npc.counter?.(save) || ""));
+      if (npc.counter) {                                       // відлік часу доручення — щосекунди, поки розмова на екрані
+        const t = setInterval(() => {
+          const c = wrap.querySelector(".npc-counter");
+          if (!wrap.isConnected || !c) { clearInterval(t); return; }
+          c.textContent = npc.counter(save);
+        }, 1000);
+      }
       const res = npcResult[npcId];
-      if (res) wrap.append(el("p", "npc-result" + (res.error ? " is-error" : ""), res.text));
+      if (res?.text) wrap.append(el("p", "npc-result" + (res.error ? " is-error" : ""), res.text));
       const text = typeof node.text === "function" ? node.text(save, npcCtx) : node.text;
       wrap.append(el("p", "npc-line", text));
       const replies = el("div", "npc-replies");
@@ -414,7 +449,7 @@
           } else {
             npcNode[npcId] = r.to || "start";
           }
-          renderAll();
+          (opts.rerender || renderAll)();
         }));
       }
       wrap.append(replies);
@@ -424,8 +459,8 @@
     function renderTavern() {
       renderNpc(place, "ostap");
       place.append(noteP(
-        `${locData.merchant || "Торговець"} продає за ${Math.round(RPG.SHOP_SELL_RATE * 100)}% вартості, ` +
-        `а купує за ${Math.round(RPG.SHOP_BUY_RATE * 100)}%. Великі та чарівні зілля тут не купиш — лише здобути в бою.`));
+        `${locData.merchant || "Торговець"} продає за ${Math.round(RPG.SHOP_SELL_RATE * RPG.shopPriceMult(save) * 100)}% вартості, ` +
+        `а купує за ${Math.round(RPG.shopBuyRate(save) * 100)}%. Великі та чарівні зілля тут не купиш — лише здобути в бою.`));
       renderShop(place, locData.shop || []);
       G.renderFlaskShop(place, { byLevel: true, noGold: true });   // колби тірів, відкритих Алхімією (alchemy.js)
       const row = el("div", "row");

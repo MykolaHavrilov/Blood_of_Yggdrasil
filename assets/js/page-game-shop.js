@@ -25,7 +25,7 @@
       document.body.classList.add("buy-locked");
       setTimeout(() => document.body.classList.remove("buy-locked"), BUY_PAUSE_MS);
     }
-    // opts: { priceOf(id), buy(save, id, qty), stock: true — продавати й речі з позначкою noShop,
+    // opts: { priceOf(id, save), buy(save, id, qty), stock: true — продавати й речі з позначкою noShop,
     //        title — заголовок «Купити», noSell — без стовпця продажу, noGold — без рядка «Ваше золото» }
     function renderShop(box, shopIds, opts = {}) {
       const priceOf = opts.priceOf || RPG.shopSellPrice;
@@ -38,7 +38,7 @@
       for (const id of shopIds) {
         const item = RPG.ITEMS[id];
         if (!item || (item.noShop && !opts.stock)) continue;
-        const price = priceOf(id);
+        const price = priceOf(id, save);
         const r = el("button", "shop-row shop-info");
         r.type = "button";
         r.append(smallIcon(id), el("span", "shop-name", item.name));
@@ -50,6 +50,7 @@
           lockBuyButtons();
           const res = buyFn(save, id, qty);
           if (!res.ok) { showMsg(msg, res.reason, true); return; }
+          RPG.ui.scroogeNotice(save);                    // доручення Скруджа: лічильник покупок дійшов до мети
           await RPG.saveGame(save);
           showMsg(msg, `Куплено: ${item.name}${res.qty > 1 ? ` × ${res.qty}` : ""} за ${fmtNum(res.price)} золота.`);
           renderAll();
@@ -112,6 +113,7 @@
           if (!confirm(RPG.t ? RPG.t(q) : q)) return;
           const res = RPG.sellAll(save);
           if (!res.ok) { showMsg(msg, res.reason, true); return; }
+          RPG.ui.scroogeNotice(save);                    // доручення Скруджа: лічильник продажу дійшов до мети
           await RPG.saveGame(save);
           showMsg(msg, `Продано всі речі: ${fmtNum(res.count)} шт. (${res.kinds} клітинок) за ${fmtNum(res.gold)} золота.`);
           renderAll();
@@ -122,7 +124,7 @@
       }
       save.inventory.forEach((entry, index) => {
         const item = RPG.ITEMS[entry.id];
-        const unit = RPG.refSellPrice(entry);
+        const unit = RPG.refSellPrice(entry, save);
         const qtyAll = entry.qty || 1;
         const line = el("div", "sell-line");
         const r = el("button", "shop-row shop-info");
@@ -158,6 +160,7 @@
           RPG.popover.hide();
           const res = RPG.sellItem(save, index, qty);
           if (!res.ok) { showMsg(msg, res.reason, true); return; }
+          RPG.ui.scroogeNotice(save);
           await RPG.saveGame(save);
           showMsg(msg, `Продано: ${RPG.itemFullName(entry)}${res.qty > 1 ? ` × ${res.qty}` : ""} за ${fmtNum(res.price)} золота.`);
           renderAll();

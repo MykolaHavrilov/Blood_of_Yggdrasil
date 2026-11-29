@@ -216,6 +216,16 @@
       st.kills++;
       lines.push(`«${EXPLORE.name}»: ${TARGETS[part.kill.target].name} ${st.kills}/${part.kill.need}`);
     }
+    // Доручення Скруджа: з кожного Короля слайм — корона (100%), доки їх менше 10 і не минула година
+    if (enemyId === SCROOGE.target && !scroogeTick(save) && scroogeState(save).stage === "hunt") {
+      const have = scroogeCrowns(save);
+      if (have < SCROOGE.kills) {
+        if (RPG.fitQty(save, SCROOGE.crown, 1) >= 1) {
+          RPG.addItem(save, SCROOGE.crown, 1);
+          lines.push(`«${SCROOGE.name}»: ${RPG.ITEMS[SCROOGE.crown].name} ${have + 1}/${SCROOGE.kills}`);
+        } else lines.push(`«${SCROOGE.name}»: ${RPG.ITEMS[SCROOGE.crown].name} пропала — інвентар повний`);
+      }
+    }
     return lines;
   }
 
@@ -592,6 +602,117 @@
     return { ok: true, levelUps: g.levelUps, heroes: g.heroes, expText: g.text };
   }
 
+  // ---------- Особливе доручення Скруджа (Торгова гільдія, Дубова Застава) ----------
+  // 1) «buy»: після розмови про доручення рахується золото, витрачене на речі в Скруджа (з цієї миті) — SCROOGE.buyNeed.
+  // 2) «offer»: Скрудж пропонує доручення — убити 10 Королів слайм за 1 годину реального часу й принести 10 корон.
+  // 3) «hunt»: корона падає з кожного Короля слайм (100%), лише поки триває доручення і в інвентарі менше 10.
+  //    Корони не продаються, не викидаються, не кладуться в скриню; зникають, коли доручення здано або провалено.
+  // 4) «penalty» (провал): Скрудж не розмовляє, доки герой не витратить SCROOGE.penaltyNeed золота в торговців
+  //    Торгової гільдії (Скрудж і колби в гільдії та її філіалі); весь цей час ціни в усіх крамницях усіх світів — ×1,2.
+  //    Тоді — знову «offer» (ще один шанс).
+  // 5) «sell» (успіх): 25 000 золота; рахується золото за речі, продані Скруджу, — SCROOGE.sellNeed.
+  // 6) «rank»: глава Торгової гільдії присвоює 1 ранг «Новачок торговця» — усі торговці всіх світів купують за 55%.
+  // Стан: save.story.scrooge = { stage, spent, until, fails, note }; note — що показати гравцеві одним вікном (scroogePopNote)
+  const SCROOGE = {
+    name: "Особливе доручення Скруджа",
+    buyNeed: 100000, kills: 10, timeMs: 60 * 60 * 1000, gold: 25000,
+    penaltyNeed: 250000, penaltyMult: 1.2,
+    sellNeed: 1500000, rankName: "Новачок торговця", rankSellRate: 0.55,
+    target: "slime_king", crown: "slime_king_crown"
+  };
+  function scroogeState(save) {
+    save.story ??= {};
+    save.story.scrooge ??= { stage: "none", spent: 0 };
+    return save.story.scrooge;
+  }
+  const scroogeCrowns = save => RPG.countItem(save, SCROOGE.crown);
+  function scroogeDropCrowns(save) {
+    const n = scroogeCrowns(save);
+    if (n) RPG.removeItem(save, SCROOGE.crown, n);
+  }
+  // Час доручення сплив — провал: корони зникають одразу, Скрудж ображається. true — щойно провалено
+  function scroogeTick(save, now = Date.now()) {
+    const st = scroogeState(save);
+    if (st.stage !== "hunt" || now < st.until) return false;
+    scroogeDropCrowns(save);
+    Object.assign(st, { stage: "penalty", spent: 0, fails: (st.fails || 0) + 1, note: "fail" });
+    delete st.until;
+    return true;
+  }
+  function scroogeInfo(save, now = Date.now()) {
+    scroogeTick(save, now);
+    const st = scroogeState(save);
+    const need = st.stage === "buy" ? SCROOGE.buyNeed : st.stage === "penalty" ? SCROOGE.penaltyNeed : st.stage === "sell" ? SCROOGE.sellNeed : 0;
+    const info = { st, stage: st.stage, spent: st.spent || 0, need };
+    if (st.stage === "hunt") Object.assign(info, { crowns: scroogeCrowns(save), left: Math.max(0, st.until - now),
+      complete: scroogeCrowns(save) >= SCROOGE.kills });
+    return info;
+  }
+  // Лічильник ліворуч від імені Скруджа: «спожито / потрібно» або корони й час доручення
+  function scroogeCounter(save, now = Date.now()) {
+    const i = scroogeInfo(save, now);
+    const f = n => Number(n).toLocaleString("uk-UA");
+    if (i.need) return `${f(Math.min(i.spent, i.need))}/${f(i.need)}`;
+    if (i.stage === "hunt") {
+      const m = Math.floor(i.left / 60000), s = Math.floor(i.left / 1000) % 60;
+      return `${i.crowns}/${SCROOGE.kills} · ${m}:${String(s).padStart(2, "0")}`;
+    }
+    return "";
+  }
+  // Розмова «Ви згадували особливе доручення?» — з цієї миті рахуються покупки
+  function scroogeAsk(save) {
+    const st = scroogeState(save);
+    if (st.stage === "none") Object.assign(st, { stage: "buy", spent: 0 });
+    return { ok: true };
+  }
+  function scroogeAccept(save, now = Date.now()) {
+    const st = scroogeState(save);
+    if (st.stage !== "offer") return { ok: false, reason: "Скрудж зараз доручень не дає." };
+    scroogeDropCrowns(save);
+    Object.assign(st, { stage: "hunt", until: now + SCROOGE.timeMs, spent: 0 });
+    return { ok: true, until: st.until };
+  }
+  function scroogeTurnIn(save, now = Date.now()) {
+    if (scroogeTick(save, now)) return { ok: false, reason: "Година минула — доручення провалено.", failed: true };
+    const st = scroogeState(save);
+    if (st.stage !== "hunt") return { ok: false, reason: "Доручення не взято." };
+    const have = scroogeCrowns(save);
+    if (have < SCROOGE.kills) return { ok: false, reason: `Потрібно ${SCROOGE.kills} корон короля слайма (є ${have}).` };
+    scroogeDropCrowns(save);
+    save.character.gold += SCROOGE.gold;
+    Object.assign(st, { stage: "sell", spent: 0 });
+    delete st.until;
+    return { ok: true, gold: SCROOGE.gold };
+  }
+  // Покупка: where — "scrooge" (речі Скруджа) або "guild" (колби в Торговій гільдії чи її філіалі)
+  function scroogeOnBuy(save, gold, where) {
+    const st = scroogeState(save);
+    if (!(gold > 0)) return;
+    if (st.stage === "buy" && where === "scrooge") {
+      st.spent = (st.spent || 0) + gold;
+      if (st.spent >= SCROOGE.buyNeed) Object.assign(st, { stage: "offer", spent: 0, note: "offer" });
+    } else if (st.stage === "penalty") {
+      st.spent = (st.spent || 0) + gold;
+      if (st.spent >= SCROOGE.penaltyNeed) Object.assign(st, { stage: "offer", spent: 0, note: "forgiven" });
+    }
+  }
+  // Продаж Скруджу (Торговий район Дубової Застави)
+  function scroogeOnSell(save, gold) {
+    const st = scroogeState(save);
+    if (st.stage !== "sell" || !(gold > 0)) return;
+    st.spent = (st.spent || 0) + gold;
+    if (st.spent >= SCROOGE.sellNeed) Object.assign(st, { stage: "rank", spent: 0, rank: 1, note: "rank" });
+  }
+  // Ціни: провал доручення — усе в крамницях дорожче на 20%; 1 ранг торговця — продаж за 55% замість 50%
+  const scroogePriceMult = save => (save && scroogeState(save).stage === "penalty" ? SCROOGE.penaltyMult : 1);
+  const scroogeSellRate = save => (save && scroogeState(save).rank >= 1 ? SCROOGE.rankSellRate : null);
+  // Що показати гравцеві одним вікном: "offer" | "fail" | "forgiven" | "rank" (і забути)
+  function scroogePopNote(save) {
+    const st = scroogeState(save), n = st.note;
+    delete st.note;
+    return n || null;
+  }
+
   // ---------- Нагороди за чемпіонів ----------
   function addChampionBounty(save, enemyId) {
     const q = state(save);
@@ -951,6 +1072,22 @@
     if (co.taken) out.push({ title: `«${COAL.name}»`, special: true,
       lines: [`Вугілля: ${co.have}/${co.need}`, `Нагорода: ${COAL.reward.exp} EXP, срібні злитки ×${COAL.reward.items[0].qty}, Спальний район`],
       where: "Розпорядник Захар — Дубова Застава, Центральний район (Мерія)", ready: co.complete });
+    const sc = scroogeInfo(save);
+    const SC_PLACE = "Скрудж — Дубова Застава, Торговий район (Торгова гільдія)";
+    const scf = n => Number(n).toLocaleString("uk-UA");
+    if (sc.stage === "buy") out.push({ title: `«${SCROOGE.name}»`, special: true,
+      lines: [`Придбати речей у Скруджа: ${scf(Math.min(sc.spent, sc.need))}/${scf(sc.need)} золота`], where: SC_PLACE, ready: false });
+    if (sc.stage === "offer") out.push({ title: `«${SCROOGE.name}»`, special: true,
+      lines: ["Скрудж готовий дати особливе доручення."], where: SC_PLACE, ready: true });
+    if (sc.stage === "hunt") out.push({ title: `«${SCROOGE.name}»: 10 Королів слайм за годину`, special: true,
+      lines: [`${RPG.ITEMS[SCROOGE.crown].name}: ${sc.crowns}/${SCROOGE.kills}`, `Лишилось часу: ${Math.ceil(sc.left / 60000)} хв`,
+        `Нагорода: ${scf(SCROOGE.gold)} золота`], where: SC_PLACE, ready: sc.complete });
+    if (sc.stage === "penalty") out.push({ title: `«${SCROOGE.name}»: Скрудж ображений`, special: true,
+      lines: [`Придбати речей у торговців Торгової гільдії: ${scf(Math.min(sc.spent, sc.need))}/${scf(sc.need)} золота`,
+        `Доки умову не виконано, ціни в усіх крамницях усіх світів — +${Math.round((SCROOGE.penaltyMult - 1) * 100)}%.`], where: SC_PLACE, ready: false });
+    if (sc.stage === "sell") out.push({ title: `«${SCROOGE.name}»: ранг «${SCROOGE.rankName}»`, special: true,
+      lines: [`Продати речей Скруджу: ${scf(Math.min(sc.spent, sc.need))}/${scf(sc.need)} золота`,
+        `Нагорода: усі торговці купуватимуть за ${Math.round(SCROOGE.rankSellRate * 100)}% ціни замість ${Math.round(RPG.SHOP_BUY_RATE * 100)}%`], where: SC_PLACE, ready: false });
     const gt = gateInfo(save);
     if (gt.part) out.push({ title: `«${GATE.name}» (${gt.index}/${gt.total}): ${gt.part.title}`, special: true,
       lines: gt.progress.map(p => `${p.label}: ${p.have}/${p.need}`), where: "Капітан варти — Дубова Застава, Північний район (Центральна брама)", ready: gt.complete });
@@ -977,6 +1114,8 @@
     PROFESSION, PROFESSION_BRANCHES, PROFESSION_QUEST_LEVEL, PROFESSION_END, PROFESSION_REFUSE,
     professionState, professionInfo, professionName, professionBranches, professionCheckpoint, startProfession, turnInProfession,
     GATE, gateState, isGateOpen, gateInfo, startGate, turnInGate,
-    COAL, coalState, coalInfo, isCoalDone, startCoal, turnInCoal
+    COAL, coalState, coalInfo, isCoalDone, startCoal, turnInCoal,
+    SCROOGE, scroogeState, scroogeTick, scroogeInfo, scroogeCounter, scroogeAsk, scroogeAccept, scroogeTurnIn,
+    scroogeOnBuy, scroogeOnSell, scroogePriceMult, scroogeSellRate, scroogePopNote
   });
 })(window.RPG);

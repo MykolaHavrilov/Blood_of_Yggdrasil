@@ -2,7 +2,7 @@
 // HTML / JS / CSS: спершу мережа (щоб оновлення гри підтягувались одразу),
 // а без інтернету — з кешу. Картинки: спершу кеш.
 // Після великих змін можна збільшити номер версії — старий кеш видалиться.
-const CACHE = "rpg-game-v265";
+const CACHE = "rpg-game-v267";
 const PRECACHE = [
   "./",
   "./assets/css/game.css",
@@ -558,6 +558,7 @@ const PRECACHE = [
   "./assets/images/locations/loc_nifl_roots.webp",
   "./assets/images/locations/loc_nifl_throne.webp",
   "./assets/images/locations/loc_sawmill_hel.webp",
+  "./assets/images/locations/loc_svartgard_brokk.webp",
   "./assets/images/map/bld_mine_van.webp",
   "./assets/images/map/bld_sawmill_van.webp",
   "./assets/images/map/map_worlds.webp",
@@ -611,6 +612,8 @@ const PRECACHE = [
   "./assets/images/npc/npc_trainer.webp",
   "./assets/images/npc/npc_stranger.webp",
   "./assets/images/npc/npc_renouncer.webp",
+  "./assets/images/npc/npc_brokk.webp",
+  "./assets/images/npc/npc_eitri.webp",
   "./assets/images/skills/axe_break.webp",
   "./assets/images/skills/axe_chop.webp",
   "./assets/images/skills/axe_rage.webp",

@@ -52,6 +52,13 @@
       RPG.saveGame(save).catch(e => console.error(e));
       setTimeout(() => showNotice("Жарина згасла", [n > 1 ? `Згасло жарин Небесного горна: ${n}. Ви не встигли донести їх до горна Сварога чи до вівтаря в Храмі Перуна.` : "Жарина Небесного горна згасла: ви не встигли донести її до горна Сварога чи до вівтаря в Храмі Перуна."]), 200);
     }
+    // Доручення Скруджа (quests.js → SCROOGE): година минула — корони зникають одразу; вікно — один раз
+    const scroogeCheck = () => {
+      RPG.scroogeTick?.(save);
+      if (RPG.ui.scroogeNotice(save)) RPG.saveGame(save).catch(e => console.error(e));
+    };
+    setTimeout(scroogeCheck, 250);
+    setInterval(scroogeCheck, 5000);
     const locId = save.location.map;
     // Журнал подій: герой опинився на іншій локації — запис «Перехід» (journal.js → journalMove)
     if (RPG.journalMove?.(save)) RPG.saveGame(save).catch(e => console.error(e));

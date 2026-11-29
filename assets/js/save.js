@@ -210,6 +210,7 @@
     if (RPG.migrateKeys) RPG.migrateKeys(save); else save.keys ??= {};
     RPG.migrateRunePouch?.(save);                        // мішечок для рун: руни, що опинились в інвентарі, — у мішечок
     RPG.tickEmbers?.(save);                              // жарини Небесного горна, що встигли згаснути (character.js → EMBER)
+    RPG.scroogeTick?.(save);                             // доручення Скруджа: година минула — корони зникають (quests.js → SCROOGE)
     save.location ??= { map: RPG.DEFAULT_LOCATION, page: "game" };
     const loc = RPG.LOCATIONS[save.location.map];
     if (!loc || loc.locked) save.location.map = RPG.DEFAULT_LOCATION;

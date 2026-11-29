@@ -181,6 +181,14 @@
       dlg.showModal();
     }
     setInterval(() => { if (save.deathBag?.length) renderDeathBagBtn(); }, 30000);
+    // Доручення Скруджа: година минула — корони зникають з інвентаря одразу (quests.js → scroogeTick)
+    setInterval(async () => {
+      if (!RPG.scroogeTick?.(save)) return;
+      RPG.ui.scroogeNotice(save);
+      await RPG.saveGame(save).catch(e => console.error(e));
+      selected = null;
+      render();
+    }, 5000);
 
     // Вкладки сховищ (спільна скриня + скрині ремесла складу) і «Розкласти все»
     function renderChestTabs() {
@@ -293,7 +301,7 @@
       btnUse.textContent = item.adminPanel ? "Відкрити" : "Використати";   // Печатка Адміністратора — вікно адміністрування
       if (selected.kind === "inv") {
         const e = ms.inventory[selected.index];
-        btnDrop.disabled = !!RPG.ITEMS[e?.id]?.locked || RPG.isItemLocked(e);   // Сфера Богів і речі під замком не викидаються
+        btnDrop.disabled = !!RPG.ITEMS[e?.id]?.locked || !!RPG.ITEMS[e?.id]?.noDrop || RPG.isItemLocked(e);   // Сфера Богів і речі під замком не викидаються
         btnDrop.title = RPG.isItemLocked(e) ? RPG.LOCKED_REASON : "";
       }
       if (selected.kind === "inv" && atHome) btnToChest.disabled = false;
@@ -573,6 +581,7 @@
       const entry = ms.inventory[selected.index];
       const item = RPG.ITEMS[entry.id];
       if (item?.locked) { await commit(`«${item.name}» — предмет адміністратора, його не можна викинути.`, true); return; }
+      if (item?.noDrop) { await commit(`«${item.name}» не можна викинути.`, true); return; }
       if (RPG.isItemLocked(entry)) { await commit(RPG.LOCKED_REASON, true); return; }
       if (!confirm(`Викинути «${RPG.itemFullName(entry)}»${entry.qty > 1 ? ` ×${entry.qty}` : ""}?`)) return;
       ms.inventory.splice(selected.index, 1);

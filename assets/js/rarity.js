@@ -506,15 +506,16 @@
   }
 
   // Ціна продажу: ціна речі × рідкість + за кожну руну в гніздах — ціна продажу руни (половина її ціни; рідкісніша руна дорожча)
-  function refSellPrice(ref) {
+  // save — ранг торговця (доручення Скруджа) піднімає ставку продажу (data/items.js → shopBuyPrice)
+  function refSellPrice(ref, save) {
     const id = refId(ref);
-    const base = RPG.shopBuyPrice(id);
+    const base = RPG.shopBuyPrice(id, save);
     if (!hasRarity(id)) return base;
-    return Math.max(1, Math.round(base * RARITIES[rarityOf(ref)].priceMult)) + runesSellPrice(ref);
+    return Math.max(1, Math.round(base * RARITIES[rarityOf(ref)].priceMult)) + runesSellPrice(ref, save);
   }
-  function runesSellPrice(ref) {
+  function runesSellPrice(ref, save) {
     if (!ref || typeof ref !== "object" || !Array.isArray(ref.runes)) return 0;
-    return ref.runes.reduce((n, rid) => n + (rid && RPG.ITEMS[rid] ? RPG.shopBuyPrice(rid) : 0), 0);
+    return ref.runes.reduce((n, rid) => n + (rid && RPG.ITEMS[rid] ? RPG.shopBuyPrice(rid, save) : 0), 0);
   }
 
   // Привести запис екіпірування / інвентаря до формату { id, qty, r }

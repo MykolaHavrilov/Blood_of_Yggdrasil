@@ -1178,6 +1178,14 @@ const ITEMS = {
     description: "Шматочок вогню Небесної кузні, що тлів у зброї Темної душі — Зрадника. Без горна Сварога жарина гасне за 7 днів; " +
       "на вівтарі Храму Перуна — не гасне. У скриню її не покласти: її полум'я розплавить усе, крім інвентаря героя й вівтаря."
   },
+  // Доручення Скруджа (quests.js → SCROOGE): падає з Короля слайм, лише поки доручення триває; зникає, коли його здано чи провалено.
+  // noDrop — не викидається
+  slime_king_crown: {
+    name: "Корона короля слайма",
+    type: "quest", quest: true, price: 0, noShop: true, noChest: true, noDrop: true, stackable: true, maxStack: 10,
+    description: "Липка золота корона, ще тепла від слизу. Скрудж чекає десять таких — і не довше години. " +
+      "Не продається, не викидається й не кладеться в скриню; зникає, щойно доручення здано або час вийшов."
+  },
   orb_veles: {
     name: "Дивна сфера",
     type: "quest", quest: true, price: 0, noShop: true,
@@ -1776,12 +1784,15 @@ function isEquippable(id) {
 // Ціни торговця: продає за 150%, купує за 50% (мінімум 1 золотий)
 const SHOP_SELL_RATE = 1.5;
 const SHOP_BUY_RATE = 0.5;
-function shopSellPrice(id) { return Math.ceil((ITEMS[id]?.price || 0) * SHOP_SELL_RATE); }
-function shopBuyPrice(id)  { return Math.max(1, Math.floor((ITEMS[id]?.price || 0) * SHOP_BUY_RATE)); }
+// save — для доручення Скруджа (quests.js → SCROOGE): провал — купівля в усіх крамницях ×1,2; 1 ранг торговця — продаж за 55%
+const shopPriceMult = save => RPG.scroogePriceMult?.(save) || 1;
+const shopBuyRate = save => RPG.scroogeSellRate?.(save) || SHOP_BUY_RATE;
+function shopSellPrice(id, save) { return Math.ceil((ITEMS[id]?.price || 0) * SHOP_SELL_RATE * shopPriceMult(save)); }
+function shopBuyPrice(id, save)  { return Math.max(1, Math.floor((ITEMS[id]?.price || 0) * shopBuyRate(save))); }
 
 Object.assign(RPG, { MATERIAL_STACK, POTION_STACK,
   SLOTS, SLOT_GROUPS, slotsFor, ITEM_RENAMES, STAT_NAMES, ITEMS, getItem, ITEM_ICON_FILES: ICON_FILES, CRAFT_MATERIALS, MATERIAL_GRADES, materialBase, materialOfGrade, itemIconStyle, spriteStyle, ICON_SHEETS, isEquippable,
   OFFHAND_RULES, OFF_TYPE_NAMES, offHandAllowed, offHandRuleText, ITEM_SETS, equippedSetCounts,
-  SHOP_SELL_RATE, SHOP_BUY_RATE, shopSellPrice, shopBuyPrice
+  SHOP_SELL_RATE, SHOP_BUY_RATE, shopSellPrice, shopBuyPrice, shopPriceMult, shopBuyRate
 });
 })(window.RPG);

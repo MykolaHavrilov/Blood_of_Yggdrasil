@@ -206,7 +206,8 @@
   // Інші торговці (Шинкар, торговець Гільдії авантюристів — рішення користувача 2026-11-22) продають лише колби тих тірів,
   // які вже відкриті Алхімією героя (alchTierOpen: рівень Алхімії + світ), за тією самою ціною.
   const flaskStockByLevel = save => ALCH_TIERS.filter(t => alchTierOpen(save, t.tier).ok).map(t => t.flask);
-  const flaskPrice = id => RPG.ITEMS[id]?.price || 0;
+  // save — провал доручення Скруджа: ціни ×1,2 (quests.js → SCROOGE)
+  const flaskPrice = (id, save) => Math.ceil((RPG.ITEMS[id]?.price || 0) * RPG.shopPriceMult(save));
   function buyFlask(save, id, qty = 1) {
     const atGuild = FLASK_SHOPS.includes(save.location?.map);
     const atMerchant = RPG.getLocation?.(save.location?.map)?.type === "tavern";
@@ -216,11 +217,12 @@
       return { ok: false, reason: atGuild ? "Колби цього тіру продають, коли відкрито його світ." : "Колби цього тіру ще не відкриті вашою Алхімією." };
     qty = Math.floor(Number(qty));
     if (!(qty >= 1 && qty <= RPG.BUY_MAX)) return { ok: false, reason: `Вкажіть кількість від 1 до ${RPG.BUY_MAX}.` };
-    const unit = flaskPrice(id), price = unit * qty;
+    const unit = flaskPrice(id, save), price = unit * qty;
     if (save.character.gold < price) return { ok: false, reason: `Не вистачає золота (потрібно ${price}).` };
     if (RPG.fitQty(save, id, qty) < qty) return { ok: false, reason: "Інвентар повний — звільніть місце." };
     save.character.gold -= price;
     RPG.addItem(save, id, qty);
+    if (atGuild) RPG.scroogeOnBuy?.(save, price, "guild");   // покупки в торговців Торгової гільдії (доручення Скруджа)
     return { ok: true, price, qty, unit };
   }
 

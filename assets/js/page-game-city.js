@@ -68,7 +68,7 @@
           box.append(el("h3", null, "Філіал Торгової гільдії"));
           G.renderFlaskShop(box);
         }
-        else if (d.id === "brokk") renderSvarogForge(box);                          // Свартгард: Небесна кузня, Горно Сварога
+        else if (d.id === "brokk") { renderBrothers(box); renderSvarogForge(box); } // Свартгард: брати-ковалі, Небесна кузня, Горно Сварога
         // Вихід із міста в цьому районі (Свартгард: штольня до Бухти Ран, брама до копалень)
         if (d.exit && !districtLocked(d)) {
           box.append(button(d.exit.button, "wf wf-secondary", async () => {
@@ -169,6 +169,24 @@
         row.append(info, button("До Горна Сварога", "wf wf-button", () => showSvarogChoice()));
       }
       box.append(row);
+    }
+    // Брокк і Ейтрі (data/npcs.js) — дві кнопки «Поговорити»; розмова відкривається у вікні поверх екрана
+    function renderBrothers(box) {
+      const row = el("div", "row brothers-row");
+      for (const [id, label] of [["brokk", "Поговорити з Брокком"], ["eitri", "Поговорити з Ейтрі"]]) {
+        row.append(button(label, "wf wf-button", () => showNpcWindow(id)));
+      }
+      box.append(row);
+    }
+    function showNpcWindow(npcId) {
+      document.querySelector(".npc-window")?.remove();
+      const { dlg, closeBtn } = noticeDialog("npc-window", () => renderAll());
+      const body = el("div");
+      const draw = () => { body.replaceChildren(); renderNpc(body, npcId, { rerender: draw }); };
+      dlg.append(closeBtn("Закрити розмову"), body);
+      draw();
+      document.body.append(dlg);
+      dlg.showModal();
     }
     // Вибір дії на початку — три шляхи вогню
     function showSvarogChoice() {
@@ -454,7 +472,10 @@
     function renderTradeGuild(box) {
       renderNpc(box, "scrooge");
       box.append(noteP(`Скрудж продає речі 3 виду (з ${RPG.TRADE_MIN_LEVEL} рівня, для зброї — володіння 20) ` +
-        `за ${RPG.TRADE_PRICE_MULT}× від їхньої вартості, а купує будь-що за ${Math.round(RPG.SHOP_BUY_RATE * 100)}%.`));
+        `за ${+(RPG.TRADE_PRICE_MULT * RPG.shopPriceMult(save)).toFixed(2)}× від їхньої вартості, а купує будь-що за ${Math.round(RPG.shopBuyRate(save) * 100)}%.`));
+      // Провал доручення Скруджа: ціни в усіх крамницях дорожчі, доки не куплено на SCROOGE.penaltyNeed (quests.js)
+      if (RPG.shopPriceMult(save) > 1) box.append(el("p", "status", `Скрудж ображений: ціни в усіх крамницях і лавках усіх світів — +${Math.round((RPG.shopPriceMult(save) - 1) * 100)}%, ` +
+        `доки ви не придбаєте в торговців Торгової гільдії речей на ${fmtNum(RPG.SCROOGE.penaltyNeed)} золота.`));
       renderShop(box, RPG.tradeStock(), { priceOf: RPG.tradePrice, buy: RPG.buyFromTrade, stock: true });
     }
 
