@@ -435,6 +435,18 @@ dialog::backdrop { background: var(--overlay); }
 /* Гартування «+N» (Горно Сварога) — правий верхній кут клітинки */
 .item-up { position: absolute; right: 3px; top: 2px; z-index: 2; font-size: .7rem; font-weight: 800; line-height: 1;
   color: #ffb347; text-shadow: 0 0 2px #000, 0 1px 2px #000, 0 0 6px rgba(255, 140, 40, .6); pointer-events: none; }
+/* Нерозпізнана річ (rarity.js → UNID): іконка приглушена й розмита, посередині — «?» */
+.sprite-icon.is-unid { filter: grayscale(.75) brightness(.5) blur(1.2px); }
+.item-unid { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 2;
+  font: 800 1.6rem/1 serif; color: #e8d7a8; text-shadow: 0 0 3px #000, 0 1px 4px #000; pointer-events: none; }
+.tip-unid-icon { position: relative; display: inline-flex; flex: 0 0 auto; line-height: 0; }
+.tip-unid-icon .tip-icon { margin: 0; }
+.tip-unid-icon .item-unid { font-size: 1.4rem; line-height: 1; }
+/* Оцінювач: рядок речі — клітинка 56 px, назва й плата, кнопка (на телефоні — під назвою) */
+.appraise-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
+.appraise-row .appraise-cell { position: relative; width: 56px; height: 56px; flex: 0 0 56px; padding: 0; }
+.appraise-row .tool-info { flex: 1 1 12rem; min-width: 0; }
+.tip-unid { margin: .4rem 0; color: #e8d7a8; font-style: italic; }
 /* GS героя — правий верхній кут картинки персонажа */
 .hero-gs {
   position: absolute;

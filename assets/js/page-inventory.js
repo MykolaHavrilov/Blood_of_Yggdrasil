@@ -288,7 +288,9 @@
       const item = RPG.ITEMS[id];
       desc.append(itemInfo(ref, ref.qty || 1, ms, { onLock }));
 
-      if (selected.kind === "inv" && item.slot) {
+      if (selected.kind === "inv" && item.slot && RPG.isUnid(ref)) {   // нерозпізнана: ні порівняння, ні «Вдягнути»
+        btnEquip.title = RPG.UNID_REASON;
+      } else if (selected.kind === "inv" && item.slot) {
         const diff = RPG.previewEquip(ms, selected.index);
         const txt = Object.entries(diff).map(([k, v]) => `${RPG.STAT_NAMES[k] || k} ${v > 0 ? "+" : ""}${v}`).join(", ");
         desc.append(el("div", "item-diff", "Якщо вдягнути: " + (txt || "без змін")));
@@ -306,7 +308,7 @@
       }
       if (selected.kind === "inv" && atHome) btnToChest.disabled = false;
       if (selected.kind === "chest" && atHome) btnFromChest.disabled = false;
-      if (RPG.uiRunesSeen && (selected.kind === "inv" || selected.kind === "eq") && ref.sockets > 0) btnRunes.disabled = false;
+      if (RPG.uiRunesSeen && (selected.kind === "inv" || selected.kind === "eq") && ref.sockets > 0 && !RPG.isUnid(ref)) btnRunes.disabled = false;
       const isStack = !ref.r && item.stackable && (ref.qty || 1) > 1;
       if (isStack && selected.kind === "inv" && atHome) btnToChestPart.disabled = false;
       if (isStack && selected.kind === "chest" && atHome) btnFromChestPart.disabled = false;

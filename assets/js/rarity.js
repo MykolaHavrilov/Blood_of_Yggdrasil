@@ -485,7 +485,47 @@
     return typeof ref === "object" ? addTemper(out, ref) : out;
   }
 
+  // ---------- Нерозпізнані речі (рішення користувача 2026-11-30) ----------
+  // Річ з рідкістю, що впала з ворога чи боса (бій, данж, трофей чемпіона, мішок експедиції), з шансом за світом
+  // (світ 1 — 20%, кожен наступний +10%, світ 9 — 100%) стає нерозпізнаною: ref.unid = true. Зламані — ніколи.
+  // Видно лише вид і колір рідкості; одягнути, гартувати, вставити руни, розібрати не можна — лише продати (будь-якому
+  // торговцю за UNID.sell, без рангу торговця), викинути чи покласти в скриню. Розпізнає оцінювач Торгової гільдії
+  // Гордій Скельце (Дубова Застава) за UNID.fee за тіром речі (character.js → identifyItem).
+  const UNID = {
+    chanceBase: 10, chancePerWorld: 10,                  // % = 10 + 10 × світ
+    sell: { common: 50, magic: 100, epic: 200, legendary: 400 },
+    fee: [100, 200, 500, 1100, 2700, 6300, 15000],       // плата оцінювачу за тір 1…7 (рідкість не важить)
+    artifactTier: 4                                      // артефакти без тіру (падають з 31 рівня) — як тір 4
+  };
+  const isUnid = ref => !!(ref && typeof ref === "object" && ref.unid);
+  const unidChance = world => Math.min(100, UNID.chanceBase + UNID.chancePerWorld * Math.max(1, world || 1));
+  // Позначити щойно здобуту річ нерозпізнаною (з шансом за світом). Повертає ref.
+  function rollUnid(ref, world, rng = Math.random) {
+    if (!ref || typeof ref !== "object" || !hasRarity(ref.id) || rarityOf(ref) === "broken") return ref;
+    if (rng() * 100 < unidChance(world)) ref.unid = true;
+    return ref;
+  }
+  // «Нерозпізнаний меч» — лише вид речі
+  const UNID_WEAPON = { sword: "Нерозпізнаний меч", axe: "Нерозпізнана сокира", dagger: "Нерозпізнаний кинджал",
+    bow: "Нерозпізнаний лук", staff: "Нерозпізнаний посох" };
+  const UNID_OFF = { shield: "Нерозпізнаний щит", knife: "Нерозпізнаний ніж", quiver: "Нерозпізнаний сагайдак", orb: "Нерозпізнана сфера" };
+  const UNID_SLOT = { head: "Нерозпізнаний головний убір", chest: "Нерозпізнаний нагрудник", legs: "Нерозпізнані штани",
+    hands: "Нерозпізнані рукавиці", feet: "Нерозпізнане взуття", ring: "Нерозпізнаний перстень", amulet: "Нерозпізнаний амулет",
+    earring: "Нерозпізнана сережка", artifact: "Нерозпізнаний артефакт", offHand: "Нерозпізнана річ для лівої руки", mainHand: "Нерозпізнана зброя" };
+  function unidName(id) {
+    const it = RPG.ITEMS[refId(id)] || {};
+    return UNID_WEAPON[it.weaponType] || UNID_OFF[it.offType] || UNID_SLOT[it.slot] || "Нерозпізнана річ";
+  }
+  // Тір речі для плати оцінювачу
+  function unidTier(id) {
+    const it = RPG.ITEMS[refId(id)] || {};
+    if (it.type === "artifact") return UNID.artifactTier;
+    return Math.max(1, Math.min(UNID.fee.length, it.tier || it.craftTier || 1));
+  }
+  const identifyFee = id => UNID.fee[unidTier(id) - 1];
+
   function itemName(ref) {
+    if (isUnid(ref)) return RPG.t ? RPG.t(unidName(ref)) : unidName(ref);   // назви речей у даних уже перекладені — ця теж
     const item = RPG.ITEMS[refId(ref)];
     const up = temperLevel(ref);
     return item ? item.name + (up ? ` +${up}` : "") : "???";
@@ -508,6 +548,7 @@
   // Ціна продажу: ціна речі × рідкість + за кожну руну в гніздах — ціна продажу руни (половина її ціни; рідкісніша руна дорожча)
   // save — ранг торговця (доручення Скруджа) піднімає ставку продажу (data/items.js → shopBuyPrice)
   function refSellPrice(ref, save) {
+    if (isUnid(ref)) return UNID.sell[rarityOf(ref)] || UNID.sell.common;   // нерозпізнана — фіксована ціна за рідкістю
     const id = refId(ref);
     const base = RPG.shopBuyPrice(id, save);
     if (!hasRarity(id)) return base;
@@ -559,6 +600,7 @@
   }
 
   Object.assign(RPG, {
+    UNID, isUnid, unidChance, rollUnid, unidName, unidTier, identifyFee,
     lootFilter, isFilteredOut, lootFilterActive,
     RARITY_ORDER, RARITIES, DROP_WEIGHTS, LUCK, LEGEND_OVERCAP, CORE_KEYS,
     refId, hasRarity, rarityOf, makeItem, rollRarity, newLuck,

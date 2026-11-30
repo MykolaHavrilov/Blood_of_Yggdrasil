@@ -99,12 +99,16 @@
       box.append(tabs);
       if (tradeNpc === "scrooge") {
         if (save.character.level < RPG.TRADE_MIN_LEVEL) {
+          // Нерозпізнана річ — Скрудж вийде навіть до новачка, щоб покликати оцінювача (оцінювач працює з 1 рівня)
+          if (RPG.hasUnid(save) && !RPG.appraiserMet(save)) renderNpcCard(box, "scrooge");
+          renderAppraiser(box);
           box.append(el("p", "status", `Торгова гільдія Скруджа приймає лише поважних гостей — з ${RPG.TRADE_MIN_LEVEL} рівня. ` +
             "Але порожні колби для алхімії прикажчик продає всім."));
           G.renderFlaskShop(box);
           return;
         }
         renderTradeGuild(box);
+        renderAppraiser(box);
         return;
       }
       // Лавка Кузьми (знаряддя для кузні й книга) — лише героям з професією
@@ -457,6 +461,37 @@
 
     function renderTradeGuild(box) {
       renderNpcCard(box, "scrooge", { shop: b => scroogeShop(b) });
+    }
+    // Оцінювач Гордій Скельце (rarity.js → UNID, character.js → identifyItem): після знайомства через Скруджа
+    function renderAppraiser(box) {
+      if (!RPG.appraiserMet(save)) return;
+      renderNpcCard(box, "appraiser", { shop: b => appraiserShop(b), shopLabel: "Оцінка речей" });
+    }
+    function appraiserShop(box) {
+      box.append(el("p", "status shop-gold", `Ваше золото: ${fmtNum(save.character.gold)}`));
+      const list = save.inventory.map((ref, i) => [ref, i]).filter(([ref]) => RPG.isUnid(ref));
+      if (!list.length) {
+        box.append(noteP("Нерозпізнаних речей в інвентарі немає. Речі зі скрині спершу перекладіть в інвентар."));
+        return;
+      }
+      for (const [ref, index] of list) {
+        const fee = RPG.identifyFee(ref.id);
+        const row = el("div", "shop-row appraise-row");
+        const cell = el("span", slotClass(ref, "appraise-cell"));
+        fillItemCell(cell, ref, 1);
+        const info = el("div", "tool-info");
+        info.append(el("strong", "rt-" + RPG.rarityOf(ref), RPG.itemFullName(ref)), el("small", null, `Оцінка: ${fmtNum(fee)} золота.`));
+        const b = button(`Розпізнати — ${fmtNum(fee)}`, "wf wf-button", async () => {
+          const r = RPG.identifyItem(save, index);
+          if (!r.ok) { showMsg(msg, r.reason, true); return; }
+          await RPG.saveGame(save);
+          showMsg(msg, `Гордій довго крутить річ під скельцем. «${RPG.itemFullName(r.ref)}.» Оцінка — ${fmtNum(r.fee)} золота.`);
+          renderAll();
+        });
+        b.disabled = save.character.gold < fee;
+        row.append(cell, info, b);
+        box.append(row);
+      }
     }
     function scroogeShop(box) {
       box.append(noteP(`Скрудж продає речі 3 виду (з ${RPG.TRADE_MIN_LEVEL} рівня, для зброї — володіння 20) ` +

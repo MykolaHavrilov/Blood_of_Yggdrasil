@@ -85,6 +85,7 @@
   // GS речі. ref — ID або екземпляр з рідкістю. mode — 1/2/3 (не вказано — з налаштувань).
   // Повертає ціле число або null, якщо в речі немає характеристик (зілля, матеріали).
   function gearScore(ref, mode = gsMode()) {
+    if (RPG.isUnid?.(ref)) return null;   // нерозпізнана річ — оцінки немає
     const id = RPG.refId(ref);
     const item = RPG.ITEMS[id];
     if (!item || !item.slot) return null;

@@ -2,7 +2,7 @@
 // HTML / JS / CSS: спершу мережа (щоб оновлення гри підтягувались одразу),
 // а без інтернету — з кешу. Картинки: спершу кеш.
 // Після великих змін можна збільшити номер версії — старий кеш видалиться.
-const CACHE = "rpg-game-v268";
+const CACHE = "rpg-game-v269";
 const PRECACHE = [
   "./",
   "./assets/css/game.css",
@@ -612,6 +612,7 @@ const PRECACHE = [
   "./assets/images/npc/npc_trainer.webp",
   "./assets/images/npc/npc_stranger.webp",
   "./assets/images/npc/npc_renouncer.webp",
+  "./assets/images/npc/npc_appraiser.webp",
   "./assets/images/npc/npc_brokk.webp",
   "./assets/images/npc/npc_eitri.webp",
   "./assets/images/skills/axe_break.webp",

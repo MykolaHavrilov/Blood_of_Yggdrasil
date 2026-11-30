@@ -516,13 +516,15 @@
   // counter — лічильник ліворуч від імені (доручення Скруджа: «0/100 000»)
   function npcHead(portrait, name, counter = "") {
     const head = el("div", "npc-head");
-    const pic = el("span", "npc-pic" + (NPC_DARK.has(portrait) ? " is-dark" : ""));
-    const img = new Image();
-    img.className = "npc-portrait"; img.alt = "";
-    img.addEventListener("error", () => pic.remove());
-    img.src = RPG.asset(`assets/images/npc/${portrait}.webp`);
-    pic.append(img);
-    head.append(pic);
+    if (portrait) {                                   // без портрета (ще не намальований) — лише табличка з ім'ям
+      const pic = el("span", "npc-pic" + (NPC_DARK.has(portrait) ? " is-dark" : ""));
+      const img = new Image();
+      img.className = "npc-portrait"; img.alt = "";
+      img.addEventListener("error", () => pic.remove());
+      img.src = RPG.asset(`assets/images/npc/${portrait}.webp`);
+      pic.append(img);
+      head.append(pic);
+    }
     if (counter) head.append(el("span", "npc-counter", counter));
     if (name) head.append(el("strong", "npc-name", name));
     return head;
@@ -1245,6 +1247,7 @@
     const icon = el("span", className + " sprite-icon");
     Object.assign(icon.style, style);
     if (RPG.hasRarity(id)) icon.classList.add("ri-" + RPG.rarityOf(ref));
+    if (RPG.isUnid(ref)) icon.classList.add("is-unid");   // нерозпізнана — приглушена й розмита
     icon.setAttribute("role", "img");
     icon.setAttribute("aria-label", RPG.itemFullName(ref));
     return icon;
@@ -1280,9 +1283,13 @@
       cell.append(icon);
     } else {
       cell.classList.remove("has-icon");
-      cell.append(el("span", "item-name item-ph" + rarityTextClass(ref), item.name));
+      cell.append(el("span", "item-name item-ph" + rarityTextClass(ref), RPG.isUnid(ref) ? RPG.unidName(ref) : item.name));
     }
     if (qty > 1) cell.append(el("span", "item-qty", `×${qty}`));
+    if (RPG.isUnid(ref)) {                           // нерозпізнана: лише вид і колір рідкості — ні GS, ні тіру, ні гнізд
+      cell.append(el("span", "item-unid", "?"));
+      return cell;
+    }
     const gs = RPG.gearScore ? RPG.gearScore(ref) : null;
     if (gs !== null) cell.append(el("span", "item-gs", String(gs)));
     const tier = tierMark(ref);
@@ -1951,6 +1958,25 @@
     broken: "зламана", common: "звичайна", magic: "магічна", epic: "епічна", legendary: "легендарна"
   };
 
+  // Нерозпізнана річ (rarity.js → UNID): видно лише вид і колір рідкості, ціну продажу й де розпізнати
+  function unidInfo(ref, box, opts = {}) {
+    const head = el("div", "tip-head");
+    const icon = el("span", "tip-unid-icon");      // «?» — поруч з іконкою, а не в ній: розмиття іконки його не чіпає
+    icon.append(smallIcon(ref, "tip-icon"), el("span", "item-unid", "?"));
+    head.append(icon);
+    const title = el("div", "tip-title");
+    const name = rarityName(ref);
+    name.classList.add("tip-name");
+    title.append(name, el("span", "tip-sub", ["Нерозпізнана річ", RARITY_NAMES[RPG.rarityOf(ref)] || ""].filter(Boolean).join(" · ")));
+    head.append(title);
+    if (opts.onLock && typeof ref === "object") head.append(lockButton(ref, opts.onLock));
+    box.append(head);
+    box.append(el("p", "tip-unid", "Що вміє ця річ — невідомо. Одягнути, загартувати, вставити руни чи розібрати її не можна. " +
+      "Розпізнати — у оцінювача Торгової гільдії в Дубовій Заставі."));
+    box.append(el("div", "tip-price", `Продаж: ${fmtNum(RPG.refSellPrice(ref))} зол.`));
+    return box;
+  }
+
   // ref — ID або екземпляр; qty — кількість у стопці; ms — сейв героя (для комплектів)
   // opts.onLock — показати кнопку замка (лише для речей гравця); викликається після перемикання
   function itemInfo(ref, qty = 1, ms = null, opts = {}) {
@@ -1958,6 +1984,7 @@
     const item = RPG.ITEMS[id];
     const box = el("div", "tip-item");
     if (!item) return box;
+    if (RPG.isUnid(ref)) return unidInfo(ref, box, opts);
 
     const head = el("div", "tip-head");
     head.append(smallIcon(ref, "tip-icon"));

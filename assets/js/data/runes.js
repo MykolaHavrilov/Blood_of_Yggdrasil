@@ -240,6 +240,7 @@
 
   function insertRune(save, ref, slot, runeId, opts = {}) {
     if (!save.books?.runesRead) return { ok: false, reason: "Гнізда бачить лише той, хто прочитав «Руни Небесної Кузні»." };
+    if (RPG.isUnid?.(ref)) return { ok: false, reason: RPG.UNID_REASON };
     if (!ref?.sockets || !Array.isArray(ref.runes) || !(slot >= 0 && slot < ref.sockets)) return { ok: false, reason: "Немає такого гнізда." };
     if (ref.runes[slot]) return { ok: false, reason: "Гніздо вже зайняте — спершу вийміть руну." };
     if (!runeFits(ref.id, runeId)) return { ok: false, reason: `${RPG.ITEMS[runeId]?.name || "Ця руна"} сюди не лягає.` };

@@ -1587,6 +1587,7 @@ function equipItem(save, what) {
   if (!entry) return { ok: false, reason: "Предмета немає в інвентарі." };
   const item = ITEMS[entry.id];
   if (RPG.isAway?.(save)) return { ok: false, reason: `${save.character.name} в експедиції — речі змінити, коли повернеться.` };
+  if (RPG.isUnid(entry)) return { ok: false, reason: UNID_REASON };
   const check = canEquip(save, entry.id);
   if (!check.ok) return check;
 
@@ -1996,6 +1997,40 @@ function sellItem(save, invIndex, qty = 1) {
   return { ok: true, id: entry.id, qty, price, ref: entry };
 }
 
+// ---------- Оцінювач Торгової гільдії: розпізнати нерозпізнану річ (rarity.js → UNID) ----------
+// Гордій Скельце сидить у Торговій гільдії (Дубова Застава, Торговий район) з 1 рівня; з ним знайомить Скрудж,
+// коли герой показує йому нерозпізнану річ (save.story.appraiser). Плата — за тіром, у гільдію: іде в обидва лічильники
+// доручення Скруджа (покупки й продаж) і в загальну суму save.story.appraiseSpent (на майбутні особливі завдання).
+const UNID_REASON = "Річ не розпізнана: що вона вміє, невідомо. Покажіть її оцінювачу Торгової гільдії в Дубовій Заставі.";
+function inTradeGuild(save) {
+  return save.location?.map === "city" && RPG.whereIs?.(save)?.spot === "trade";
+}
+const hasUnid = save => (save.inventory || []).some(ref => RPG.isUnid(ref));
+// Скрудж кличе оцінювача (один раз)
+function meetAppraiser(save) {
+  const st = rootSave(save).story ??= {};
+  if (st.appraiser) return { ok: true, already: true };
+  if (!hasUnid(save)) return { ok: false, reason: "Показувати нічого: нерозпізнаних речей в інвентарі немає." };
+  st.appraiser = true;
+  return { ok: true };
+}
+const appraiserMet = save => !!rootSave(save).story?.appraiser;
+function identifyItem(save, invIndex) {
+  const root = rootSave(save);
+  if (!inTradeGuild(save)) return { ok: false, reason: "Оцінювач сидить у Торговій гільдії Дубової Застави." };
+  if (!appraiserMet(save)) return { ok: false, reason: "Спершу покажіть нерозпізнану річ Скруджу." };
+  const ref = save.inventory[invIndex];
+  if (!RPG.isUnid(ref)) return { ok: false, reason: "Ця річ уже розпізнана." };
+  const fee = RPG.identifyFee(ref.id);
+  if (root.character.gold < fee) return { ok: false, reason: `Не вистачає золота: оцінка коштує ${fee}.` };
+  root.character.gold -= fee;
+  delete ref.unid;
+  root.story.appraiseSpent = (root.story.appraiseSpent || 0) + fee;
+  RPG.scroogeOnBuy?.(root, fee, "scrooge");   // плата йде в гільдію — і як покупка,
+  RPG.scroogeOnSell?.(root, fee);             // і як продаж (рішення користувача 2026-11-30)
+  return { ok: true, ref, fee };
+}
+
 // Чи герой зараз у Торговій гільдії Скруджа (Дубова Застава, Торговий район)
 function atScrooge(save) {
   return save.location?.map === "city" && RPG.whereIs?.(save)?.spot === "trade" && save.character.level >= TRADE_MIN_LEVEL;
@@ -2033,6 +2068,7 @@ function sellAll(save) {
 // it.filtered — речі, які викинув фільтр здобичі (rarity.js → lootFilter), вони не займають місця
 function applyReward(save, exp, loot) {
   save.character.gold += loot?.gold || 0;
+  const world = loot?.world || worldOfLoc(save.location?.map);   // світ бою — шанс нерозпізнаної речі (rarity.js → UNID)
   for (const it of loot?.items || []) {
     if (RPG.hasRarity(it.id)) {
       // зброя/броня: рідкість кожної речі визначається окремо (з лічильником удачі)
@@ -2043,13 +2079,13 @@ function applyReward(save, exp, loot) {
         if (!filterOn && !invFree(save)) break;        // місця немає — решта пропадає
         // артефакт — завжди своєї рідкості, повз лічильник удачі й фільтр здобичі
         const fixedR = ITEMS[it.id]?.rarityFixed;
-        if (fixedR) { if (invFree(save)) { const ref = RPG.makeItem(it.id, fixedR); save.inventory.push(ref); it.refs.push(ref); } continue; }
+        if (fixedR) { if (invFree(save)) { const ref = RPG.rollUnid(RPG.makeItem(it.id, fixedR), world); save.inventory.push(ref); it.refs.push(ref); } continue; }
         let r = RPG.rollRarity(save);
         // руна Даждьбог: шанс підняти рідкість на крок (крім легендарної)
         if (loot.rarityUp && r !== "legendary" && Math.random() * 100 < loot.rarityUp) r = RPG.RARITY_ORDER[RPG.RARITY_ORDER.indexOf(r) + 1];
         if (filterOn && RPG.isFilteredOut(save, r)) { it.filtered.push(RPG.makeItem(it.id, r)); continue; }
         if (!invFree(save)) continue;                  // не викинута, але й не влізла — пропала
-        const ref = RPG.makeItem(it.id, r);
+        const ref = RPG.rollUnid(RPG.makeItem(it.id, r), world);
         save.inventory.push(ref);
         it.refs.push(ref);
       }
@@ -2068,6 +2104,7 @@ function applyReward(save, exp, loot) {
 }
 
 Object.assign(RPG, {
+  worldOfLoc, UNID_REASON, inTradeGuild, hasUnid, meetAppraiser, appraiserMet, identifyItem,
   autoPotion, AUTO_POTIONS, GODS_ORB, godsOrb, hasGodsOrb, grantGodsOrb, removeGodsOrb,
   ADMIN_SEAL, hasAdminSeal, grantAdminSeal, removeAdminSeal, adminSetLevel, adminSetClass,
   isItemLocked, lockedByDefault, toggleItemLock, LOCKED_REASON, sellAllCandidates, sellAll,

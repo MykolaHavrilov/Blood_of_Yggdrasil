@@ -209,7 +209,7 @@
   // Стан речі в інвентарі для гартування: { ref, up, max, cost, can, reason } або null (річ не гартується)
   function temperInfo(save, index) {
     const ref = save.inventory?.[index];
-    if (!ref || typeof ref !== "object" || !RPG.canTemper(ref.id)) return null;
+    if (!ref || typeof ref !== "object" || !RPG.canTemper(ref.id) || RPG.isUnid(ref)) return null;   // нерозпізнану — не гартують
     const up = RPG.temperLevel(ref), max = up >= RPG.TEMPER_MAX;
     const cost = max ? null : temperCost(save, ref);
     let reason = "";
@@ -545,7 +545,7 @@
   // Що дасть розбір речі з інвентаря (index). Бонусний матеріал обирається випадково при розборі.
   function disassembleInfo(save, index) {
     const ref = save.inventory[index];
-    const recipe = ref && salvageRecipe(ref.id);
+    const recipe = ref && !RPG.isUnid(ref) && salvageRecipe(ref.id);   // нерозпізнану — не розбирають
     if (!recipe) return null;
     const rarity = RPG.rarityOf(ref);
     const share = DISASSEMBLE_SHARE[rarity];

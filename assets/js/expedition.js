@@ -209,15 +209,16 @@
   function bagAddRef(bag, ref) { bag.items.push(ref); }
   function bagAddStack(bag, id, qty) { if (qty > 0) bag.stacks[id] = (bag.stacks[id] || 0) + qty; }
   // Річ з рідкістю: рідкість, руна Даждьбог (rarityUp), фільтр здобичі — як у character.js → applyReward
-  function bagAddLootItem(save, bag, id, qty, rarityUp) {
+  // world — світ локації: шанс, що річ нерозпізнана (rarity.js → UNID)
+  function bagAddLootItem(save, bag, id, qty, rarityUp, world) {
     if (!RPG.hasRarity(id)) { bagAddStack(bag, id, qty); return; }
-    if (RPG.ITEMS[id]?.rarityFixed) { for (let i = 0; i < qty; i++) bagAddRef(bag, RPG.makeItem(id)); return; }   // артефакт
+    if (RPG.ITEMS[id]?.rarityFixed) { for (let i = 0; i < qty; i++) bagAddRef(bag, RPG.rollUnid(RPG.makeItem(id), world)); return; }   // артефакт
     const filterOn = RPG.lootFilterActive?.(save);
     for (let i = 0; i < qty; i++) {
       let r = RPG.rollRarity(save);
       if (rarityUp && r !== "legendary" && Math.random() * 100 < rarityUp) r = RPG.RARITY_ORDER[RPG.RARITY_ORDER.indexOf(r) + 1];
       if (filterOn && RPG.isFilteredOut(save, r)) { bag.filtered++; continue; }
-      bagAddRef(bag, RPG.makeItem(id, r));
+      bagAddRef(bag, RPG.rollUnid(RPG.makeItem(id, r), world));
     }
   }
 
@@ -285,7 +286,7 @@
         let gold = loot.gold || 0;
         if (runeEco.gold && gold) gold = Math.round(gold * (1 + runeEco.gold / 100));
         bag.gold += gold;
-        for (const it of loot.items) bagAddLootItem(save, bag, it.id, it.qty, runeEco.lootRarity);
+        for (const it of loot.items) bagAddLootItem(save, bag, it.id, it.qty, runeEco.lootRarity, RPG.worldOfLoc(e.loc));
         for (const ms of team) ms.character.kills = (ms.character.kills || 0) + 1;   // кожному, хто бився
         RPG.questOnKill?.(save, en.id);
         if (en.champion) {
@@ -293,7 +294,7 @@
           const drop = RPG.rollChampionDrop?.(en.id);
           if (drop) {
             if (RPG.lootFilterActive?.(save) && RPG.isFilteredOut(save, drop.r)) bag.filtered++;
-            else bagAddRef(bag, RPG.makeItem(drop.id, drop.r));
+            else bagAddRef(bag, RPG.rollUnid(RPG.makeItem(drop.id, drop.r), RPG.worldOfLoc(e.loc)));
           }
           RPG.addChampionBounty?.(save, en.id);
         }
@@ -370,7 +371,7 @@
       let gold = loot.gold || 0;
       if (runeEco.gold && gold) gold = Math.round(gold * (1 + runeEco.gold / 100));
       bag.gold += gold;
-      for (const it of loot.items) bagAddLootItem(save, bag, it.id, it.qty, runeEco.lootRarity);
+      for (const it of loot.items) bagAddLootItem(save, bag, it.id, it.qty, runeEco.lootRarity, RPG.worldOfLoc(e.loc));
       for (const bp of [RPG.rollBlueprintDrop?.(save, en.id), ...(RPG.rollTierBlueprints?.(en.id, { dungeon: true }) || [])]) if (bp) bagAddStack(bag, bp, 1);
       const pouch = RPG.rollPouchDrop?.(en.id);
       if (pouch) bagAddStack(bag, pouch, 1);
