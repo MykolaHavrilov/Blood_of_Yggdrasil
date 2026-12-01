@@ -563,6 +563,7 @@
         replies: [
           { text: "Хочу власний дім у Свартгарді.", action: "svart_house", show: save => !RPG.houseOf(save, "svart") && RPG.houseQuestState(save, "svart") !== "asked" },
           { text: "Що потрібно для дому?", to: "house", show: save => !RPG.houseOf(save, "svart") && RPG.houseQuestState(save, "svart") === "asked" },
+          { text: "Хто збудує тут Храм?", action: "svart_temple", show: save => !RPG.svartTempleBuilt(save) && RPG.houseQuestState(save, "temple") !== "asked" },
           { text: "Що ще ви будуєте?", to: "more" },
           { text: "Бувай, Двалине.", to: "bye" }
         ]
@@ -577,7 +578,7 @@
           const w = RPG.houseCost("svart", "warehouse"), f = RPG.houseCost("svart", "forge");
           return "«Коли матимете дім — добудую склад і кузню. Склад — " + `${fmt(w.gold)} золота й трохи дерева та руди, кузня — ${fmt(f.gold)} золота, руда й кришталь. ` +
             "Скрині на склад ставлю двергські: для матеріалів — одна, зате бездонна. Знаряддя в кузню продають сусіди, в Кузнях «Свартгарда». " +
-            "А Храм… Храм — то окрема розмова. До нього ще дійдемо.»";
+            "А Храм — то окрема розмова: спитайте, і розповім.»";
         },
         replies: [{ text: "Зрозуміло.", to: "start" }]
       },

@@ -580,11 +580,52 @@
     // Дім лише за завданням: розмова «Хочу власний дім…» (data/npcs.js → svart_builder, дія svart_house) → «Будівництво»:
     // матеріали й золото (character.js → HOUSES.svart.build) → назва дому → дім ваш. Склад і кузню добудовують у самому домі.
     function renderArtisansDistrict(box) {
-      const key = "svart", has = RPG.houseOf(save, key);
-      renderNpcCard(box, "svart_builder", has ? {} : { shop: b => builderShop(b), shopLabel: "Будівництво" });
-      if (has) builderShop(box);
+      const key = "svart", has = RPG.houseOf(save, key), temple = RPG.svartTempleBuilt(save);
+      // Будівництво — поки є що будувати (дім або Храм); збудоване — кнопками «Увійти» одразу під карткою
+      renderNpcCard(box, "svart_builder", has && temple ? {} : { shop: b => builderShop(b), shopLabel: "Будівництво" });
+      const row = el("div", "row");
+      const h = RPG.houseOf(save, key);
+      if (h) row.append(button(`Увійти в дім «${h.name}»`, "wf wf-button", async () => {
+        const r = RPG.enterHouse(save, key);
+        if (!r.ok) { showMsg(msg, r.reason, true); return; }
+        await RPG.saveGame(save);
+        location.href = "game.html";
+      }));
+      if (temple) row.append(button("Увійти до Храму під горою", "wf wf-button", async () => {
+        const r = RPG.enterSvartTemple(save);
+        if (!r.ok) { showMsg(msg, r.reason, true); return; }
+        await RPG.saveGame(save);
+        location.href = "game.html";
+      }));
+      if (row.children.length) box.append(row);
     }
     function builderShop(box) {
+      if (!RPG.houseOf(save, "svart")) houseProject(box);
+      if (!RPG.svartTempleBuilt(save)) templeProject(box);
+    }
+    // Завдання «Храм під горою» (character.js → SVART_TEMPLE)
+    function templeProject(box) {
+      const card = el("div", "stack house-card");
+      if (RPG.houseQuestState(save, "temple") !== "asked") {
+        card.append(noteP("Храм Двалін збудує, щойно ви про нього домовитеся. Спитайте його: «Хто збудує тут Храм?»"));
+      } else {
+        const cost = RPG.SVART_TEMPLE.build;
+        card.append(el("strong", null, "Завдання «Храм під горою»"),
+          el("p", null, `Принесіть Дваліну матеріали (в інвентарі) і ${fmtNum(cost.gold)} золота каменярам і різьбярам:`));
+        card.append(costList(cost));
+        const b = button("Будувати Храм", "wf wf-button", async () => {
+          const r = RPG.buildSvartTemple(save);
+          if (!r.ok) { showMsg(msg, r.reason, true); return; }
+          await RPG.saveGame(save);
+          showMsg(msg, `Храм під горою збудовано! −${fmtNum(r.price)} золота й матеріали. Мітку відродження можна поставити в ньому.`);
+          renderAll();
+        });
+        b.disabled = !costReady(cost);
+        card.append(b);
+      }
+      box.append(card);
+    }
+    function houseProject(box) {
       const key = "svart", conf = RPG.HOUSES[key], h = RPG.houseOf(save, key);
       const card = el("div", "stack house-card");
       if (h) {

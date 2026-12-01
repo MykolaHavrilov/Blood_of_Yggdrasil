@@ -131,6 +131,7 @@
     }
 
     function renderTemple() {
+      if (locData.svart) { renderSvartTemple(); return; }
       place.append(noteP(
         `Сюди повертаються загиблі. Відроджені мають ${Math.round(RPG.RESPAWN_HP_PCT * 100)}% здоров'я та 0% мани — ` +
         "відновіться зіллям або вирушайте відпочити в Домівку."));
@@ -140,8 +141,53 @@
       if (sh >= 1 && sh <= 4) renderRenouncer(place);
       if (RPG.velesState(save).stage >= 4) renderCourtyard(place);
       renderAltar(place);
+      renderRespawnMark(place);
       const row = el("div", "row");
       row.append(link("Мапа", "maps.html"));
+      place.append(row);
+    }
+
+    // --- Мітка відродження (character.js → setRespawn): одна на гру, ставлять у будь-якому Храмі ---
+    function renderRespawnMark(box) {
+      if (!RPG.svartTempleBuilt(save) && RPG.respawnAt(save) === "temple") return;   // поки Храм один — мітка не потрібна
+      const card = el("div", "stack explore-card respawn-card");
+      card.append(el("h3", null, "Мітка відродження"));
+      const here = RPG.respawnAt(save) === save.location.map;
+      card.append(noteP(`Якщо вся група загине, вона відродиться там, де мітка. Зараз мітка: ${RPG.respawnPlace(save).name}.`));
+      if (here) card.append(el("p", "status", "Мітка стоїть у цьому Храмі."));
+      else card.append(button("Поставити мітку тут", "wf wf-button", async () => {
+        const r = RPG.setRespawn(save);
+        if (!r.ok) { showMsg(msg, r.reason, true); return; }
+        await RPG.saveGame(save);
+        showMsg(msg, `Мітку відродження перенесено: ${r.name}.`);
+        renderAll();
+      }));
+      box.append(card);
+    }
+
+    // --- Храм під горою (Свартгард): відродження, мітка, молитва за полеглих; пожертви й бафи — згодом ---
+    function renderSvartTemple() {
+      place.append(noteP(
+        `Сюди повертаються загиблі, якщо мітка відродження стоїть тут. Відроджені мають ${Math.round(RPG.RESPAWN_HP_PCT * 100)}% здоров'я та 0% мани.`));
+      const pr = el("div", "stack explore-card");
+      pr.append(el("h3", null, "Вогонь під горою"));
+      pr.append(noteP("Біля вогню можна помолитися за полеглих побратимів — він підніме їх так само, як молитва в Храмі Дубової Застави."));
+      pr.append(button("Помолитися за полеглих", "wf wf-button", async () => {
+        const r = RPG.pray(save);
+        if (!r.ok) { showMsg(msg, r.reason, true); return; }
+        await RPG.saveGame(save);
+        showMsg(msg, r.revived.length ? `Вогонь спалахує вище склепіння. Відроджено: ${r.revived.join(", ")}.` : "У вашій групі немає полеглих.");
+        renderAll();
+      }));
+      place.append(pr);
+      renderRespawnMark(place);
+      place.append(noteP("Пожертви Храму й благословення — згодом: Двалін ще добудовує скарбницю."));
+      const row = el("div", "row");
+      row.append(button("Вийти: Будинки ремісників", "wf wf-secondary", async () => {
+        RPG.enterCity(save, RPG.SVART_TEMPLE.district, RPG.SVART_TEMPLE.city);
+        await RPG.saveGame(save);
+        location.href = "game.html";
+      }), link("Мапа", "maps.html"));
       place.append(row);
     }
 
@@ -417,6 +463,17 @@
           "Вона веде вас за вівтар, у внутрішній двір Храму. Посеред двору — висохлий кам'яний фонтан, а над ним статуя Велеса, " +
           "що береже мудрість поколінь, з глечиком біля ніг. Ви придивляєтеся: на його розкритих долонях — невеликий виступ у формі ромба.",
           to: "veles_yard" };
+      },
+      // Двалін бере завдання «Храм під горою» (character.js → SVART_TEMPLE)
+      async svart_temple() {
+        const r = RPG.askHouseQuest(save, "temple");
+        if (!r.ok) return { text: r.reason, error: true };
+        await RPG.saveGame(save);
+        const c = RPG.SVART_TEMPLE.build;
+        const mats = Object.entries(c.mats).map(([id, n]) => `${RPG.ITEMS[id]?.name || id} — ${fmtNum(n)}`).join(", ");
+        return { text: "Двалін довго мовчить, потім кладе долоню на скелю. «Храм… Я давно бачу його тут — зал у серці гори, де горить вогонь для всіх, " +
+          `хто воює під чужим небом. Поставимо. Несіть: ${mats}. І ${fmtNum(c.gold)} золота — каменярам і різьбярам.» ` +
+          "(Будівництво — кнопка «Будівництво» в картці Дваліна.)", to: "start" };
       },
       // Двалін бере завдання «Дім над штольнею» (character.js → askHouseQuest, HOUSES.svart)
       async svart_house() {

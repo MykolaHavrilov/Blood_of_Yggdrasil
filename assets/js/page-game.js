@@ -1462,7 +1462,7 @@
           (d.lostItems.length ? `, втрачено: ${d.lostItems.map(ref => RPG.itemFullName(ref)).join(", ")}` : ""));
         if (result.hel) lines.unshift(`Бій тривав ${RPG.BATTLE_MAX_ROUNDS} раундів — Хелла своїми чарами допомогла вбити героїв.`);
         if (dun) lines.push("Данж провалено: ворота зачинилися, ключ використано.");
-        lines.push(`${group ? "Уся група відродилася" : "Ви відродилися"} в Храмі з ${Math.round(RPG.RESPAWN_HP_PCT * 100)}% здоров'я і без мани.`);
+        lines.push(`${group ? "Уся група відродилася" : "Ви відродилися"} ${RPG.respawnPlace(save).where} з ${Math.round(RPG.RESPAWN_HP_PCT * 100)}% здоров'я і без мани.`);
         outcome = { title: group ? "Група загинула" : "Загибель", lines, state: "lose" };
       } else if (dun && result.win && !dunNext.done) {
         const lines = [`Бій ${dun.stage} з ${dun.stages} виграно. Нагороди за нього немає — лише за боса.`];

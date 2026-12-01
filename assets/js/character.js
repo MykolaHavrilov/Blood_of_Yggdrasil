@@ -583,7 +583,7 @@ function applyDeath(save, enemyIds) {
   ch.hp = Math.max(1, Math.ceil(s.hp * RESPAWN_HP_PCT));
   ch.mp = Math.floor(s.mp * RESPAWN_MP_PCT);
   ch.regenAt = Date.now();
-  save.location.map = RPG.RESPAWN_LOCATION;
+  placeAtRespawn(save);
   delete save.travel;
 
   return { penalty, expLost, expPct: exp.pct, levelDown: exp.levelDown, newLevel: exp.newLevel,
@@ -1837,11 +1837,58 @@ function buyHouse(save, key, name) {
   save.houses.push(house);
   return { ok: true, house, price: conf.price };
 }
+// ---------- Храм під горою (Свартгард) і мітка відродження (v0.9.33, рішення користувача 2026-12-01) ----------
+// Храм будує Двалін за завданням (як дім): save.story.houseQuest.temple = "asked" → золото й матеріали → "done".
+// Мітка відродження — одна на всю гру (save.respawnAt), безкоштовна; ставлять і переносять у будь-якому Храмі:
+// Храм Дубової Застави ("temple") або Храм під горою ("svart_temple", коли збудовано). Пожертви й бафи Храму — пізніше.
+const SVART_TEMPLE = { loc: "svart_temple", city: "svartgard", district: "artisans",
+  build: { gold: 150000, mats: { ironwood: 400, rock_crystal: 300, platinum_ore: 200, gold_ore: 100 } } };
+const RESPAWN_PLACES = {
+  temple:       { name: "Храм Дубової Застави", where: "в Храмі" },
+  svart_temple: { name: "Храм під горою (Свартгард)", where: "у Храмі під горою", district: "artisans", built: save => svartTempleBuilt(save) }
+};
+const svartTempleBuilt = save => rootSave(save).story?.houseQuest?.temple === "done";
+// Де відроджується група: мітка, якщо її місце ще доступне, інакше — Храм Дубової Застави
+function respawnAt(save) {
+  const id = rootSave(save).respawnAt;
+  const p = RESPAWN_PLACES[id];
+  return p && (!p.built || p.built(save)) ? id : RPG.RESPAWN_LOCATION;
+}
+const respawnPlace = save => RESPAWN_PLACES[respawnAt(save)] || RESPAWN_PLACES.temple;
+function placeAtRespawn(save) {
+  const id = respawnAt(save);
+  save.location.map = id;
+  if (RESPAWN_PLACES[id]?.district) save.location.district = RESPAWN_PLACES[id].district;
+}
+function setRespawn(save) {
+  const id = save.location?.map;
+  const p = RESPAWN_PLACES[id];
+  if (!p || (p.built && !p.built(save))) return { ok: false, reason: "Мітку відродження ставлять лише в Храмі." };
+  if (respawnAt(save) === id) return { ok: false, reason: "Мітка вже стоїть тут." };
+  rootSave(save).respawnAt = id;
+  return { ok: true, name: p.name };
+}
+function buildSvartTemple(save) {
+  if (svartTempleBuilt(save)) return { ok: false, reason: "Храм уже збудовано." };
+  if (houseQuestState(save, "temple") !== "asked") return { ok: false, reason: "Спершу домовтеся з будівничим." };
+  const pay = payCost(save, SVART_TEMPLE.build);
+  if (!pay.ok) return pay;
+  rootSave(save).story.houseQuest.temple = "done";
+  return { ok: true, price: SVART_TEMPLE.build.gold };
+}
+function enterSvartTemple(save) {
+  if (!svartTempleBuilt(save)) return { ok: false, reason: "Храму ще немає." };
+  delete save.travel;
+  save.location.map = SVART_TEMPLE.loc;
+  save.location.district = SVART_TEMPLE.district;
+  return { ok: true };
+}
+
 // Дім за завданням будівничого (Свартгард, Двалін): спершу взяти завдання (save.story.houseQuest[key] = "asked"),
 // потім принести матеріали й золото (HOUSES[key].build) — і дім ваш
 function houseQuestState(save, key) { return rootSave(save).story?.houseQuest?.[key] || null; }
 function askHouseQuest(save, key) {
-  if (!HOUSES[key]?.quest) return { ok: false, reason: "Такого завдання немає." };
+  if (!HOUSES[key]?.quest && key !== "temple") return { ok: false, reason: "Такого завдання немає." };
   const st = rootSave(save).story ??= {};
   (st.houseQuest ??= {})[key] ??= "asked";
   return { ok: true };
@@ -2199,6 +2246,7 @@ Object.assign(RPG, {
   ADMIN_ARMOR_SETS, adminWeaponTypes, adminGearIds, adminGiveGear, INV_SIZE, invFree, fitQty, invSize, BELT_SLOTS, POUCH_DROP, beltOf, beltBonus, putOnBelt, takeFromBelt, rollPouchDrop,
   TRADE_MIN_LEVEL, TRADE_PRICE_MULT, tradeStock, tradePrice, buyFromTrade, atScrooge, isDistrictOpen, districtLockText,
   HOUSES, HOUSE_NAME_MAX, houseOf, houseHere, buyHouse, enterHouse,
+  SVART_TEMPLE, RESPAWN_PLACES, svartTempleBuilt, respawnAt, respawnPlace, placeAtRespawn, setRespawn, buildSvartTemple, enterSvartTemple,
   SVART_CHESTS, houseChestTypes, houseChestIds, houseCost, costShort, houseQuestState, askHouseQuest, buildQuestHouse, forgeHouses,
   FORGE_PRICE, FORGE_TOOLS, hasCraftAccess, forgeHouse, buildForge, buyForgeTool, forgeMissing, hasForgeBook, buyForgeBook, hasGodsBook, buyGodsBook,
   WAREHOUSE_PRICE, CRAFT_CHESTS, CRAFT_CHEST_ALLOW_TEXT, parseCraftChest, chestAllows, chestsHere, buildWarehouse, buyCraftChest, sortToCraftChests,

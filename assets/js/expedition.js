@@ -442,7 +442,7 @@
           ms.character.hp = Math.max(1, Math.ceil(s.hp * (RPG.RESPAWN_HP_PCT || 0.1)));
           ms.character.mp = 0;
         }
-        save.location.map = RPG.RESPAWN_LOCATION || "temple";
+        if (RPG.placeAtRespawn) RPG.placeAtRespawn(save); else save.location.map = RPG.RESPAWN_LOCATION || "temple";
         delete save.travel;
         e.temple = true;
         e.fallen = [];
