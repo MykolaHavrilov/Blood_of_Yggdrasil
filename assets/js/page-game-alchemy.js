@@ -59,7 +59,20 @@
         : "Казан вільний.";
       info.append(el("strong", null, "Алхімічний станок"),
         el("small", null, `Зілля здоров'я й мани з трав і мінералів. Алхімія: ${lvl} рівень. ${state}`));
-      row.append(ico, info, button("До станка", "wf wf-button", () => showAlchemy(station)));
+      // Станок за плату (філіал Торгової гільдії): оплачена година — щоб почати варку; почата доварюється й після
+      if (S.fee) {
+        const left = RPG.alchRentLeft(save, station);
+        info.append(el("small", "alch-rent", left ? `Оплачено ще ${clock(left)}.` : `Робота за станком — ${fmtNum(S.fee)} золота за годину.`));
+        const pay = button(left ? `+1 година · ${fmtNum(S.fee)} зол.` : `Оплатити годину · ${fmtNum(S.fee)} зол.`, "wf wf-secondary", async () => {
+          const r = RPG.alchRent(save, station);
+          if (!r.ok) { showMsg(msg, r.reason, true); return; }
+          await RPG.saveGame(save);
+          showMsg(msg, `Станок оплачено: −${fmtNum(r.fee)} золота. Можна варити ще ${clock(RPG.alchRentLeft(save, station))}.`);
+          renderAll();
+        });
+        pay.disabled = save.character.gold < S.fee;
+        row.append(ico, info, pay, button("До станка", "wf wf-button", () => showAlchemy(station)));
+      } else row.append(ico, info, button("До станка", "wf wf-button", () => showAlchemy(station)));
       box.append(row);
     }
 

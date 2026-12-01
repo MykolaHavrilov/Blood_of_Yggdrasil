@@ -2148,16 +2148,52 @@ function meetAppraiser(save) {
   return { ok: true };
 }
 const appraiserMet = save => !!rootSave(save).story?.appraiser;
-function identifyItem(save, invIndex) {
+// ---------- Головний філіал Торгової гільдії (Свартгард, Будинки ремісників; v0.9.34, рішення користувача 2026-12-01) ----------
+// Розпорядник Аудун Срібний Ключ веде зали за розкладом (справжній годинник пристрою, місцевий час):
+//   торгові зали — 4 торговці, кожен за прилавком 3,5 години, далі наступний (коло — 14 годин); поки без товару;
+//   зали оцінки — 3 оцінювачі, зміни по 8 годин (00:00, 08:00, 16:00); кожен розпізнає за свою ціну (mult × UNID.fee).
+// Алхімічний станок філіалу — за плату за годину роботи (alchemy.js → ALCH_STATIONS.branch).
+const BRANCH = {
+  district: "artisans",
+  merchants: ["br_grimma", "br_selviel", "br_hrodgar", "br_nar"], merchantShiftMs: 3.5 * 3600000,
+  appraisers: ["br_eyvind", "br_torni", "br_essi"], appraiserShiftMs: 8 * 3600000
+};
+// Оцінювачі: mult — множник плати оцінювачу (UNID.fee за тіром), кругляк до 10 золота
+const APPRAISERS = {
+  gordiy:    { mult: 1 },
+  br_eyvind: { mult: 1.5 },
+  br_torni:  { mult: 1 },
+  br_essi:   { mult: 0.8 }
+};
+const appraiseFee = (id, who = "gordiy") => Math.max(10, Math.round(RPG.identifyFee(id) * (APPRAISERS[who]?.mult ?? 1) / 10) * 10);
+function inBranch(save) {
+  return save.location?.map === "svartgard" && RPG.whereIs?.(save)?.spot === BRANCH.district;
+}
+// Хто зараз на зміні: { id, endsAt, next } — за місцевим часом пристрою
+function branchShift(kind, now = Date.now()) {
+  const list = kind === "appraiser" ? BRANCH.appraisers : BRANCH.merchants;
+  const len = kind === "appraiser" ? BRANCH.appraiserShiftMs : BRANCH.merchantShiftMs;
+  const off = new Date(now).getTimezoneOffset() * 60000;
+  const n = Math.floor((now - off) / len);
+  return { id: list[n % list.length], endsAt: (n + 1) * len + off, next: list[(n + 1) % list.length] };
+}
+// who — хто оцінює: "gordiy" (Дубова Застава, після знайомства через Скруджа) або оцінювач філіалу на зміні
+function identifyItem(save, invIndex, who = "gordiy") {
   const root = rootSave(save);
-  if (!inTradeGuild(save)) return { ok: false, reason: "Оцінювач сидить у Торговій гільдії Дубової Застави." };
-  if (!appraiserMet(save)) return { ok: false, reason: "Спершу покажіть нерозпізнану річ Скруджу." };
+  if (who === "gordiy") {
+    if (!inTradeGuild(save)) return { ok: false, reason: "Оцінювач сидить у Торговій гільдії Дубової Застави." };
+    if (!appraiserMet(save)) return { ok: false, reason: "Спершу покажіть нерозпізнану річ Скруджу." };
+  } else {
+    if (!APPRAISERS[who] || !inBranch(save)) return { ok: false, reason: "Цей оцінювач сидить у філіалі Торгової гільдії в Свартгарді." };
+    if (branchShift("appraiser").id !== who) return { ok: false, reason: "Зміна цього оцінювача вже скінчилася." };
+  }
   const ref = save.inventory[invIndex];
   if (!RPG.isUnid(ref)) return { ok: false, reason: "Ця річ уже розпізнана." };
-  const fee = RPG.identifyFee(ref.id);
+  const fee = appraiseFee(ref.id, who);
   if (root.character.gold < fee) return { ok: false, reason: `Не вистачає золота: оцінка коштує ${fee}.` };
   root.character.gold -= fee;
   delete ref.unid;
+  root.story ??= {};
   root.story.appraiseSpent = (root.story.appraiseSpent || 0) + fee;
   RPG.scroogeOnBuy?.(root, fee, "scrooge");   // плата йде в гільдію — і як покупка,
   RPG.scroogeOnSell?.(root, fee);             // і як продаж (рішення користувача 2026-11-30)
@@ -2237,6 +2273,7 @@ function applyReward(save, exp, loot) {
 }
 
 Object.assign(RPG, {
+  BRANCH, APPRAISERS, appraiseFee, inBranch, branchShift,
   worldOfLoc, UNID_REASON, inTradeGuild, hasUnid, meetAppraiser, appraiserMet, identifyItem,
   autoPotion, AUTO_POTIONS, GODS_ORB, godsOrb, hasGodsOrb, grantGodsOrb, removeGodsOrb,
   ADMIN_SEAL, hasAdminSeal, grantAdminSeal, removeAdminSeal, adminSetLevel, adminSetClass,

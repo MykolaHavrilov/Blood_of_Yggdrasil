@@ -42,8 +42,26 @@
 
   const ALCH_STATIONS = {
     guild:  { name: "Алхімічний станок Гільдії ремісників", place: "Дубова Застава, Торговий район" },
-    temple: { name: "Алхімічний станок Храму", place: "Храм" }
+    temple: { name: "Алхімічний станок Храму", place: "Храм" },
+    // Головний філіал Торгової гільдії (Свартгард): станок за плату — fee золота за годину роботи (v0.9.34);
+    // оплачену годину рахує save.alchRentUntil.branch; почата варка доварюється й після кінця години
+    branch: { name: "Алхімічний станок філіалу Торгової гільдії", place: "Свартгард, Будинки ремісників", fee: 5000, hourMs: 3600000 }
   };
+  // Скільки ще оплачено станок (мс), 0 — не оплачено
+  function stationRentLeft(save, station, now = Date.now()) {
+    if (!ALCH_STATIONS[station]?.fee) return Infinity;
+    return Math.max(0, (RPG.rootSave(save).alchRentUntil?.[station] || 0) - now);
+  }
+  function rentStation(save, station, now = Date.now()) {
+    const S = ALCH_STATIONS[station];
+    if (!S?.fee) return { ok: false, reason: "Цей станок не здають за плату." };
+    const root = RPG.rootSave(save);
+    if (root.character.gold < S.fee) return { ok: false, reason: `Не вистачає золота (година — ${S.fee}).` };
+    root.character.gold -= S.fee;
+    root.alchRentUntil ??= {};
+    root.alchRentUntil[station] = Math.max(now, root.alchRentUntil[station] || 0) + S.hourMs;
+    return { ok: true, fee: S.fee, until: root.alchRentUntil[station] };
+  }
 
   // Трави й мінерали з Лісопилок і Шахт (expedition.js): 8–12 кожного за виграний бій —
   // ~90 боїв за годину експедиції → ~900 штук → ~150 зілль за годину (рішення користувача 2026-11-22)
@@ -164,6 +182,7 @@
   function startBrew(save, station, recipeId, count, now = Date.now()) {
     if (!ALCH_STATIONS[station]) return { ok: false, reason: "Тут немає алхімічного станка." };
     if (brewOf(save, station)) return { ok: false, reason: "Казан зайнятий: дочекайтеся кінця варки й заберіть зілля." };
+    if (!stationRentLeft(save, station, now)) return { ok: false, reason: `Станок філіалу — за плату: ${ALCH_STATIONS[station].fee} золота за годину роботи. Спершу оплатіть годину.` };
     const [potion, mode] = String(recipeId || "").split(":");
     const rec = recipeOf(potion, mode);
     if (!rec) return { ok: false, reason: "Такого рецепта немає." };
@@ -228,7 +247,7 @@
 
   Object.assign(RPG, {
     ALCH_FLASK_SHOPS: FLASK_SHOPS, alchFlaskStock: flaskStock, alchFlaskStockByLevel: flaskStockByLevel, alchFlaskPrice: flaskPrice, alchBuyFlask: buyFlask,
-    ALCH_MAX_LEVEL: MAX_LEVEL, ALCH_MAX_BATCH: MAX_BATCH, ALCH_TIER_LEVEL, ALCH_TIER_WORLD, ALCH_EXP, ALCH_TIERS, ALCH_STATIONS,
+    ALCH_MAX_LEVEL: MAX_LEVEL, ALCH_MAX_BATCH: MAX_BATCH, ALCH_TIER_LEVEL, ALCH_TIER_WORLD, ALCH_EXP, ALCH_TIERS, ALCH_STATIONS, alchRentLeft: stationRentLeft, alchRent: rentStation,
     ALCH_YIELD, alchYields, alchState, alchExpToNext: expToNext, addAlchExp, alchBrewSec: brewSec, alchBrewMs: brewMs,
     alchRecipe: recipeOf, alchRecipes, alchTierOpen, alchCountIng: countIng, alchMaxCount,
     alchBrew: brewOf, alchBrewStatus: brewStatus, alchStartBrew: startBrew, alchCollect: collectBrew

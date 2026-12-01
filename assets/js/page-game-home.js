@@ -579,7 +579,56 @@
     // --- Свартгард, Будинки ремісників: будівничий Двалін Кам'яр (v0.9.32) ---
     // Дім лише за завданням: розмова «Хочу власний дім…» (data/npcs.js → svart_builder, дія svart_house) → «Будівництво»:
     // матеріали й золото (character.js → HOUSES.svart.build) → назва дому → дім ваш. Склад і кузню добудовують у самому домі.
+    // Вкладки району: будівничий Двалін і Головний філіал Торгової гільдії (етап 3, v0.9.34)
+    let artisansTab = "builder";
     function renderArtisansDistrict(box) {
+      const tabs = el("div", "row npc-tabs");
+      for (const [id, name] of [["builder", "Будівничий Двалін"], ["branch", "Філіал Торгової гільдії"]]) {
+        tabs.append(button(name, "wf " + (artisansTab === id ? "wf-button" : "wf-link"), () => { artisansTab = id; renderPlace(); }));
+      }
+      box.append(tabs);
+      if (artisansTab === "branch") renderBranch(box);
+      else renderBuilder(box);
+    }
+    // --- Головний філіал Торгової гільдії: розпорядник Аудун, торгові зали, зали оцінки, станок алхіміка (character.js → BRANCH) ---
+    function renderBranch(box) {
+      renderNpcCard(box, "branch_steward");
+      box.append(el("h3", null, "Торгові зали"));
+      renderNpcCard(box, RPG.branchShift("merchant").id);
+      box.append(el("h3", null, "Зали оцінки"));
+      const who = RPG.branchShift("appraiser").id;
+      renderNpcCard(box, who, { shop: b => branchAppraiseShop(b, who), shopLabel: "Оцінка речей" });
+      box.append(el("h3", null, "Станок алхіміка"));
+      G.renderAlchemyRow(box, "branch");
+    }
+    function branchAppraiseShop(box, who) {
+      box.append(el("p", "status shop-gold", `Ваше золото: ${fmtNum(save.character.gold)}`));
+      const list = save.inventory.map((ref, i) => [ref, i]).filter(([ref]) => RPG.isUnid(ref));
+      if (!list.length) {
+        box.append(noteP("Нерозпізнаних речей в інвентарі немає. Речі зі скрині спершу перекладіть в інвентар."));
+        return;
+      }
+      for (const [ref, index] of list) {
+        const fee = RPG.appraiseFee(ref.id, who);
+        const row = el("div", "shop-row appraise-row");
+        const cell = el("span", slotClass(ref, "appraise-cell"));
+        fillItemCell(cell, ref, 1);
+        const info = el("div", "tool-info");
+        info.append(el("strong", "rt-" + RPG.rarityOf(ref), RPG.itemFullName(ref)), el("small", null, `Оцінка: ${fmtNum(fee)} золота.`));
+        const b = button(`Розпізнати — ${fmtNum(fee)}`, "wf wf-button", async () => {
+          const r = RPG.identifyItem(save, index, who);
+          if (!r.ok) { showMsg(msg, r.reason, true); return; }
+          await RPG.saveGame(save);
+          const nm = String(RPG.NPCS[who]?.name || "").split(",")[0];
+          showMsg(msg, `${nm} оглядає річ. «${RPG.itemFullName(r.ref)}.» Оцінка — ${fmtNum(r.fee)} золота.`);
+          renderAll();
+        });
+        b.disabled = save.character.gold < fee;
+        row.append(cell, info, b);
+        box.append(row);
+      }
+    }
+    function renderBuilder(box) {
       const key = "svart", has = RPG.houseOf(save, key), temple = RPG.svartTempleBuilt(save);
       // Будівництво — поки є що будувати (дім або Храм); збудоване — кнопками «Увійти» одразу під карткою
       renderNpcCard(box, "svart_builder", has && temple ? {} : { shop: b => builderShop(b), shopLabel: "Будівництво" });
