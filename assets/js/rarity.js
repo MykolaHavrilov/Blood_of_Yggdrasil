@@ -183,8 +183,10 @@
   // магічна 5, епічна 7, легендарна 9. Сила величин — за світом речі (рівень речі levelReq), а не за рідкістю
   // (рішення користувача 2026-11-25): світи 1–2 (рівні 1–24) — 1, 3–5 (25–39) — 2, 6–7 (40–49) — 3, 8–9 (50+) — 4.
   // Слот 1 — випадковий вид зі свого списку; величина — число речі (атака / захист…), а для відсоткових — з таблиці.
-  // Однакові значення слотів 2–9 складаються в одне (ref.aff); слот 1 — окремо (ref.s1, ref.s1v).
-  //   { id: "sword_t1", qty: 1, r: "epic", s1: "attack", aff: { crit: 25, hp: 18 } }
+  // Однакові значення слотів 2–9 складаються в одне (ref.aff) — для розрахунків; слот 1 — окремо (ref.s1, ref.s1v).
+  // Кожен слот 2–9 ще й записаний окремо, по порядку (ref.sl, v0.9.30) — у підказці кожен слот своїм рядком,
+  // навіть якщо характеристика повторилась (рішення користувача 2026-12-01). Речі без ref.sl — рядок на характеристику.
+  //   { id: "sword_t1", qty: 1, r: "epic", s1: "attack", aff: { crit: 25, hp: 18 }, sl: [["crit", 12], ["hp", 18], ["crit", 13]] }
   // Професійні комплекти — теж зі слотами. Речі зі старих сейвів (без s1) лишаються на старих правилах.
   const SLOT_COUNT = { broken: 1, common: 4, magic: 5, epic: 7, legendary: 9 };
   const SLOT_POWER_BY_LEVEL = [[50, 4], [40, 3], [25, 2], [1, 1]];     // [від рівня речі, сила]
@@ -252,12 +254,15 @@
       for (let i = 0; i < pool.length; i++) if ((x -= ws[i]) < 0) return pool[i];
       return pool[pool.length - 1];
     };
+    const sl = [];
     for (let s = 1; s < SLOT_COUNT[r]; s++) {
       if (r === "common" && Math.random() >= COMMON_SLOT_CHANCE) continue;
       const key = pickSlot(pools[s]);
-      addTo(aff, key, slotRoll(key, pw, entry.id));
+      const v = slotRoll(key, pw, entry.id);
+      addTo(aff, key, v);
+      sl.push([key, v]);
     }
-    if (Object.keys(aff).length) entry.aff = aff;
+    if (Object.keys(aff).length) { entry.aff = aff; entry.sl = sl; }
     return entry;
   }
 
@@ -322,7 +327,11 @@
   }
 
   // ---------- Гартування в Горні Сварога (рішення користувача 2026-11-17; дії — craft.js → temperItem) ----------
-  // ref.up = 1…25 (0 — не пишеться), ref.upB = { характеристика: скільки разів влучила віха (1…4) } — віхи +4, +8, +12, +16, +20, +24.
+  // ref.up = 1…25 (0 — не пишеться). Віхи +4, +8, +12, +16, +20, +24 (v0.9.30, рішення користувача 2026-12-01):
+  //   речі зі слотами — ref.upP = { позиція: скільки разів влучила віха (1…4) }; позиція 0 — слот 1, 1…8 — слоти 2–9
+  //   по порядку (ref.sl; у старих речей без sl — по одній позиції на характеристику з ref.aff). Віха посилює лише
+  //   свою позицію, навіть якщо та сама характеристика є ще в іншому слоті; повторне влучання в ту саму позицію множить бонус.
+  //   Речі старих правил (без слотів) — ref.upB = { характеристика: влучання }, як раніше.
   // Приріст за рівень росте рівномірно від +2% (на +1) до +8% (на +10): разом на +10 — +50% до основи.
   // Основа: зброя — атака / сила магії; броня й щит — захист; прикраси — магічний захист;
   // предмет у другу руку — атака / магія, а без них — захист чи магічний захист.
@@ -340,39 +349,67 @@
   const TEMPER_MILESTONE_PCT = [50, 100, 200, 400];        // разом за 1…4 влучання в одну характеристику, % до основи
   const TEMPER_MILESTONE_CAP = TEMPER_MILESTONE_PCT.length;
   const milestonePct = n => (n > 0 ? TEMPER_MILESTONE_PCT[Math.min(n, TEMPER_MILESTONE_CAP) - 1] : 0);
-  // Характеристики, у які ще може влучити віха: додатні й ще не мають 4 влучань
-  function temperMilestoneKeys(ref) {
-    const upB = (ref && typeof ref === "object" && ref.upB) || {};
-    return Object.entries(itemStats(ref)).filter(([k, v]) => v > 0 && (upB[k] || 0) < TEMPER_MILESTONE_CAP).map(([k]) => k);
+  // Позиції характеристик речі зі слотами: [{ key, v0 }] — слот 1 (без гартування), далі слоти 2–9 по порядку
+  function slotPositions(ref) {
+    const obj = typeof ref === "object" ? ref : null;
+    const out = [{ key: obj ? ref.s1 : slotPools(refId(ref))[0][0], v0: slotBase(ref) }];
+    if (!obj || rarityOf(ref) === "broken") return out;
+    if (Array.isArray(ref.sl) && ref.sl.length) for (const [k, v] of ref.sl) out.push({ key: k, v0: v });
+    else for (const k in ref.aff || {}) out.push({ key: k, v0: ref.aff[k] });
+    return out;
   }
-  // Прибрати зайві влучання понад 4 (сейви до v0.9.25): надлишок переходить в інші характеристики
+  // Де лежать віхи речі: позиції (ref.upP) у речей зі слотами, характеристики (ref.upB) — у решти
+  const milestoneField = ref => (usesSlots(ref) ? "upP" : "upB");
+  // Куди ще може влучити віха: позиції (речі зі слотами) або характеристики (решта) — додатні й ще без 4 влучань
+  function temperMilestoneKeys(ref) {
+    const f = milestoneField(ref);
+    const got = (ref && typeof ref === "object" && ref[f]) || {};
+    if (f === "upP") return slotPositions(ref).map((p, i) => [i, p]).filter(([i, p]) => p.v0 > 0 && (got[i] || 0) < TEMPER_MILESTONE_CAP).map(([i]) => i);
+    return Object.entries(itemStats(ref)).filter(([k, v]) => v > 0 && (got[k] || 0) < TEMPER_MILESTONE_CAP).map(([k]) => k);
+  }
+  // Додати одне влучання віхи: повертає { target, key, n } (key — назва характеристики) або null
+  function hitMilestone(ref, rng = Math.random) {
+    const targets = temperMilestoneKeys(ref);
+    if (!targets.length) return null;
+    const t = targets[Math.floor(rng() * targets.length) % targets.length];
+    const f = milestoneField(ref);
+    ref[f] ??= {};
+    ref[f][t] = (ref[f][t] || 0) + 1;
+    return { target: t, key: f === "upP" ? slotPositions(ref)[t].key : t, pos: f === "upP" ? t : null, n: ref[f][t] };
+  }
+  // Прибрати зайві влучання понад 4 (сейви до v0.9.25): надлишок переходить в інші позиції / характеристики
   function capTemperRef(ref, rng = Math.random) {
-    if (!ref || typeof ref !== "object" || !ref.upB) return false;
+    if (!ref || typeof ref !== "object") return false;
+    const f = milestoneField(ref);
+    if (!ref[f]) return false;
     let extra = 0;
-    for (const k in ref.upB) if (ref.upB[k] > TEMPER_MILESTONE_CAP) { extra += ref.upB[k] - TEMPER_MILESTONE_CAP; ref.upB[k] = TEMPER_MILESTONE_CAP; }
-    while (extra-- > 0) {
-      const keys = temperMilestoneKeys(ref);
-      if (!keys.length) break;
-      const k = keys[Math.floor(rng() * keys.length) % keys.length];
-      ref.upB[k] = (ref.upB[k] || 0) + 1;
+    for (const k in ref[f]) if (ref[f][k] > TEMPER_MILESTONE_CAP) { extra += ref[f][k] - TEMPER_MILESTONE_CAP; ref[f][k] = TEMPER_MILESTONE_CAP; }
+    while (extra-- > 0 && hitMilestone(ref, rng));
+    return true;
+  }
+  // Віхи за характеристикою (ref.upB) → за позицією (ref.upP) у речей зі слотами (сейви до v0.9.30):
+  // характеристика слоту 1 → позиція 0, інша → перша позиція з цією характеристикою
+  function posTemperRef(ref) {
+    if (!ref || typeof ref !== "object" || !ref.upB || !usesSlots(ref)) return false;
+    const pos = slotPositions(ref);
+    const upP = ref.upP || {};
+    for (const [k, n] of Object.entries(ref.upB)) {
+      let i = pos.findIndex((p, j) => p.key === k && !upP[j]);
+      if (i < 0) i = pos.findIndex(p => p.key === k);
+      if (i >= 0) upP[i] = Math.min(TEMPER_MILESTONE_CAP, (upP[i] || 0) + n);
     }
+    delete ref.upB;
+    if (Object.keys(upP).length) ref.upP = upP;
     return true;
   }
   // Перерахунок віх речі за новими правилами (міграція сейву, save.js): старі ref.upB прибираються,
   // і для кожної віхи до поточного рівня — нове влучання в одну випадкову додатну характеристику
   function retemperRef(ref, rng = Math.random) {
-    if (!ref || typeof ref !== "object" || !(ref.up > 0 || ref.upB)) return false;
+    if (!ref || typeof ref !== "object" || !(ref.up > 0 || ref.upB || ref.upP)) return false;
     ref.up = Math.max(0, Math.min(TEMPER_MAX, ref.up | 0));
-    delete ref.upB;
+    delete ref.upB; delete ref.upP;
     const n = TEMPER_MILESTONES.filter(m => m <= ref.up).length;
-    if (!n) return true;
-    ref.upB = {};
-    for (let i = 0; i < n; i++) {
-      const keys = temperMilestoneKeys(ref);
-      if (!keys.length) break;
-      const k = keys[Math.floor(rng() * keys.length) % keys.length];
-      ref.upB[k] = (ref.upB[k] || 0) + 1;
-    }
+    for (let i = 0; i < n; i++) if (!hitMilestone(ref, rng)) break;
     return true;
   }
   function temperLevel(ref) { return typeof ref === "object" && ref ? Math.max(0, Math.min(TEMPER_MAX, ref.up | 0)) : 0; }
@@ -411,17 +448,26 @@
   // ---------- Підсумкові характеристики речі ----------
   // Повертає { stats } — усі бонуси речі з урахуванням рідкості
   // Нові речі (слоти): частини окремо — слот 1 і складені слоти 2–9, з гартуванням
-  //   { s1: { key, value, gain }, rest: { key: value }, restGain: { key: gain } }
-  function slotParts(ref) {
+  //   { s1: { key, value, gain }, rest: { key: value }, restGain: { key: gain }, slots: [{ key, value, gain }] }
+  //   slots — слоти 2–9 по одному (позиції 1…8, slotPositions); віха посилює лише свою позицію (ref.upP).
+  //   Без ref.sl (старі речі) — по рядку (позиції) на характеристику.
+  // Слот 1 без гартування: число речі (× рідкість) або кинуте значення ref.s1v
+  function slotBase(ref) {
     const id = refId(ref);
-    const item = RPG.ITEMS[id];
     const r = rarityOf(ref);
     const obj = typeof ref === "object" ? ref : null;
     const key = obj ? ref.s1 : slotPools(id)[0][0];
     const b = s1Base(id, key);
-    let v0 = b != null ? b * RARITIES[r].coreMult
+    const v0 = b != null ? b * RARITIES[r].coreMult
       : (obj && ref.s1v != null ? ref.s1v * (r === "broken" ? RARITIES.broken.coreMult : 1) : slotRoll(key, (obj && ref.sp) || slotPower(id), id, true));
-    v0 = b != null ? Math.max(1, Math.round(v0)) : roundKey(key, v0);
+    return b != null ? Math.max(1, Math.round(v0)) : roundKey(key, v0);
+  }
+  function slotParts(ref) {
+    const item = RPG.ITEMS[refId(ref)];
+    const obj = typeof ref === "object" ? ref : null;
+    const pos = slotPositions(ref);
+    const upP = obj?.upP || {};
+    const key = pos[0].key, v0 = pos[0].v0;
     const up = temperLevel(ref);
     let v = v0;
     if (up) {
@@ -429,26 +475,30 @@
       v = isPctKey(key) ? v0 * (1 + p) + TEMPER_SLOT_PCT * up : v0 * (1 + p + TEMPER_SLOT_FLAT * up / 100);
       v = roundKey(key, v);
     }
-    const rest = {};
-    if (obj && r !== "broken") for (const k in ref.aff || {}) addTo(rest, k, ref.aff[k]);
-    const restGain = {};
-    let s1gain = v - v0;
-    // Віхи +4 / +8 / … / +24: +50% / +100% / +200% / +400% до основи обраної характеристики (основа — без гартування)
-    for (const [k, n] of Object.entries(obj?.upB || {})) {
-      if (k === key) { const add = roundKey(k, v0 * milestonePct(n) / 100); v = roundKey(k, v + add); s1gain = roundKey(k, s1gain + add); }
-      else if (rest[k]) { const add = roundKey(k, rest[k] * milestonePct(n) / 100); rest[k] = roundKey(k, rest[k] + add); restGain[k] = add; }
+    let s1gain = roundKey(key, v - v0);
+    // Віхи +4 / +8 / … / +24: +50% / +100% / +200% / +400% до основи своєї позиції (основа — без гартування)
+    if (upP[0]) { const add = roundKey(key, v0 * milestonePct(upP[0]) / 100); v = roundKey(key, v + add); s1gain = roundKey(key, s1gain + add); }
+    const slots = pos.slice(1).map((ps, j) => {
+      const add = upP[j + 1] ? roundKey(ps.key, ps.v0 * milestonePct(upP[j + 1]) / 100) : 0;
+      return { key: ps.key, value: roundKey(ps.key, ps.v0 + add), gain: add };
+    });
+    const rest = {}, restGain = {};                       // слоти 2–9, складені за характеристикою
+    for (const sl of slots) {
+      rest[sl.key] = roundKey(sl.key, (rest[sl.key] || 0) + sl.value);
+      if (sl.gain) restGain[sl.key] = roundKey(sl.key, (restGain[sl.key] || 0) + sl.gain);
     }
-    return { s1: { key, value: v, gain: roundKey(key, s1gain) }, rest, restGain, item };
+    return { s1: { key, value: v, gain: s1gain }, rest, restGain, slots, item };
   }
+
 
   // Рядки опису речі: [{ key, value, gain }] — слот 1 першим, далі решта; gain — скільки додало гартування
   function itemStatLines(ref) {
     if (usesSlots(ref)) {
       const p = slotParts(ref);
-      return [p.s1, ...Object.entries(p.rest).map(([key, value]) => ({ key, value, gain: p.restGain[key] || 0 }))];
+      return [p.s1, ...p.slots];                          // слот 1, далі слоти 2–9 по одному
     }
     const now = itemStats(ref);
-    const plain = typeof ref === "object" && ref ? itemStats({ ...ref, up: 0, upB: undefined }) : now;
+    const plain = typeof ref === "object" && ref ? itemStats({ ...ref, up: 0, upB: undefined, upP: undefined }) : now;
     return Object.entries(now).map(([key, value]) => ({ key, value, gain: roundKey(key, value - (plain[key] || 0)) }));
   }
 
@@ -606,6 +656,6 @@
     refId, hasRarity, rarityOf, makeItem, rollRarity, newLuck,
     itemStats, itemStatLines, itemName, itemFullName,
     SLOT_COUNT, SLOT_POWER_BY_LEVEL, slotPower, COMMON_SLOT_CHANCE, PCT_KEYS, TEMPER_SLOT_FLAT, TEMPER_SLOT_PCT, slotKind, usesSlots, isPctKey,
-    TEMPER_MAX, TEMPER_STEP, TEMPER_TOTAL, TEMPER_MILESTONES, TEMPER_MILESTONE_PCT, TEMPER_MILESTONE_CAP, temperMilestonePct: milestonePct, temperMilestoneKeys, capTemperRef, retemperRef, temperLevel, temperPct, temperKeys, canTemper, itemIconRef, refSellPrice, runesSellPrice, normalizeRef, SOCKETS, rollSockets
+    TEMPER_MAX, TEMPER_STEP, TEMPER_TOTAL, TEMPER_MILESTONES, TEMPER_MILESTONE_PCT, TEMPER_MILESTONE_CAP, temperMilestonePct: milestonePct, temperMilestoneKeys, hitMilestone, slotPositions, capTemperRef, posTemperRef, retemperRef, temperLevel, temperPct, temperKeys, canTemper, itemIconRef, refSellPrice, runesSellPrice, normalizeRef, SOCKETS, rollSockets
   });
 })(window.RPG);

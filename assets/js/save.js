@@ -348,6 +348,18 @@
       for (const e of save.expeditions || []) (e.bag?.items || []).forEach(fix);
       for (const d of save.deathBag || []) fix(d?.ref);
     }
+    // Віхи гартування — за позицією, а не за характеристикою (v0.9.30, rarity.js → posTemperRef):
+    // у речей зі слотами ref.upB → ref.upP (слот 1 → позиція 0, інша характеристика → її перша позиція)
+    if (!save.story?.temperPos && RPG.posTemperRef) {
+      (save.story ||= {}).temperPos = true;
+      const fix = ref => { if (ref && typeof ref === "object" && ref.upB) RPG.posTemperRef(ref); };
+      for (const slot in save.equipment) fix(save.equipment[slot]);
+      for (const m of save.party || []) for (const slot in m.equipment || {}) fix(m.equipment[slot]);
+      save.inventory.forEach(fix);
+      for (const sid in save.chests) save.chests[sid].forEach(fix);
+      for (const e of save.expeditions || []) (e.bag?.items || []).forEach(fix);
+      for (const d of save.deathBag || []) fix(d?.ref);
+    }
 
     save.saveVersion = SAVE_VERSION;
     return save;

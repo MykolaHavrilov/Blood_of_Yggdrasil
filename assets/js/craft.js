@@ -194,9 +194,10 @@
 
   // ---------- Гартування: +1…+25, невдача знищує річ (v0.9.24; до того — +1…+10) ----------
   // Шанс успіху на рівень +1…+25; ціна спроби — золото 10 000 + 500 × рівень героя × тір речі × рівень гартування
-  // і Небесні іскри — стільки, на який рівень гартується річ. На +4, +8, +12, +16, +20, +24 одна випадкова характеристика речі
-  // (основна чи бонусна) отримує бонус до своєї основи: разом за 1 / 2 / 3 / 4 влучання — +50% / +100% / +200% / +400%
-  // (rarity.js → TEMPER_MILESTONE_PCT); після 4-го влучання ця характеристика більше не розігрується.
+  // і Небесні іскри — стільки, на який рівень гартується річ. На +4, +8, +12, +16, +20, +24 віха влучає в одну випадкову
+  // позицію характеристик речі (слот 1…9; v0.9.30) і посилює лише її: разом за 1 / 2 / 3 / 4 влучання в ту саму позицію —
+  // +50% / +100% / +200% / +400% до її основи (rarity.js → TEMPER_MILESTONE_PCT, hitMilestone); після 4-го влучання ця
+  // позиція більше не розігрується. Та сама характеристика в іншому слоті — окрема позиція.
   // Шанси: +1…+8 — 99%, +9…+12 — 90%, +13…+16 — 80%, +17…+20 — 70%, +21…+24 — 60%, +25 — лише 5% (найважчий крок).
   const TEMPER_CHANCE = [...Array(8).fill(0.99), ...Array(4).fill(0.9), ...Array(4).fill(0.8), ...Array(4).fill(0.7), ...Array(4).fill(0.6), 0.05];
   const TEMPER_GOLD = { base: 10000, per: 500 };
@@ -233,17 +234,10 @@
       return { ok: true, success: false, name, cost };
     }
     ref.up = cost.to;
-    let boost = null;
-    if (RPG.TEMPER_MILESTONES.includes(cost.to)) {
-      const keys = RPG.temperMilestoneKeys(ref);
-      if (keys.length) {
-        boost = keys[Math.floor(rng() * keys.length) % keys.length];
-        ref.upB ??= {};
-        ref.upB[boost] = (ref.upB[boost] || 0) + 1;
-      }
-    }
-    const boostN = boost ? ref.upB[boost] : 0;
-    return { ok: true, success: true, ref, up: cost.to, boost, boostN, boostPct: boost ? RPG.temperMilestonePct(boostN) : 0, cost };
+    // Віха: влучання в одну позицію (речі зі слотами — rarity.js → hitMilestone) чи характеристику (старі речі)
+    const hit = RPG.TEMPER_MILESTONES.includes(cost.to) ? RPG.hitMilestone(ref, rng) : null;
+    return { ok: true, success: true, ref, up: cost.to, boost: hit?.key || null, boostPos: hit?.pos ?? null,
+      boostN: hit?.n || 0, boostPct: hit ? RPG.temperMilestonePct(hit.n) : 0, cost };
   }
 
   // ---------- Матеріали для кузні: інвентар + скрині для матеріалів складу цього дому ----------
