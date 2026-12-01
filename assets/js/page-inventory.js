@@ -104,18 +104,20 @@
       if (heroName) heroName.replaceChildren(el("span", null, ms.character.name), " ", RPG.ui.classEmblem(ms.character.classId, null, ms));
 
       gridOf(ms.inventory, RPG.invSize(ms), "inv", $("item-grid"));
-      const conf = RPG.chestConf(viewChest);
+      const conf = RPG.chestConf(viewChest, ms);
       const chest = chestOf();
       $("chest-title").textContent = conf.name;
       const cc = RPG.parseCraftChest(viewChest);
-      $("chest-note").textContent = `Клітинок: ${chest.length}/${conf.size} · ` + (cc
-        ? `${RPG.CRAFT_CHEST_ALLOW_TEXT[cc.type]}${cc.type === "item" ? "" : `, до ${fmtNum(RPG.CRAFT_CHESTS[cc.type].stack)} шт. в клітинці`}. Скриня ремесла цього дому.`
+      const cstack = cc ? Object.values(conf.stack)[0] : 0;
+      $("chest-note").textContent = (conf.size === Infinity ? `Клітинок: ${chest.length} (скриня росте без меж) · ` : `Клітинок: ${chest.length}/${conf.size} · `) + (cc
+        ? `${RPG.CRAFT_CHEST_ALLOW_TEXT[cc.type]}${cc.type === "item" ? "" : `, до ${fmtNum(cstack)} шт. в клітинці`}. Скриня ремесла цього дому.`
         : atHome
         ? `Матеріали — до ${fmtNum(conf.stack.material)} шт., зілля — до ${fmtNum(conf.stack.consumable)} шт. в клітинці. Речі тут не зникають навіть після загибелі. Ця скриня спільна для Домівки й усіх ваших домів.`
         : `Скриня стоїть тут: ${RPG.chestPlaces(viewChest).join(", ") || "Домівка"} — звідси її можна лише переглянути.`);
       renderChestTabs();
       $("chest-note").classList.toggle("is-full", chest.length >= conf.size);
-      gridOf(chest, conf.size, "chest", $("chest-grid"));
+      // скриня без меж — показуємо зайняте + ряд порожніх клітинок
+      gridOf(chest, conf.size === Infinity ? Math.ceil((chest.length + 5) / 5) * 5 : conf.size, "chest", $("chest-grid"));
 
       $("gold").textContent = `Клітинок: ${ms.inventory.length}/${RPG.invSize(ms)} · Золото: ${fmtNum(ms.character.gold)}`;
       const beltBtn = $("belt-btn");
@@ -200,9 +202,9 @@
       box.hidden = storages.length < 2;
       if (box.hidden) return;
       for (const sid of storages) {
-        const conf = RPG.chestConf(sid);
+        const conf = RPG.chestConf(sid, ms);
         const used = RPG.chestList(ms, sid).length;
-        box.append(button(`${conf.name} · ${used}/${conf.size}`, "wf " + (sid === viewChest ? "wf-button" : "wf-link") + " chest-tab",
+        box.append(button(conf.size === Infinity ? `${conf.name} · ${used}` : `${conf.name} · ${used}/${conf.size}`, "wf " + (sid === viewChest ? "wf-button" : "wf-link") + " chest-tab",
           () => { viewChest = sid; selected = null; RPG.popover.hide(); render(); }));
       }
       if (storages.some(sid => ["mat", "pot"].includes(RPG.parseCraftChest(sid)?.type))) {

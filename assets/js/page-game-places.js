@@ -418,6 +418,17 @@
           "що береже мудрість поколінь, з глечиком біля ніг. Ви придивляєтеся: на його розкритих долонях — невеликий виступ у формі ромба.",
           to: "veles_yard" };
       },
+      // Двалін бере завдання «Дім над штольнею» (character.js → askHouseQuest, HOUSES.svart)
+      async svart_house() {
+        const r = RPG.askHouseQuest(save, "svart");
+        if (!r.ok) return { text: r.reason, error: true };
+        await RPG.saveGame(save);
+        const c = RPG.houseCost("svart", "build");
+        const mats = Object.entries(c.mats).map(([id, n]) => `${RPG.ITEMS[id]?.name || id} — ${fmtNum(n)}`).join(", ");
+        return { text: "Двалін розгортає креслення. «Є ділянка над старою штольнею — колись там різьбяр жив, тепер порожньо. Збудуємо. " +
+          `Несіть: ${mats}. І ${fmtNum(c.gold)} золота на роботу каменярів. Як усе буде в торбі — приходьте, і ставимо стіни.» ` +
+          "(Будівництво — кнопка «Будівництво» в картці Дваліна.)", to: "start" };
+      },
       // Нерозпізнана річ: Скрудж не розмовляє про неї й кличе оцінювача (character.js → meetAppraiser)
       async appraiser_meet() {
         const r = RPG.meetAppraiser(save);

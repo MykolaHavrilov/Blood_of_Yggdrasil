@@ -63,6 +63,7 @@
         else if (d.id === "north") renderNpcCard(box, "captain");
         else if (d.id === "center") renderTownHall(box);
         else if (d.id === "rest") renderRestDistrict(box);
+        else if (d.id === "artisans") G.renderArtisansDistrict(box);                // Свартгард: будівничий Двалін, власний дім
         else if (d.id === "forges") {                                               // Свартгард: знаряддя двергів і філіал Торгової гільдії (колби)
           renderToolShop(box, { shop: "svartgard" });
           box.append(el("h3", null, "Філіал Торгової гільдії"));
@@ -393,9 +394,13 @@
     }
 
     // opts.shop — крамниця поза Дубовою Заставою ("svartgard"): лише знаряддя з таким shop у FORGE_TOOLS; без нього — Кузьма (решта знарядь і книга)
+    // Кузня, куди ставити куплене: обирається вкладками, якщо кузні є в кількох домах (v0.9.32)
+    let toolHouseKey = null;
     function renderToolShop(box, opts = {}) {
       const far = opts.shop || "";
-      const h = RPG.forgeHouse(save);
+      const forges = RPG.forgeHouses(save);
+      if (toolHouseKey && !forges.some(x => x.key === toolHouseKey)) toolHouseKey = null;
+      const h = (toolHouseKey && RPG.houseOf(save, toolHouseKey)) || RPG.forgeHouse(save);
       const wrap = el("div", "stack tool-shop");
       wrap.append(el("p", "status shop-gold", `Ваше золото: ${fmtNum(save.character.gold)}`));
       // Книга «Небесна кузня. Настанова» — перша наука коваля (data/books.js)
@@ -426,14 +431,21 @@
         wrap.append(r);
       }
       wrap.append(el("h3", null, far ? "Знаряддя двергів для кузні" : "Знаряддя для кузні"));
-      const toolsLeft = Object.entries(RPG.FORGE_TOOLS).filter(([id, t]) => (t.shop || "") === far && !h?.forge?.tools?.[id]);
+      if (forges.length > 1) {                                   // кузні в кількох домах — куди ставити
+        const tabs = el("div", "row npc-tabs");
+        for (const fh of forges) tabs.append(button(`Кузня «${fh.name}»`, "wf " + (fh.key === h.key ? "wf-button" : "wf-link"),
+          () => { toolHouseKey = fh.key; renderPlace(); }));
+        wrap.append(tabs);
+      }
+      // Кузні «Свартгарда» продають усі знаряддя (v0.9.32); Кузьма — усі, крім двергських
+      const toolsLeft = Object.entries(RPG.FORGE_TOOLS).filter(([id, t]) => (far ? true : !t.shop) && !h?.forge?.tools?.[id]);
       if (far) {
-        if (!h) wrap.append(el("p", "tool-hint", "Спершу збудуйте кузню при своєму домі в Спальному районі Дубової Застави — дверги доправлять знаряддя туди."));
-        else if (!toolsLeft.length) wrap.append(el("p", "tool-hint", `Усі знаряддя двергів уже стоять у кузні «${h.name}».`));
+        if (!h) wrap.append(el("p", "tool-hint", "Спершу збудуйте кузню при своєму домі — тут, у Будинках ремісників, або в Спальному районі Дубової Застави. Дверги доправлять знаряддя туди."));
+        else if (!toolsLeft.length) wrap.append(el("p", "tool-hint", `Усі знаряддя вже стоять у кузні «${h.name}».`));
         else wrap.append(el("p", "tool-hint", `Куплене дверги доправлять у кузню дому «${h.name}».`));
       } else {
         if (!h) wrap.append(el("p", "tool-hint", "Спершу збудуйте кузню при своєму домі в Спальному районі — Кузьма поставить знаряддя туди."));
-        else if (!toolsLeft.length) wrap.append(el("p", "tool-hint", `Усі знаряддя вже стоять у кузні «${h.name}».`));
+        else if (!toolsLeft.length) wrap.append(el("p", "tool-hint", `Усі знаряддя Кузьми вже стоять у кузні «${h.name}».`));
         else wrap.append(el("p", "tool-hint", `Куплене Кузьма поставить у кузню дому «${h.name}».`));
         wrap.append(el("p", "tool-hint", "Рунне горно двергів, Небесне ковадло й Різець Іггдрасиля продають лише в Кузнях «Свартгарда» (Свартальвгейм)."));
       }
@@ -445,7 +457,7 @@
           el("small", null, t.text + (t.for ? ` Потрібне для: ${t.for}.` : "")));
         r.append(info);
         const b = button(`Купити · ${fmtNum(t.price)} зол.`, "wf wf-button", async () => {
-          const res = RPG.buyForgeTool(save, id);
+          const res = RPG.buyForgeTool(save, id, h?.key);
           if (!res.ok) { showMsg(msg, res.reason, true); return; }
           await RPG.saveGame(save);
           showMsg(msg, far ? `Куплено: ${res.name}. Дверги доправили в кузню «${res.house}». −${fmtNum(res.price)} золота.`

@@ -118,7 +118,7 @@
     const root = RPG.rootSave(save), out = [];
     for (const h of root.houses || []) {
       if (!h.warehouse) continue;
-      for (const type of ["mat", "pot"]) for (let n = 1; n <= (h.chests?.[type] || 0); n++) out.push(`${h.id}:${type}:${n}`);
+      out.push(...RPG.houseChestIds(h).filter(sid => ["mat", "pot"].includes(RPG.parseCraftChest(sid)?.type)));
     }
     return out;
   }

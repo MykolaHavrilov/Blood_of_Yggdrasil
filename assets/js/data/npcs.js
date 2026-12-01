@@ -543,5 +543,47 @@
     }
   };
 
+  // ---------- Свартгард, Будинки ремісників: будівничий Двалін Кам'яр (v0.9.32) ----------
+  // Дім лише за завданням (character.js → HOUSES.svart): дія svart_house (page-game-places.js) — save.story.houseQuest.svart = "asked";
+  // далі «Будівництво» (page-game-home.js → builderShop). Згодом — Храм під горою (етап 2).
+  // Портрет — assets/images/npc/npc_svart_builder.webp (готовий у new_assets\ready\npc на ПК; поки картка без портрета).
+  const houseMats = () => {
+    const c = RPG.houseCost("svart", "build");
+    return Object.entries(c.mats).map(([id, n]) => `${RPG.ITEMS[id]?.name || id} — ${fmt(n)}`).join(", ");
+  };
+  NPCS.svart_builder = {
+    name: "Двалін Кам'яр, будівничий",
+    portrait: null,
+    talk: "Поговорити з Дваліном",
+    nodes: {
+      start: {
+        text: "Кремезний дверг з кресленням під пахвою міряє вас поглядом, як стіну перед кладкою. «Двалін Кам'яр, будівничий. " +
+              "У Будинках ремісників кожен камінь рахую я. Хочете дах над головою — збудуємо. Склад, кузня — добудуємо. " +
+              "А як зберемо досить каменю — поставимо й Храм під горою.»",
+        replies: [
+          { text: "Хочу власний дім у Свартгарді.", action: "svart_house", show: save => !RPG.houseOf(save, "svart") && RPG.houseQuestState(save, "svart") !== "asked" },
+          { text: "Що потрібно для дому?", to: "house", show: save => !RPG.houseOf(save, "svart") && RPG.houseQuestState(save, "svart") === "asked" },
+          { text: "Що ще ви будуєте?", to: "more" },
+          { text: "Бувай, Двалине.", to: "bye" }
+        ]
+      },
+      house: {
+        text: () => `Двалін постукує олівцем по кресленню. «Дім над штольнею. Камінь мої хлопці виламають самі, а от решту несіть ви: ` +
+          `${houseMats()}. І ${fmt(RPG.houseCost("svart", "build").gold)} золота на роботу каменярів. Усе має бути в торбі — по скринях я не лазитиму.»`,
+        replies: [{ text: "Зрозуміло.", to: "start" }]
+      },
+      more: {
+        text: () => {
+          const w = RPG.houseCost("svart", "warehouse"), f = RPG.houseCost("svart", "forge");
+          return "«Коли матимете дім — добудую склад і кузню. Склад — " + `${fmt(w.gold)} золота й трохи дерева та руди, кузня — ${fmt(f.gold)} золота, руда й кришталь. ` +
+            "Скрині на склад ставлю двергські: для матеріалів — одна, зате бездонна. Знаряддя в кузню продають сусіди, в Кузнях «Свартгарда». " +
+            "А Храм… Храм — то окрема розмова. До нього ще дійдемо.»";
+        },
+        replies: [{ text: "Зрозуміло.", to: "start" }]
+      },
+      bye
+    }
+  };
+
   Object.assign(RPG, { NPCS, STEWARD_MIN_LEVEL });
 })(window.RPG);

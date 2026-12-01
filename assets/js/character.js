@@ -1349,18 +1349,32 @@ const CRAFT_CHESTS = {
   item: { name: "Скриня для речей",      size: 25, max: 4, price: 5000, allow: ["weapon", "shield", "offhand", "armor", "accessory"], stack: 1 }
 };
 const CRAFT_CHEST_ALLOW_TEXT = { mat: "лише матеріали", pot: "лише зілля", item: "лише зброя, броня й прикраси" };
+// Скрині складу дому в Свартгарді (рішення користувача 2026-12-01): матеріали — одна скриня двергів, що росте без меж
+// (grow: "auto", size: Infinity); речі — одна скриня, що росте докупівлями: +25 місць за кожну, до 10 разів (grow: "buy");
+// зілля — одна скриня на 40 місць.
+const SVART_CHESTS = {
+  mat:  { name: "Скриня двергів для матеріалів", size: Infinity, max: 1, price: 80000, grow: "auto", allow: ["material"], stack: RPG.MATERIAL_STACK },
+  pot:  { name: "Скриня для зілля",              size: 40, max: 1, price: 3000, allow: ["consumable"], stack: RPG.POTION_STACK },
+  item: { name: "Скриня для речей",              step: 25, size: 250, max: 10, price: 3000, grow: "buy", allow: ["weapon", "shield", "offhand", "armor", "accessory"], stack: 1 }
+};
+// Види скринь складу для дому key (HOUSES[key].chests; за замовчуванням — як у Дубовій Заставі)
+function houseChestTypes(key) { return HOUSES[key]?.chests || CRAFT_CHESTS; }
 function parseCraftChest(storageId) {
   const m = /^([a-z0-9_]+):(mat|pot|item):(\d+)$/.exec(String(storageId || ""));
   return m ? { houseId: m[1], type: m[2], n: Number(m[3]) } : null;
 }
 
-function chestConf(storageId) {
+// save — щоб знати розмір скрині, що росте (дім Свартгарда); без save — найбільший можливий розмір
+function chestConf(storageId, save = null) {
   const cc = parseCraftChest(storageId);
   if (cc) {
-    const t = CRAFT_CHESTS[cc.type];
+    const key = cc.houseId.replace(/^h_/, "");
+    const t = houseChestTypes(key)[cc.type] || CRAFT_CHESTS[cc.type];
     const stack = {};
     for (const type of t.allow) stack[type] = t.stack;
-    return { name: t.max > 1 ? `${t.name} ${cc.n}` : t.name, size: t.size, stack, allow: t.allow, craft: cc.type };
+    const bought = save ? (houseOf(save, key)?.chests?.[cc.type] || 0) : t.max;
+    const size = t.grow === "buy" ? t.step * bought : t.size;
+    return { name: t.max > 1 && !t.grow ? `${t.name} ${cc.n}` : t.name, size, stack, allow: t.allow, craft: cc.type, grow: t.grow || null };
   }
   const conf = CHEST_STORAGES[storageId] || {};
   return {
@@ -1396,10 +1410,17 @@ function chestsHere(save) {
   const main = chestHere(save);
   if (main) out.push(main);
   const h = RPG.houseHere?.(save);
-  if (h?.warehouse) {
-    for (const type of Object.keys(CRAFT_CHESTS)) {
-      for (let n = 1; n <= (h.chests?.[type] || 0); n++) out.push(`${h.id}:${type}:${n}`);
-    }
+  if (h?.warehouse) out.push(...houseChestIds(h));
+  return out;
+}
+// Сховища скринь ремесла дому: звичайні — по одному на куплену скриню, ті, що ростуть, — одне
+function houseChestIds(h) {
+  const out = [];
+  if (!h?.warehouse) return out;
+  for (const [type, t] of Object.entries(houseChestTypes(h.key))) {
+    const have = h.chests?.[type] || 0;
+    if (t.grow) { if (have) out.push(`${h.id}:${type}:1`); }
+    else for (let n = 1; n <= have; n++) out.push(`${h.id}:${type}:${n}`);
   }
   return out;
 }
@@ -1408,7 +1429,7 @@ function chestPlaces(storageId = DEFAULT_CHEST) {
   return Object.values(RPG.LOCATIONS).filter(l => l.chest === storageId && !l.locked).map(l => l.name);
 }
 function chestFree(save, storageId = DEFAULT_CHEST) {
-  return Math.max(0, chestConf(storageId).size - chestList(save, storageId).length);
+  return Math.max(0, chestConf(storageId, save).size - chestList(save, storageId).length);
 }
 
 function isAtHome(save) {
@@ -1434,7 +1455,7 @@ function moveToChest(save, invIndex, storageId = null, want = null) {
   const list = chestList(save, sid);
   const item = ITEMS[entry.id];
   const free = chestFree(save, sid);
-  const full = { ok: false, reason: `Скриня повна (${chestConf(sid).size} клітинок) — звільніть місце.` };
+  const full = { ok: false, reason: `Скриня повна (${chestConf(sid, save).size} клітинок) — звільніть місце.` };
 
   if (entry.r || !item?.stackable) {
     if (!free) return full;
@@ -1764,9 +1785,38 @@ function tradeStock() {
 // згодом доми будуть і в інших містах. Скриня в домі — спільна з Домівкою (сховище "main").
 // Стан: save.houses = [{ id, key, name, boughtAt }] (key — з HOUSES)
 const HOUSE_NAME_MAX = 20;
+// Власні доми. cityId — місто (локація type "city"), district — район, loc — локація дому (type "home").
+// Дім у Свартгарді (v0.9.32, рішення користувача 2026-12-01) — лише через завдання будівничого Дваліна (quest):
+// золото + матеріали (build); склад і кузня там теж коштують матеріалів (warehouse, forge); скрині — SVART_CHESTS.
 const HOUSES = {
-  oak: { city: "Дубова Застава", district: "rest", loc: "house_oak", price: 100000 }
+  oak: { city: "Дубова Застава", cityId: "city", district: "rest", loc: "house_oak", price: 100000,
+         toolShop: "у коваля Кузьми (Торговий район)" },
+  svart: { city: "Свартгард", cityId: "svartgard", district: "artisans", loc: "house_svart", price: 100000, quest: true,
+           build: { gold: 100000, mats: { ironwood: 600, iron_ore: 400, yew_wood: 200, rock_crystal: 100 } },
+           warehouse: { gold: 50000, mats: { ironwood: 200, iron_ore: 150 } },
+           forge: { gold: 50000, mats: { iron_ore: 300, rock_crystal: 50 } },
+           chests: SVART_CHESTS, toolShop: "у Кузнях «Свартгарда»" }
 };
+// Ціна будови: "build" (дім за завданням), "warehouse", "forge" → { gold, mats }
+function houseCost(key, what) {
+  const conf = HOUSES[key] || {};
+  if (conf[what]) return { gold: conf[what].gold || 0, mats: conf[what].mats || {} };
+  return { gold: what === "warehouse" ? WAREHOUSE_PRICE : what === "forge" ? FORGE_PRICE : conf.price || 0, mats: {} };
+}
+// Чого бракує на будову (матеріали — з інвентаря): [{ id, need, have }] + gold
+function costShort(save, cost) {
+  const mats = Object.entries(cost.mats).map(([id, need]) => ({ id, need, have: countItem(save, id) }));
+  return { mats, short: mats.filter(m => m.have < m.need), goldShort: save.character.gold < cost.gold };
+}
+function payCost(save, cost) {
+  const c = costShort(save, cost);
+  if (c.goldShort) return { ok: false, reason: `Не вистачає золота (потрібно ${cost.gold}).` };
+  if (c.short.length) return { ok: false, reason: "Не вистачає матеріалів: " +
+    c.short.map(m => `${ITEMS[m.id]?.name || m.id} ${m.have}/${m.need}`).join(", ") + "." };
+  save.character.gold -= cost.gold;
+  for (const [id, n] of Object.entries(cost.mats)) removeItem(save, id, n);
+  return { ok: true };
+}
 function houseOf(save, key) { return (save.houses || []).find(h => h.key === key) || null; }
 function houseHere(save) {
   const key = RPG.getLocation(save.location.map).house;
@@ -1776,6 +1826,7 @@ function cleanHouseName(name) { return String(name || "").replace(/\s+/g, " ").t
 function buyHouse(save, key, name) {
   const conf = HOUSES[key];
   if (!conf) return { ok: false, reason: "Такого дому немає." };
+  if (conf.quest) return { ok: false, reason: "Цей дім не продається — його будують за завданням." };
   if (houseOf(save, key)) return { ok: false, reason: "Цей дім уже ваш." };
   const title = cleanHouseName(name);
   if (!title) return { ok: false, reason: "Дайте дому назву." };
@@ -1785,6 +1836,30 @@ function buyHouse(save, key, name) {
   const house = { id: "h_" + key, key, name: title, boughtAt: Date.now() };
   save.houses.push(house);
   return { ok: true, house, price: conf.price };
+}
+// Дім за завданням будівничого (Свартгард, Двалін): спершу взяти завдання (save.story.houseQuest[key] = "asked"),
+// потім принести матеріали й золото (HOUSES[key].build) — і дім ваш
+function houseQuestState(save, key) { return rootSave(save).story?.houseQuest?.[key] || null; }
+function askHouseQuest(save, key) {
+  if (!HOUSES[key]?.quest) return { ok: false, reason: "Такого завдання немає." };
+  const st = rootSave(save).story ??= {};
+  (st.houseQuest ??= {})[key] ??= "asked";
+  return { ok: true };
+}
+function buildQuestHouse(save, key, name) {
+  const conf = HOUSES[key];
+  if (!conf?.quest) return { ok: false, reason: "Такого дому немає." };
+  if (houseOf(save, key)) return { ok: false, reason: "Цей дім уже ваш." };
+  if (houseQuestState(save, key) !== "asked") return { ok: false, reason: "Спершу домовтеся з будівничим." };
+  const title = cleanHouseName(name);
+  if (!title) return { ok: false, reason: "Дайте дому назву." };
+  const pay = payCost(save, houseCost(key, "build"));
+  if (!pay.ok) return pay;
+  save.houses ??= [];
+  const house = { id: "h_" + key, key, name: title, boughtAt: Date.now() };
+  save.houses.push(house);
+  rootSave(save).story.houseQuest[key] = "done";
+  return { ok: true, house, price: houseCost(key, "build").gold };
 }
 function enterHouse(save, key) {
   const conf = HOUSES[key];
@@ -1800,19 +1875,21 @@ function buildWarehouse(save, key) {
   const h = houseOf(save, key);
   if (!h) return { ok: false, reason: "Дім вам не належить." };
   if (h.warehouse) return { ok: false, reason: "Склад уже збудовано." };
-  if (save.character.gold < WAREHOUSE_PRICE) return { ok: false, reason: `Не вистачає золота (потрібно ${WAREHOUSE_PRICE}).` };
-  save.character.gold -= WAREHOUSE_PRICE;
+  const cost = houseCost(key, "warehouse");
+  const pay = payCost(save, cost);
+  if (!pay.ok) return pay;
   h.warehouse = true;
   h.chests ??= { mat: 0, pot: 0, item: 0 };
-  return { ok: true, price: WAREHOUSE_PRICE };
+  return { ok: true, price: cost.gold };
 }
 function buyCraftChest(save, key, type) {
-  const h = houseOf(save, key), t = CRAFT_CHESTS[type];
+  const h = houseOf(save, key), t = houseChestTypes(key)[type];
   if (!h) return { ok: false, reason: "Дім вам не належить." };
   if (!h.warehouse) return { ok: false, reason: "Спершу збудуйте склад." };
   if (!t) return { ok: false, reason: "Такої скрині немає." };
   h.chests ??= { mat: 0, pot: 0, item: 0 };
-  if ((h.chests[type] || 0) >= t.max) return { ok: false, reason: `${t.name}: уже максимум (${t.max}).` };
+  if ((h.chests[type] || 0) >= t.max) return { ok: false, reason: t.grow === "buy" ? `${t.name}: уже найбільша (${t.step * t.max} місць).`
+    : t.max > 1 ? `${t.name}: уже максимум (${t.max}).` : `${t.name} уже стоїть на складі.` };
   if (save.character.gold < t.price) return { ok: false, reason: `Не вистачає золота (потрібно ${t.price}).` };
   save.character.gold -= t.price;
   h.chests[type] = (h.chests[type] || 0) + 1;
@@ -1862,24 +1939,33 @@ const FORGE_TOOLS = {
 function hasCraftAccess(save) {
   return getClass(save.character.classId).tier > 1;
 }
-// Дім, у кузню якого Кузьма ставить знаряддя (поки один дім — перший з кузнею)
-function forgeHouse(save) { return (save.houses || []).find(h => h.forge) || null; }
+// Доми з кузнею; forgeHouse — куди за замовчуванням ставлять знаряддя: у Свартгарді — у кузню дому Свартгарда,
+// деінде — у кузню дому Дубової Застави (якщо такої немає — у будь-яку збудовану)
+function forgeHouses(save) { return (save.houses || []).filter(h => h.forge); }
+function forgeHouse(save) {
+  const list = forgeHouses(save);
+  const prefer = save.location?.map === "svartgard" ? "svart" : "oak";
+  return list.find(h => h.key === prefer) || list[0] || null;
+}
 function buildForge(save, key) {
   const h = houseOf(save, key);
   if (!h) return { ok: false, reason: "Дім вам не належить." };
   if (h.forge) return { ok: false, reason: "Кузню вже збудовано." };
-  if (save.character.gold < FORGE_PRICE) return { ok: false, reason: `Не вистачає золота (потрібно ${FORGE_PRICE}).` };
-  save.character.gold -= FORGE_PRICE;
+  const cost = houseCost(key, "forge");
+  const pay = payCost(save, cost);
+  if (!pay.ok) return pay;
   h.forge = { tools: {} };
-  return { ok: true, price: FORGE_PRICE };
+  return { ok: true, price: cost.gold };
 }
-function buyForgeTool(save, toolId) {
+// Кузні «Свартгарда» продають усі знаряддя (v0.9.32), Кузьма — усі, крім двергських (shop: "svartgard").
+// houseKey — у кузню якого дому поставити (за замовчуванням — forgeHouse)
+function buyForgeTool(save, toolId, houseKey = null) {
   const t = FORGE_TOOLS[toolId];
   if (!t) return { ok: false, reason: "Такого знаряддя немає." };
   if (t.shop && save.location.map !== t.shop) return { ok: false, reason: "Це знаряддя продають лише в Кузнях «Свартгарда» (Свартальвгейм)." };
-  if (!t.shop && save.location.map === "svartgard") return { ok: false, reason: "Це знаряддя продає коваль Кузьма в Дубовій Заставі." };
-  if (!hasCraftAccess(save)) return { ok: false, reason: "Кузьма продає знаряддя лише тим, хто вже має професію." };
-  const h = forgeHouse(save);
+  if (!hasCraftAccess(save)) return { ok: false, reason: "Знаряддя продають лише тим, хто вже має професію." };
+  const h = houseKey ? houseOf(save, houseKey) : forgeHouse(save);
+  if (houseKey && !h?.forge) return { ok: false, reason: "У цьому домі ще немає кузні." };
   if (!h) return { ok: false, reason: "Спершу збудуйте кузню при своєму домі (Спальний район)." };
   if (h.forge.tools[toolId]) return { ok: false, reason: `${t.name} уже стоїть у кузні.` };
   if (save.character.gold < t.price) return { ok: false, reason: `Не вистачає золота (потрібно ${t.price}).` };
@@ -2113,6 +2199,7 @@ Object.assign(RPG, {
   ADMIN_ARMOR_SETS, adminWeaponTypes, adminGearIds, adminGiveGear, INV_SIZE, invFree, fitQty, invSize, BELT_SLOTS, POUCH_DROP, beltOf, beltBonus, putOnBelt, takeFromBelt, rollPouchDrop,
   TRADE_MIN_LEVEL, TRADE_PRICE_MULT, tradeStock, tradePrice, buyFromTrade, atScrooge, isDistrictOpen, districtLockText,
   HOUSES, HOUSE_NAME_MAX, houseOf, houseHere, buyHouse, enterHouse,
+  SVART_CHESTS, houseChestTypes, houseChestIds, houseCost, costShort, houseQuestState, askHouseQuest, buildQuestHouse, forgeHouses,
   FORGE_PRICE, FORGE_TOOLS, hasCraftAccess, forgeHouse, buildForge, buyForgeTool, forgeMissing, hasForgeBook, buyForgeBook, hasGodsBook, buyGodsBook,
   WAREHOUSE_PRICE, CRAFT_CHESTS, CRAFT_CHEST_ALLOW_TEXT, parseCraftChest, chestAllows, chestsHere, buildWarehouse, buyCraftChest, sortToCraftChests,
   QUEUE_SIZE, BUY_MAX, GRACE, graceCost, graceLeft, buyGrace, attrResetCost, attrResetPrice, investedAttrs, resetAttrs,

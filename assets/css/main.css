@@ -435,6 +435,10 @@ dialog::backdrop { background: var(--overlay); }
 /* Гартування «+N» (Горно Сварога) — правий верхній кут клітинки */
 .item-up { position: absolute; right: 3px; top: 2px; z-index: 2; font-size: .7rem; font-weight: 800; line-height: 1;
   color: #ffb347; text-shadow: 0 0 2px #000, 0 1px 2px #000, 0 0 6px rgba(255, 140, 40, .6); pointer-events: none; }
+/* Будівництво (дім Свартгарда): ціна будови — «є / треба» */
+.build-cost { gap: .15rem; margin: .2rem 0 .4rem; }
+.build-mat.is-ok { color: #9fcf8a; }
+.build-mat.is-short { color: #e08a7a; }
 /* Нерозпізнана річ (rarity.js → UNID): іконка приглушена й розмита, посередині — «?» */
 .sprite-icon.is-unid { filter: grayscale(.75) brightness(.5) blur(1.2px); }
 .item-unid { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 2;

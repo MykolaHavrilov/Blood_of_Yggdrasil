@@ -52,7 +52,20 @@
       box.append(el("h3", null, "Добудови"));
       // Склад і скрині ремесла
       const wh = el("div", "stack house-build");
-      if (!h?.warehouse) {
+      const whCost = RPG.houseCost(key, "warehouse");
+      if (!h?.warehouse && Object.keys(whCost.mats).length) {          // дім Свартгарда: склад — золото й матеріали
+        wh.append(el("p", null, `Склад — місце для скринь ремесла: матеріалів, зілля й речей. Двалін збудує його за ${fmtNum(whCost.gold)} золота й матеріали:`));
+        wh.append(costList(whCost));
+        const b = button(`Збудувати склад`, "wf wf-button", async () => {
+          const r = RPG.buildWarehouse(save, key);
+          if (!r.ok) { showMsg(msg, r.reason, true); return; }
+          await RPG.saveGame(save);
+          showMsg(msg, `Склад збудовано! −${fmtNum(r.price)} золота й матеріали. Тепер можна ставити скрині.`);
+          renderAll();
+        });
+        b.disabled = !costReady(whCost);
+        wh.append(b);
+      } else if (!h?.warehouse) {
         wh.append(el("p", null, `Склад — місце для скринь ремесла: матеріалів, зілля й речей. Добудова — ${fmtNum(RPG.WAREHOUSE_PRICE)} золота.`));
         const b = button(`Збудувати склад за ${fmtNum(RPG.WAREHOUSE_PRICE)} золота`, "wf wf-button", async () => {
           const r = RPG.buildWarehouse(save, key);
@@ -66,20 +79,28 @@
       } else {
         wh.append(el("strong", null, "Склад"));
         // Куплені до максимуму скрині з переліку покупок зникають; коли куплено все — лишається тільки підсумок
-        const chestTypes = Object.entries(RPG.CRAFT_CHESTS);
+        const chestTypes = Object.entries(RPG.houseChestTypes(key));
         const left = chestTypes.filter(([type, t]) => (h.chests?.[type] || 0) < t.max);
         if (!left.length) wh.append(el("small", "shop-lvl", "Усі скрині ремесла куплено: " +
-          chestTypes.map(([, t]) => `${t.name.replace("Скриня ", "").toLowerCase()} ×${t.max}`).join(", ") + "."));
+          chestTypes.map(([, t]) => t.grow === "buy" ? `${t.name.replace("Скриня ", "").toLowerCase()} на ${t.step * t.max} місць`
+            : t.max > 1 ? `${t.name.replace("Скриня ", "").toLowerCase()} ×${t.max}` : t.name.replace("Скриня ", "").toLowerCase()).join(", ") + "."));
         for (const [type, t] of left) {
           const have = h.chests?.[type] || 0;
           const r = el("div", "shop-row house-chest");
-          r.append(el("span", "shop-name", `${t.name}: ${have}/${t.max}`),
-            el("small", "shop-lvl", `${t.size} клітинок · ${RPG.CRAFT_CHEST_ALLOW_TEXT[type]}${type === "item" ? "" : `, до ${fmtNum(t.stack)} шт.`}`));
-          const b = button(`Купити · ${fmtNum(t.price)} зол.`, "wf wf-button", async () => {
+          const stackTxt = type === "item" ? "" : `, до ${fmtNum(t.stack)} шт.`;
+          const title = t.grow === "buy" ? `${t.name}: ${have * t.step}/${t.step * t.max} місць`
+            : t.max > 1 ? `${t.name}: ${have}/${t.max}` : t.name;
+          const sub = t.grow === "auto" ? `росте без меж — місця вистачить на всі матеріали · ${RPG.CRAFT_CHEST_ALLOW_TEXT[type]}${stackTxt}`
+            : t.grow === "buy" ? `+${t.step} місць за кожну докупівлю (до ${t.max} разів) · ${RPG.CRAFT_CHEST_ALLOW_TEXT[type]}`
+            : `${t.size} клітинок · ${RPG.CRAFT_CHEST_ALLOW_TEXT[type]}${stackTxt}`;
+          r.append(el("span", "shop-name", title), el("small", "shop-lvl", sub));
+          const b = button(`${t.grow === "buy" && have ? "Розширити" : "Купити"} · ${fmtNum(t.price)} зол.`, "wf wf-button", async () => {
             const res = RPG.buyCraftChest(save, key, type);
             if (!res.ok) { showMsg(msg, res.reason, true); return; }
             await RPG.saveGame(save);
-            showMsg(msg, `${res.name} №${res.n} стоїть на складі. −${fmtNum(res.price)} золота.`);
+            showMsg(msg, t.grow === "buy" ? `${res.name}: тепер ${res.n * t.step} місць. −${fmtNum(res.price)} золота.`
+              : t.max > 1 ? `${res.name} №${res.n} стоїть на складі. −${fmtNum(res.price)} золота.`
+              : `${res.name} стоїть на складі. −${fmtNum(res.price)} золота.`);
             renderAll();
           });
           b.disabled = save.character.gold < t.price;
@@ -91,7 +112,22 @@
       box.append(wh);
       // Кузня
       const fg = el("div", "stack house-build");
-      if (!h?.forge) {
+      const fgCost = RPG.houseCost(key, "forge");
+      const toolShop = RPG.HOUSES[key]?.toolShop || "у коваля Кузьми (Торговий район)";
+      if (!h?.forge && Object.keys(fgCost.mats).length) {             // дім Свартгарда: кузня — золото й матеріали
+        fg.append(el("p", null, `Кузня — тут куватимете й розбиратимете речі. Двалін збудує її за ${fmtNum(fgCost.gold)} золота й матеріали. ` +
+          `Знаряддя для неї — окремо, ${toolShop}.`));
+        fg.append(costList(fgCost));
+        const b = button("Збудувати кузню", "wf wf-button", async () => {
+          const r = RPG.buildForge(save, key);
+          if (!r.ok) { showMsg(msg, r.reason, true); return; }
+          await RPG.saveGame(save);
+          showMsg(msg, `Кузню збудовано! −${fmtNum(r.price)} золота й матеріали. Знаряддя — ${toolShop}.`);
+          renderAll();
+        });
+        b.disabled = !costReady(fgCost);
+        fg.append(b);
+      } else if (!h?.forge) {
         fg.append(el("p", null, `Кузня — тут куватимете й розбиратимете речі. Добудова — ${fmtNum(RPG.FORGE_PRICE)} золота. ` +
           "Знаряддя для неї продає коваль Кузьма в Гільдії ремісників (Торговий район)."));
         const b = button(`Збудувати кузню за ${fmtNum(RPG.FORGE_PRICE)} золота`, "wf wf-button", async () => {
@@ -114,7 +150,7 @@
         }
         const miss = RPG.forgeMissing(h);
         if (miss.length) fg.append(el("p", "house-soon",
-          `Щоб почати кувати, бракує: ${miss.map(id => RPG.FORGE_TOOLS[id].name.toLowerCase()).join(", ")}. Знаряддя — у коваля Кузьми (Торговий район).`));
+          `Щоб почати кувати, бракує: ${miss.map(id => RPG.FORGE_TOOLS[id].name.toLowerCase()).join(", ")}. Знаряддя — ${toolShop}.`));
         if (!RPG.hasCraftAccess(save)) fg.append(el("p", "house-soon", "Кувати й купувати знаряддя можна, коли головний герой має професію."));
         if (RPG.craftState && RPG.hasCraftAccess(save)) {
           const st = RPG.craftState(save);
@@ -147,8 +183,10 @@
         box.append(lib);
       }
       const row = el("div", "row");
-      row.append(button("Вийти в Спальний район", "wf wf-secondary", async () => {
-        RPG.enterCity(save, RPG.HOUSES[locData.house].district);
+      const hc = RPG.HOUSES[locData.house];
+      const dName = RPG.getLocation(hc.cityId || "city")?.districts?.find(d => d.id === hc.district)?.name || "Спальний район";
+      row.append(button(hc.cityId && hc.cityId !== "city" ? `Вийти: ${dName}` : "Вийти в Спальний район", "wf wf-secondary", async () => {
+        RPG.enterCity(save, hc.district, hc.cityId || "city");
         await RPG.saveGame(save);
         location.href = "game.html";
       }));
@@ -526,6 +564,58 @@
       input.focus();
     }
 
+    // Перелік ціни будови: золото й матеріали «є / треба» (матеріали — з інвентаря)
+    function costList(cost) {
+      const c = RPG.costShort(save, cost);
+      const ul = el("div", "stack build-cost");
+      ul.append(el("small", "build-mat" + (c.goldShort ? " is-short" : " is-ok"),
+        `${c.goldShort ? "✗" : "✓"} Золото: ${fmtNum(save.character.gold)}/${fmtNum(cost.gold)}`));
+      for (const m of c.mats) ul.append(el("small", "build-mat" + (m.have < m.need ? " is-short" : " is-ok"),
+        `${m.have < m.need ? "✗" : "✓"} ${RPG.ITEMS[m.id]?.name || m.id}: ${fmtNum(m.have)}/${fmtNum(m.need)}`));
+      return ul;
+    }
+    const costReady = cost => { const c = RPG.costShort(save, cost); return !c.goldShort && !c.short.length; };
+
+    // --- Свартгард, Будинки ремісників: будівничий Двалін Кам'яр (v0.9.32) ---
+    // Дім лише за завданням: розмова «Хочу власний дім…» (data/npcs.js → svart_builder, дія svart_house) → «Будівництво»:
+    // матеріали й золото (character.js → HOUSES.svart.build) → назва дому → дім ваш. Склад і кузню добудовують у самому домі.
+    function renderArtisansDistrict(box) {
+      const key = "svart", has = RPG.houseOf(save, key);
+      renderNpcCard(box, "svart_builder", has ? {} : { shop: b => builderShop(b), shopLabel: "Будівництво" });
+      if (has) builderShop(box);
+    }
+    function builderShop(box) {
+      const key = "svart", conf = RPG.HOUSES[key], h = RPG.houseOf(save, key);
+      const card = el("div", "stack house-card");
+      if (h) {
+        card.append(el("p", null, `Ваш дім: «${h.name}». Склад і кузню Двалін добудовує в самому домі.`));
+        card.append(button(`Увійти в дім «${h.name}»`, "wf wf-button", async () => {
+          const r = RPG.enterHouse(save, key);
+          if (!r.ok) { showMsg(msg, r.reason, true); return; }
+          await RPG.saveGame(save);
+          location.href = "game.html";
+        }));
+      } else if (RPG.houseQuestState(save, key) !== "asked") {
+        card.append(noteP("Двалін будує лише для тих, з ким домовився. Поговоріть з ним про власний дім."));
+      } else {
+        const cost = RPG.houseCost(key, "build");
+        card.append(el("strong", null, "Завдання «Дім над штольнею»"),
+          el("p", null, `Принесіть Дваліну матеріали (в інвентарі) і ${fmtNum(cost.gold)} золота на роботу каменярів:`));
+        card.append(costList(cost));
+        const b = button("Будувати дім", "wf wf-button", () => askHouseName("", async name => {
+          const r = RPG.buildQuestHouse(save, key, name);
+          if (!r.ok) { showMsg(msg, r.reason, true); return; }
+          await RPG.saveGame(save);
+          showMsg(msg, `Двалін склав останній камінь: дім «${r.house.name}» тепер ваш! −${fmtNum(r.price)} золота й матеріали.`);
+          renderAll();
+        }, { title: "Дім над штольнею", okText: "Будувати",
+             text: "Як назвете свій дім у Свартгарді? Оберіть уважно: назва дається один раз." }));
+        b.disabled = !costReady(cost);
+        card.append(b);
+      }
+      box.append(card);
+    }
+
     // --- Спальний район: управитель продає дім на околиці ---
     // Дім продається в «Лавці» Тиміша; коли дім уже ваш — «Увійти в дім» видно одразу, без лавки
     function renderRestDistrict(box) {
@@ -559,6 +649,6 @@
       box.append(card);
     }
 
-    return { renderHome, renderRestDistrict, showForge };
+    return { renderHome, renderRestDistrict, renderArtisansDistrict, showForge };
   };
 })(window.RPG);
