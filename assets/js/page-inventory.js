@@ -183,8 +183,10 @@
     setInterval(() => { if (save.deathBag?.length) renderDeathBagBtn(); }, 30000);
     // Доручення Скруджа: година минула — корони зникають з інвентаря одразу (quests.js → scroogeTick)
     setInterval(async () => {
-      if (!RPG.scroogeTick?.(save)) return;
+      const a = RPG.scroogeTick?.(save), b = RPG.commTick?.(save);   // + особливі доручення (commissions.js): «тане», строки
+      if (!a && !b) return;
       RPG.ui.scroogeNotice(save);
+      RPG.ui.commNotice?.(save);
       await RPG.saveGame(save).catch(e => console.error(e));
       selected = null;
       render();

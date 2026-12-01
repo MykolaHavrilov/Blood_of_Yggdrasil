@@ -880,6 +880,27 @@ await RPG.saveGame(save);
   5. 1 500 000 → `"rank"`, `rank: 1` «Новачок торговця»: `shopBuyRate` = 55% замість 50% у всіх торговців (`shopBuyPrice`, `refSellPrice(ref, save)`).
   - Вікна (`RPG.ui.scroogeNotice`) — за `note` у стані: `offer`, `fail`, `forgiven`, `rank`; показуються один раз.
 
+## Особливі доручення NPC світів 1–9 (v0.9.31; `commissions.js`)
+
+- Задум і промти іконок — `H:\Game_NEW\Квестові предмети світів 1-9 (задум і промти).txt`. 20 доручень (`COMMISSIONS`) + Загорнутий молот; зразок — доручення Скруджа.
+- Опис доручення: `id, giver` (NPC з `data/npcs.js`), `level` (з якого рівня головного героя видно), `items: [{ id, need }]`,
+  `drops: [{ item, ids | loc | prefix, chance, qty, cap, when }]` (перше правило, що підійшло; `loc` — звичайні вороги локації без боса),
+  умови `timeMs` (строк — провал), `ttlMs` («тане»: кожен предмет зникає через стільки після падіння), `night` (22:00–06:00),
+  `solo`, `noDeath` (полеглий у групі — провал), `pairMs` (усе за стільки від першого предмета, інакше розсипається),
+  нагорода `reward: { expPct, gold, items, refs, free, perk, special }` або `choices` (масив чи набір "bp5" / "armor5" / "casket").
+- Розмови вплітаються самі (`weave`): репліка `ask` у start-вузлі NPC → вузол `comm_<id>` (і `comm_<id>_pick` для вибору);
+  дії — функції в даних (`page-game-places.js → renderNpc` підтримує `action`-функцію: виконати, зберегти, показати вікна).
+  Лічильник ліворуч від імені NPC — `commCounter`.
+- Стан: `save.story.comm = { q: { [id]: { st: active|failed|done, at, until, first, got, ttl } }, free, perk, buff, hammer, notes }`.
+  Провалене можна взяти знову; виконане — ні. `commTick` — при завантаженні сейву, на екрані локації й в інвентарі кожні 5 с.
+- Безплатні послуги (`free`): `forge` — `craft.js → craftFee`, `temper` — `temperCost`, `train` — `data/skills.js → trainerBoostCost`.
+- Перки (`perk`): `tavern` (ціни Остапа ×0,8 — `shopPriceMult`), `modgud` (`bossKills.nifl_boss_modgud`), `bifrost` і `roots`
+  (картка «Швидкі шляхи» на порталах і на Південних воротах — `commJumps`), `ravens` (дорога в Асгарді й Ніфльгеймі ×0,5 — `travel.js → travelSeconds`),
+  `hel` (Хелла фінальна — `spec.hpMult = 0,9`: `maze.js → commFoeMods`, `battle.js → makeEnemy`).
+- Андваранаут у торбі: золото з боїв ×1,5 (`commGoldMult`), після бою −5% максимуму здоров'я (`commAfterBattle`). Квасірів мед: досвід ×1,5 на 30 хв (`commExpMult`).
+- Загорнутий молот (`HAMMER`): раз із Трима (`story.comm.hammer`), можна в скриню, у торбі — дорога ×2; повернути на Кінці Біфросту (`hammerReturn`).
+- Квестовий «Осколок Біфросту» — `bifrost_fragment` (ID `bifrost_shard` зайнятий матеріалом кування тіру 6).
+
 ## Нерозпізнані речі й оцінювач (v0.9.29; `rarity.js → UNID`, `character.js → identifyItem`)
 
 - Річ з рідкістю, здобута з ворога чи боса (бій і данж — `applyReward`, трофей чемпіона — `page-game.js`, мішок експедиції —

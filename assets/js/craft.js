@@ -175,7 +175,8 @@
     return atGuildForge(save) ? recipe.mats.map(([id, q]) => [id, q + guildExtra(id, q)]) : recipe.mats;
   }
   // Плата за одне кування тут (0 — не в гільдії)
-  function craftFee(save, itemId) { return atGuildForge(save) ? guildFee(RPG.RECIPES[itemId]?.tier || 1, RPG.recipeGroupOf(itemId)) : 0; }
+  // Жало Королеви для Кузьми (commissions.js): одне кування в гільдії без плати
+  function craftFee(save, itemId) { return atGuildForge(save) && !(RPG.commFreeLeft?.(save, "forge") > 0) ? guildFee(RPG.RECIPES[itemId]?.tier || 1, RPG.recipeGroupOf(itemId)) : 0; }
 
   // «Дім» для кування в Горні Сварога і в Гільдії ремісників: усі знаряддя на місці
   let svarogHouse = null, guildHouse = null;
@@ -205,6 +206,7 @@
     const to = RPG.temperLevel(ref) + 1;
     const tier = RPG.ITEMS[RPG.refId(ref)]?.tier || 1;
     const lvl = RPG.rootSave(save).character.level || 1;
+    if (RPG.commFreeLeft?.(save, "temper") > 0) return { to, gold: 0, sparks: 0, free: true, chance: TEMPER_CHANCE[to - 1] ?? 0 };   // перстень Андварі для Брокка
     return { to, gold: TEMPER_GOLD.base + TEMPER_GOLD.per * lvl * tier * to, sparks: to, chance: TEMPER_CHANCE[to - 1] ?? 0 };
   }
   // Стан речі в інвентарі для гартування: { ref, up, max, cost, can, reason } або null (річ не гартується)
@@ -227,7 +229,8 @@
     if (!info.can) return { ok: false, reason: info.reason };
     const { ref, cost } = info;
     RPG.rootSave(save).character.gold -= cost.gold;
-    takeMat(save, "heavenly_spark", cost.sparks);
+    if (cost.sparks) takeMat(save, "heavenly_spark", cost.sparks);
+    if (cost.free) RPG.commUseFree?.(save, "temper");
     if (rng() >= cost.chance) {
       const name = RPG.itemFullName(ref);
       save.inventory.splice(index, 1);
@@ -414,6 +417,7 @@
     const tab = craftOdds(save, itemId, { ...opts, blueprints: bps });
     for (const [id, qty] of pick.plan) takeMat(save, id, qty);
     if (info.fee) RPG.rootSave(save).character.gold -= info.fee;   // плата Гільдії ремісників
+    else if (atGuildForge(save)) RPG.commUseFree?.(save, "forge");   // безплатне кування (commissions.js)
     if (spark) takeMat(save, "heavenly_spark", 1);
     if (bps) takeMat(save, slot.id, bps);
     const rarity = rollFrom(tab);

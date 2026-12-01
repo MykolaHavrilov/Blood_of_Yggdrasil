@@ -266,7 +266,7 @@
       const spring = RPG.springExpMult ? RPG.springExpMult(save) : 1;
       const orb = RPG.godsOrb?.(save);
       const orbMult = orb ? 1 + orb.expPct / 100 : 1;
-      const pool = Math.round(totalExp * (1 + (RPG.PARTY_EXP_BONUS || 0) / 100 * (team.length - 1)) * spring * orbMult);
+      const pool = Math.round(totalExp * (1 + (RPG.PARTY_EXP_BONUS || 0) / 100 * (team.length - 1)) * spring * orbMult * (RPG.commExpMult?.(save) || 1));
       const expEach = Math.floor(pool / Math.max(1, survivors.length));
       for (const ms of survivors) {
         const rp = RPG.runeTotals ? (RPG.runeTotals(ms).eco.exp || 0) : 0;
@@ -285,6 +285,8 @@
         for (const bp of RPG.rollTierBlueprints?.(en.id) || []) loot.items.push({ id: bp, qty: 1 });   // креслення тірів 3–7 і Штормової сталі
         let gold = loot.gold || 0;
         if (runeEco.gold && gold) gold = Math.round(gold * (1 + runeEco.gold / 100));
+      if (gold && RPG.commGoldMult) gold = Math.round(gold * RPG.commGoldMult(save));
+        if (gold && RPG.commGoldMult) gold = Math.round(gold * RPG.commGoldMult(save));
         bag.gold += gold;
         for (const it of loot.items) bagAddLootItem(save, bag, it.id, it.qty, runeEco.lootRarity, RPG.worldOfLoc(e.loc));
         for (const ms of team) ms.character.kills = (ms.character.kills || 0) + 1;   // кожному, хто бився
@@ -351,7 +353,7 @@
     const survivors = team.filter((ms, k) => !run.heroes[k].dead);
     const spring = RPG.springExpMult ? RPG.springExpMult(save) : 1;
     const orb = RPG.godsOrb?.(save);
-    const pool = Math.round(totalExp * (1 + (RPG.PARTY_EXP_BONUS || 0) / 100 * (team.length - 1)) * spring * (orb ? 1 + orb.expPct / 100 : 1));
+    const pool = Math.round(totalExp * (1 + (RPG.PARTY_EXP_BONUS || 0) / 100 * (team.length - 1)) * spring * (orb ? 1 + orb.expPct / 100 : 1) * (RPG.commExpMult?.(save) || 1));
     const expEach = Math.floor(pool / Math.max(1, survivors.length));
     for (const ms of survivors) {
       const rp = RPG.runeTotals ? (RPG.runeTotals(ms).eco.exp || 0) : 0;

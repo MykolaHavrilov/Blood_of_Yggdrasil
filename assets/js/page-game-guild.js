@@ -432,7 +432,8 @@
       bInfo.append(el("small", null, left
         ? ` · діє ще ${Math.ceil(left / 60000)} хв для всієї групи`
         : ` · для всієї групи на ${TB.durationMs / 60000} хв`));
-      const bBtn = button(left ? "Триває" : `Тренуватися (${fmtNum(TB.cost)} зол.)`, "wf wf-button", async () => {
+      const tCost = RPG.trainerBoostCost ? RPG.trainerBoostCost(save) : TB.cost;   // 0 — безплатне тренування (яблука Ідунн)
+      const bBtn = button(left ? "Триває" : tCost ? `Тренуватися (${fmtNum(tCost)} зол.)` : "Тренуватися (безплатно)", "wf wf-button", async () => {
         const res = RPG.buyTrainerBoost(save);
         if (!res.ok) { showMsg(msg, res.reason, true); return; }
         journalReward(save, "Тренування з Брутом", `+${TB.flat} досвіду володіння за кожен виграний бій для всієї групи на ${res.minutes} хв (−${fmtNum(res.cost)} золота).`);
@@ -440,7 +441,7 @@
         showMsg(msg, `Брут ганяє вас до сьомого поту. ${res.minutes} хв уся група отримує +${TB.flat} досвіду володіння за кожен виграний бій (−${fmtNum(res.cost)} золота).`);
         renderAll();
       });
-      bBtn.disabled = !!left || (save.character.gold || 0) < TB.cost;
+      bBtn.disabled = !!left || (save.character.gold || 0) < tCost;
       boost.append(bInfo, bBtn);
       box.append(boost);
 

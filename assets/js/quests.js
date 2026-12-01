@@ -226,6 +226,8 @@
         } else lines.push(`«${SCROOGE.name}»: ${RPG.ITEMS[SCROOGE.crown].name} пропала — інвентар повний`);
       }
     }
+    // Особливі доручення NPC світів 1–9 (commissions.js) і Загорнутий молот
+    lines.push(...(RPG.commOnKill?.(save, enemyId) || []));
     return lines;
   }
 
@@ -1088,6 +1090,7 @@
     if (sc.stage === "sell") out.push({ title: `«${SCROOGE.name}»: ранг «${SCROOGE.rankName}»`, special: true,
       lines: [`Продати речей Скруджу: ${scf(Math.min(sc.spent, sc.need))}/${scf(sc.need)} золота`,
         `Нагорода: усі торговці купуватимуть за ${Math.round(SCROOGE.rankSellRate * 100)}% ціни замість ${Math.round(RPG.SHOP_BUY_RATE * 100)}%`], where: SC_PLACE, ready: false });
+    out.push(...(RPG.commQuestLog?.(save) || []));   // особливі доручення NPC (commissions.js)
     const gt = gateInfo(save);
     if (gt.part) out.push({ title: `«${GATE.name}» (${gt.index}/${gt.total}): ${gt.part.title}`, special: true,
       lines: gt.progress.map(p => `${p.label}: ${p.have}/${p.need}`), where: "Капітан варти — Дубова Застава, Північний район (Центральна брама)", ready: gt.complete });

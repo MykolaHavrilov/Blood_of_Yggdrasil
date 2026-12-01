@@ -68,10 +68,11 @@
 
   // save — щоб врахувати Сферу Богів (data/items.js → orb_gods: будь-який перехід за gods.travelSec секунд)
   function travelSeconds(cells, region, save = null) {
-    const orb = save && RPG.godsOrb ? RPG.godsOrb(save) : null;
-    if (orb?.travelSec) return orb.travelSec;
     if (cityOf(region)) return CITY_TRAVEL_SEC;
-    return cells * RPG.TRAVEL_SEC_PER_CELL;
+    const k = save && RPG.commTravelMult ? RPG.commTravelMult(save, region) : 1;   // Загорнутий молот ×2, ворони Одіна ×0,5 (commissions.js)
+    const orb = save && RPG.godsOrb ? RPG.godsOrb(save) : null;
+    if (orb?.travelSec) return orb.travelSec * k;
+    return cells * RPG.TRAVEL_SEC_PER_CELL * k;
   }
 
   // Чи можна йти в точку регіону: { ok, reason }

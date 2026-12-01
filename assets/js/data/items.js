@@ -1186,6 +1186,146 @@ const ITEMS = {
     description: "Липка золота корона, ще тепла від слизу. Скрудж чекає десять таких — і не довше години. " +
       "Не продається, не викидається й не кладеться в скриню; зникає, щойно доручення здано або час вийшов."
   },
+  // Квестові предмети особливих доручень світів 1–9 (commissions.js); правила — як у корони
+  scout_token: {
+    name: "Жетон зниклого дозорця",
+    type: "quest", quest: true, price: 0, noShop: true, noChest: true, noDrop: true, stackable: true, maxStack: 5,
+    description: "Мідний жетон варти Дубової Застави з вибитим дубовим листом. На звороті — ім'я вартового й сліди вовчих зубів. " +
+      "Капітан Северин чекає п'ять таких. Поляже хтось із групи — жетони зникнуть. Не продається, не викидається й не кладеться в скриню; зникає після здачі чи провалу."
+  },
+  tax_purse: {
+    name: "Прогризений податковий гаманець",
+    type: "quest", quest: true, price: 0, noShop: true, noChest: true, noDrop: true, stackable: true, maxStack: 10,
+    description: "Шкіряний гаманець з печаткою Мерії, прогризений щурами. Монети ще дзенькають, та дно от-от не витримає. " +
+      "Захар чекає десять. Кожен гаманець прорветься за 20 хвилин після того, як упав. Не продається, не викидається й не кладеться в скриню; зникає після здачі чи провалу."
+  },
+  silver_coffin_nail: {
+    name: "Срібний цвях з домовини",
+    type: "quest", quest: true, price: 0, noShop: true, noChest: true, noDrop: true, stackable: true, maxStack: 13,
+    description: "Довгий срібний цвях, почорнілий від могильної землі. Холодний — навіть у теплій долоні. " +
+      "Сестра Ївга чекає тринадцять. Падають лише вночі (22:00–06:00). Не продається, не викидається й не кладеться в скриню; зникає після здачі чи провалу."
+  },
+  spider_queen_stinger: {
+    name: "Жало Королеви павуків",
+    type: "quest", quest: true, price: 0, noShop: true, noChest: true, noDrop: true, stackable: true, maxStack: 1,
+    description: "Чорне жало завдовжки з кинджал. На вістрі ще блищить зелена крапля — краще її не торкатися. " +
+      "Для коваля Кузьми. Падає, лише якщо Королеву здолано соло. Не продається, не викидається й не кладеться в скриню; зникає після здачі чи провалу."
+  },
+  witch_yarn: {
+    name: "Відьмин клубок",
+    type: "quest", quest: true, price: 0, noShop: true, noChest: true, noDrop: true, stackable: true, maxStack: 3,
+    description: "Клубок сірих і червоних ниток. Нитки ворушаться самі, ніби шукають, кого обплутати. " +
+      "Сестра Ївга чекає три. Кожен розмотується за 30 хвилин. Не продається, не викидається й не кладеться в скриню; зникає після здачі чи провалу."
+  },
+  moth_pollen: {
+    name: "Сяйний пилок мотилів",
+    type: "quest", quest: true, price: 0, noShop: true, noChest: true, noDrop: true, stackable: true, maxStack: 12,
+    description: "Щіпка срібного пилку в скляній ампулі. Світиться, як місяць крізь туман, — і з кожною хвилиною тьмяніє. " +
+      "Сестра Ївга чекає дванадцять щіпок. Кожна гасне за 15 хвилин. Не продається, не викидається й не кладеться в скриню; зникає після здачі чи провалу."
+  },
+  nokken_harp_string: {
+    name: "Струна арфи Неккена",
+    type: "quest", quest: true, price: 0, noShop: true, noChest: true, noDrop: true, stackable: true, maxStack: 3,
+    description: "Тонка струна з озерної трави, мокра й дзвінка. Якщо торкнутися — у вухах тихо звучить вода. " +
+      "Для барда в шинку Остапа (або для сестри Ївги). Не продається, не викидається й не кладеться в скриню; зникає після здачі чи провалу."
+  },
+  drowned_token: {
+    name: "Мокрий жетон утопленика",
+    type: "quest", quest: true, price: 0, noShop: true, noChest: true, noDrop: true, stackable: true, maxStack: 20,
+    description: "Позеленілий мідний жетон моряка з дірочкою для шнурка. З нього досі капає солона вода. " +
+      "Захар чекає двадцять — дві години від взяття доручення. Не продається, не викидається й не кладеться в скриню; зникає після здачі чи провалу."
+  },
+  ran_net_knot: {
+    name: "Вузол сіті Ран",
+    type: "quest", quest: true, price: 0, noShop: true, noChest: true, noDrop: true, stackable: true, maxStack: 9,
+    description: "Тугий вузол з морської сіті, обплутаний водоростями. Усередині ніби хтось тихо стукає. " +
+      "Сестра Ївга чекає дев'ять. Поляже хтось із групи — вузли затягнуться знову. Не продається, не викидається й не кладеться в скриню; зникає після здачі чи провалу."
+  },
+  kvasir_mead_drop: {
+    name: "Краплина Квасірового меду",
+    type: "quest", quest: true, price: 0, noShop: true, noChest: true, noDrop: true, stackable: true, maxStack: 1,
+    description: "Густа золота краплина в крихітному роговому флаконі. Пахне медом, грозою й чимось дуже давнім. " +
+      "Скрудж купить її — або випийте самі. Не продається, не викидається й не кладеться в скриню; зникає після здачі чи провалу."
+  },
+  andvaranaut: {
+    name: "Андваранаут",
+    type: "quest", quest: true, price: 0, noShop: true, noChest: true, noDrop: true, stackable: true, maxStack: 1,
+    description: "Важкий золотий перстень з різьбленою рибою. Тягне руку донизу — і шепоче про ще трохи золота. " +
+      "Поки в торбі: золото з боїв +50%, після кожного бою −5% здоров'я. Поляже хтось — перстень утече. Для Брокка. Не продається, не викидається й не кладеться в скриню; зникає після здачі чи провалу."
+  },
+  rune_tablet_shard: {
+    name: "Скалка рунної скрижалі",
+    type: "quest", quest: true, price: 0, noShop: true, noChest: true, noDrop: true, stackable: true, maxStack: 4,
+    description: "Уламок темного каменю з половиною руни. Злегка тепліє, коли поруч інша скалка. " +
+      "Ейтрі чекає чотири — за годину від першої, інакше розсиплються. Не продається, не викидається й не кладеться в скриню; зникає після здачі чи провалу."
+  },
+  idunn_apple: {
+    name: "Яблуко Ідунн",
+    type: "quest", quest: true, price: 0, noShop: true, noChest: true, noDrop: true, stackable: true, maxStack: 5,
+    description: "Золоте яблуко, тепле, як щойно з гілки. Від запаху сивина на скронях ніби світлішає. " +
+      "Брокк чекає п'ять. Кожне в'яне за годину. Не продається, не викидається й не кладеться в скриню; зникає після здачі чи провалу."
+  },
+  serpent_scale: {
+    name: "Луска Світового Змія",
+    type: "quest", quest: true, price: 0, noShop: true, noChest: true, noDrop: true, stackable: true, maxStack: 3,
+    description: "Луска завбільшки з щит, зелена з синім відблиском. Пахне морем і отрутою. " +
+      "Ейтрі чекає три. Поляже хтось із групи — луска розсиплеться. Не продається, не викидається й не кладеться в скриню; зникає після здачі чи провалу."
+  },
+  obsidian_key: {
+    name: "Обсидіановий ключик",
+    type: "quest", quest: true, price: 0, noShop: true, noChest: true, noDrop: true, stackable: true, maxStack: 9,
+    description: "Крихітний ключик з вулканічного скла. Гострий, як лезо, і гарячий, як вуглина. " +
+      "Дев'ять ключів відкривають шлях до скриньки Сінмари (доручення Скруджа). Не продається, не викидається й не кладеться в скриню; зникає після здачі чи провалу."
+  },
+  sinmara_casket: {
+    name: "Скринька Сінмари",
+    type: "quest", quest: true, price: 0, noShop: true, noChest: true, noDrop: true, stackable: true, maxStack: 1,
+    description: "Чорна скринька з дев'ятьма замками. Крізь щілини пробивається червоне світло, ніби всередині спить пожежа. " +
+      "Віддати Скруджу нерозкритою — або відкрити самому. Не продається, не викидається й не кладеться в скриню; зникає після здачі чи провалу."
+  },
+  hugin_feather: {
+    name: "Перо Хугіна",
+    type: "quest", quest: true, price: 0, noShop: true, noChest: true, noDrop: true, stackable: true, maxStack: 1,
+    description: "Чорне воронове перо зі сріблясто-синім полиском. Якщо на нього дивитися довго, думки стають ясними. " +
+      "Здати Захару разом із пером Муніна — за годину від першого. Не продається, не викидається й не кладеться в скриню; зникає після здачі чи провалу."
+  },
+  munin_feather: {
+    name: "Перо Муніна",
+    type: "quest", quest: true, price: 0, noShop: true, noChest: true, noDrop: true, stackable: true, maxStack: 1,
+    description: "Чорне воронове перо з тьмяним золотим полиском. Від нього пахне старими книгами й димом. " +
+      "Здати Захару разом із пером Хугіна — за годину від першого. Не продається, не викидається й не кладеться в скриню; зникає після здачі чи провалу."
+  },
+  bifrost_fragment: {
+    name: "Осколок Біфросту",
+    type: "quest", quest: true, price: 0, noShop: true, noChest: true, noDrop: true, stackable: true, maxStack: 7,
+    description: "Осколок прозорого каменю, всередині якого переливаються всі кольори веселки. " +
+      "Захар чекає сім. Поляже хтось із групи — осколки згаснуть. Не продається, не викидається й не кладеться в скриню; зникає після здачі чи провалу."
+  },
+  gjallarbru_shingle: {
+    name: "Золота черепиця Ґйаллабру",
+    type: "quest", quest: true, price: 0, noShop: true, noChest: true, noDrop: true, stackable: true, maxStack: 5,
+    description: "Тонка золота пластина, вигнута, як черепиця. Холодна, як лід, і дзвенить, як дзвін. " +
+      "Скрудж купить — або передасть Модгуд. Не продається, не викидається й не кладеться в скриню; зникає після здачі чи провалу."
+  },
+  gnawed_root: {
+    name: "Обгризений корінь Іггдрасиля",
+    type: "quest", quest: true, price: 0, noShop: true, noChest: true, noDrop: true, stackable: true, maxStack: 3,
+    description: "Шматок кореня з корою, поритою зубами. З рани сочиться золотий сік — і з кожною хвилиною все повільніше. " +
+      "Брокк і Ейтрі чекають три. Кожен сохне за 30 хвилин. Не продається, не викидається й не кладеться в скриню; зникає після здачі чи провалу."
+  },
+  naglfar_nail: {
+    name: "Ніготь з Наґльфара",
+    type: "quest", quest: true, price: 0, noShop: true, noChest: true, noDrop: true, stackable: true, maxStack: 30,
+    description: "Жовтий кривий ніготь, твердий, як ріг. На ньому вирізано крихітну руну Хелли. " +
+      "Сестра Ївга чекає тридцять — дві години від взяття доручення. Не продається, не викидається й не кладеться в скриню; зникає після здачі чи провалу."
+  },
+  // Загорнутий молот (commissions.js → HAMMER): без доручення, падає раз із Трима; ВИНЯТОК — можна в скриню, не зникає
+  wrapped_hammer: {
+    name: "Загорнутий молот",
+    type: "quest", quest: true, price: 0, noShop: true, noDrop: true, stackable: true, maxStack: 1,
+    description: "Щось коротке й неймовірно важке, загорнуте в просмолене полотно. Крізь полотно іноді проскакує іскра. " +
+      "Поверніть власникові — в Асгард, на Кінець Біфросту. Поки молот у торбі, дорога вдвічі довша; у скрині він чекатиме скільки треба."
+  },
   orb_veles: {
     name: "Дивна сфера",
     type: "quest", quest: true, price: 0, noShop: true,
@@ -1736,7 +1876,7 @@ const ICON_FILES = new Set(["sword", "dagger", "axe", "bow", "staff", "shield", 
  "orb_veles", "orb_gods"]
   .forEach(id => ICON_FILES.add(id));
 // Іконки, додані скриптом tools/add-image.js (окремі файли assets/images/items/icon_<id>.webp)
-["key_svart_alvis", "key_svart_falls", "key_svart_forges", "key_svart_mines", "key_svart_mokkur", "key_svart_quarters", "key_svart_runes", "heavenly_ember", "storm_amulet", "storm_axe", "storm_bow", "storm_chest", "storm_dagger", "storm_earring", "storm_feet", "storm_hands", "storm_head", "storm_knife", "storm_legs", "storm_orb", "storm_quiver", "storm_ring", "storm_shield", "storm_staff", "storm_sword", "blueprint_amulet", "blueprint_earring", "blueprint_ring", "alch_alf_chamomile", "alch_ash_root", "alch_bifrost_dust", "alch_blue_salt", "alch_cave_mushroom", "alch_crystal_dust", "alch_ember_sulfur", "alch_flask_1", "alch_flask_2", "alch_flask_3", "alch_flask_4", "alch_flask_5", "alch_flask_6", "alch_flask_7", "alch_flask_8", "alch_ice_moss", "alch_idunn_blossom", "alch_mist_quartz", "alch_moonstone", "alch_nifl_ice", "alch_plantain", "alch_sea_grass", "alch_silver_dust", "alch_st_johns_wort", "potion_hp_large", "potion_hp_medium", "potion_hp_small", "potion_hp_t4", "potion_hp_t5", "potion_hp_t6", "potion_hp_t7", "potion_hp_t8", "potion_mp_large", "potion_mp_medium", "potion_mp_small", "potion_mp_t4", "potion_mp_t5", "potion_mp_t6", "potion_mp_t7", "potion_mp_t8"].forEach(id => ICON_FILES.add(id));
+["key_svart_alvis", "key_svart_falls", "key_svart_forges", "key_svart_mines", "key_svart_mokkur", "key_svart_quarters", "key_svart_runes", "heavenly_ember", "storm_amulet", "storm_axe", "storm_bow", "storm_chest", "storm_dagger", "storm_earring", "storm_feet", "storm_hands", "storm_head", "storm_knife", "storm_legs", "storm_orb", "storm_quiver", "storm_ring", "storm_shield", "storm_staff", "storm_sword", "blueprint_amulet", "blueprint_earring", "blueprint_ring", "alch_alf_chamomile", "alch_ash_root", "alch_bifrost_dust", "alch_blue_salt", "alch_cave_mushroom", "alch_crystal_dust", "alch_ember_sulfur", "alch_flask_1", "alch_flask_2", "alch_flask_3", "alch_flask_4", "alch_flask_5", "alch_flask_6", "alch_flask_7", "alch_flask_8", "alch_ice_moss", "alch_idunn_blossom", "alch_mist_quartz", "alch_moonstone", "alch_nifl_ice", "alch_plantain", "alch_sea_grass", "alch_silver_dust", "alch_st_johns_wort", "potion_hp_large", "potion_hp_medium", "potion_hp_small", "potion_hp_t4", "potion_hp_t5", "potion_hp_t6", "potion_hp_t7", "potion_hp_t8", "potion_mp_large", "potion_mp_medium", "potion_mp_small", "potion_mp_t4", "potion_mp_t5", "potion_mp_t6", "potion_mp_t7", "potion_mp_t8", "andvaranaut", "bifrost_fragment", "drowned_token", "gjallarbru_shingle", "gnawed_root", "hugin_feather", "idunn_apple", "kvasir_mead_drop", "moth_pollen", "munin_feather", "naglfar_nail", "nokken_harp_string", "obsidian_key", "ran_net_knot", "rune_tablet_shard", "scout_token", "serpent_scale", "silver_coffin_nail", "sinmara_casket", "slime_king_crown", "spider_queen_stinger", "tax_purse", "witch_yarn", "wrapped_hammer"].forEach(id => ICON_FILES.add(id));
 ["key_jot_passes", "key_jot_thrymheim", "key_jot_ironwood", "key_jot_thrym", "key_jot_waste", "key_jot_utgard", "key_jot_hymir", "key_jot_serpent"].forEach(id => ICON_FILES.add(id));
 ["key_musp_ash", "key_musp_lava", "key_musp_forges", "key_musp_fortress", "key_musp_sinmara", "key_musp_ginnungagap", "key_musp_surtr"].forEach(id => ICON_FILES.add(id));
 ["key_asg_himinbjorg", "key_asg_fensalir", "key_asg_breidablik", "key_asg_bilskirnir", "key_asg_valhalla", "key_asg_vingolf", "key_asg_gladsheim", "key_asg_square", "key_asg_hlidskjalf"].forEach(id => ICON_FILES.add(id));
@@ -1785,7 +1925,7 @@ function isEquippable(id) {
 const SHOP_SELL_RATE = 1.5;
 const SHOP_BUY_RATE = 0.5;
 // save — для доручення Скруджа (quests.js → SCROOGE): провал — купівля в усіх крамницях ×1,2; 1 ранг торговця — продаж за 55%
-const shopPriceMult = save => RPG.scroogePriceMult?.(save) || 1;
+const shopPriceMult = save => (RPG.scroogePriceMult?.(save) || 1) * (RPG.commPriceMult?.(save) || 1);   // ображений Скрудж; бард у шинку (commissions.js)
 const shopBuyRate = save => RPG.scroogeSellRate?.(save) || SHOP_BUY_RATE;
 function shopSellPrice(id, save) { return Math.ceil((ITEMS[id]?.price || 0) * SHOP_SELL_RATE * shopPriceMult(save)); }
 function shopBuyPrice(id, save)  { return Math.max(1, Math.floor((ITEMS[id]?.price || 0) * shopBuyRate(save))); }

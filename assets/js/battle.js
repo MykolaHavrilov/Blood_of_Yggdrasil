@@ -427,7 +427,8 @@
   }
 
   function makeEnemy(spec, label) {
-    const base = RPG.enemyFromSpec ? RPG.enemyFromSpec(spec) : RPG.getEnemy(spec.id, spec.champion);
+    let base = RPG.enemyFromSpec ? RPG.enemyFromSpec(spec) : RPG.getEnemy(spec.id, spec.champion);
+    if (spec.hpMult) base = { ...base, stats: { ...base.stats, hp: Math.max(1, Math.round(base.stats.hp * spec.hpMult)) } };   // commissions.js → commFoeMods
     const enemy = label ? { ...base, name: label } : base;
     return {
       side: "enemy", id: spec.id, champion: !!(spec.champion && !base.noChampion), enemy, name: enemy.name,

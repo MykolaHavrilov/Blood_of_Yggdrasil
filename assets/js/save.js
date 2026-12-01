@@ -211,6 +211,7 @@
     RPG.migrateRunePouch?.(save);                        // мішечок для рун: руни, що опинились в інвентарі, — у мішечок
     RPG.tickEmbers?.(save);                              // жарини Небесного горна, що встигли згаснути (character.js → EMBER)
     RPG.scroogeTick?.(save);                             // доручення Скруджа: година минула — корони зникають (quests.js → SCROOGE)
+    RPG.commTick?.(save);                                // особливі доручення NPC: строки, «тане», смерті (commissions.js)
     save.location ??= { map: RPG.DEFAULT_LOCATION, page: "game" };
     const loc = RPG.LOCATIONS[save.location.map];
     if (!loc || loc.locked) save.location.map = RPG.DEFAULT_LOCATION;

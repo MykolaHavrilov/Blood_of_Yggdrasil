@@ -54,11 +54,53 @@
       card.append(row);
       return card;
     }
+    // Миттєві переходи з особливих доручень (commissions.js → commJumps): Біфрест, коріння Іггдрасиля
+    function renderJumps(box) {
+      const jumps = RPG.commJumps?.(save, save.location.map) || [];
+      if (!jumps.length) return;
+      const card = el("div", "panel stack explore-card portal-card");
+      card.append(el("h3", null, "Швидкі шляхи"), noteP("Відкриті особливими дорученнями: перехід миттєвий."));
+      const row = el("div", "row");
+      for (const j of jumps) row.append(button(j.title, "wf wf-button", async () => {
+        if (G.fighting) return;
+        if (RPG.isTraveling(save)) { showMsg(msg, "Ви в дорозі — дочекайтеся прибуття.", true); return; }
+        if (RPG.activeDungeon(save)) { showMsg(msg, "Спершу пройдіть або покиньте данж.", true); return; }
+        if (save.fieldLoot) await showFieldLoot(save);
+        delete save.travel;
+        delete save.formationAt;
+        if (j.to === "city") RPG.enterCity(save, j.district || "south");
+        else save.location.map = j.to;
+        await RPG.saveGame(save);
+        location.href = "game.html";
+      }));
+      card.append(row);
+      box.append(card);
+    }
+    // Загорнутий молот (commissions.js → HAMMER): повернути власникові на Кінці Біфросту
+    function renderHammer(box) {
+      if (!RPG.hammerHere?.(save)) return;
+      const card = el("div", "panel stack explore-card portal-card");
+      card.append(el("h3", null, "Загорнутий молот"),
+        noteP("Молот у вашій торбі тремтить і рветься в небо. Розгорніть полотно — і він повернеться до власника. Що попросите в дарунок?"));
+      const row = el("div", "row");
+      const give = kind => async () => {
+        const r = RPG.hammerReturn(save, kind);
+        if (!r.ok) { showMsg(msg, r.reason, true); return; }
+        await RPG.saveGame(save);
+        RPG.ui.showNotice("Мйольнір повернувся", [r.text]);
+        renderAll();
+      };
+      row.append(button("Легендарну річ", "wf wf-button", give("item")), button("Креслення тіру 7", "wf wf-button", give("bp")));
+      card.append(row);
+      box.append(card);
+    }
     // Мирна локація-портал (Корінь Іггдрасиля в Альвгеймі)
     function renderPortalPlace() {
       place.append(noteP(locData.description));
       place.append(noteP("Тут не б'ються. Звідси — стежка до всіх місць світу (Мапа)."));
       if (portalOpen(locData.portal)) place.append(portalCard(locData.portal));
+      renderHammer(place);
+      renderJumps(place);
       const row = el("div", "row");
       row.append(link(`Мапа: ${RPG.MAP_REGIONS[locData.region]?.name || "світ"}`, "maps.html"));
       place.append(row);
@@ -78,6 +120,7 @@
         return;
       }
       place.append(noteP("Тут не б'ються. Крізь ворота — Південний район Дубової Застави з Гільдією авантюристів."));
+      renderJumps(place);                                   // Біфрест (commissions.js)
       const row = el("div", "row");
       row.append(button("Увійти в Дубову Заставу", "wf wf-button", async () => {
         RPG.enterCity(save, "south");
@@ -522,7 +565,13 @@
         const label = typeof r.text === "function" ? r.text(save, npcCtx) : r.text;
         replies.append(button(label, "wf wf-link npc-reply", async () => {   // золотий ромб на початку — CSS (.npc-reply::before)
           npcResult[npcId] = null;
-          if (r.action) {
+          if (typeof r.action === "function") {        // дія з даних (commissions.js — особливі доручення): { text, error, to }
+            const out = r.action(save, npcCtx) || {};
+            await RPG.saveGame(save);
+            RPG.ui.commNotice?.(save);
+            npcResult[npcId] = out;
+            npcNode[npcId] = out.to || r.to || "start";
+          } else if (r.action) {
             const out = await NPC_ACTIONS[r.action](npcId);
             npcResult[npcId] = out;
             npcNode[npcId] = out.to || r.to || "start";

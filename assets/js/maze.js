@@ -460,6 +460,7 @@
       else specs = opts.pickFoes ? opts.pickFoes(z, n) : pickNormal(n);
       specs = specs.slice(0, z === "Б" && opts.boss ? 4 : n);
       if (specs.length && RPG.equipFoes) RPG.equipFoes(specs, alive().map(h => h.ms));
+      if (specs.length && RPG.commFoeMods) RPG.commFoeMods(specs, alive().map(h => h.ms));   // нігті Наґльфара: Хелла слабша
       // місця: спершу «В» (випадково), далі — найближчі до них клітинки зони; у Б — найдальші від входу
       const cells = P.cells[z].filter(p => P.tiles[p.r][p.c] !== "A");
       let order;

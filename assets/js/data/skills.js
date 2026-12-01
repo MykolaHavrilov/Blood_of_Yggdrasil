@@ -133,12 +133,16 @@
   function trainerBoostLeft(save, now = Date.now()) {
     return Math.max(0, (save.trainerBoost?.until || 0) - now);
   }
+  // Ціна тренування: 0, якщо є безплатне (яблука Ідунн, commissions.js)
+  const trainerBoostCost = save => (RPG.commFreeLeft?.(save, "train") > 0 ? 0 : TRAINER_BOOST.cost);
   function buyTrainerBoost(save, now = Date.now()) {
     if (trainerBoostLeft(save, now)) return { ok: false, reason: `Тренування вже триває — ще ${Math.ceil(trainerBoostLeft(save, now) / 60000)} хв.` };
-    if ((save.character.gold || 0) < TRAINER_BOOST.cost) return { ok: false, reason: `Не вистачає золота (потрібно ${TRAINER_BOOST.cost}).` };
-    save.character.gold -= TRAINER_BOOST.cost;
+    const cost = trainerBoostCost(save);
+    if ((save.character.gold || 0) < cost) return { ok: false, reason: `Не вистачає золота (потрібно ${cost}).` };
+    save.character.gold -= cost;
+    if (!cost) RPG.commUseFree?.(save, "train");
     save.trainerBoost = { until: now + TRAINER_BOOST.durationMs };
-    return { ok: true, minutes: TRAINER_BOOST.durationMs / 60000, cost: TRAINER_BOOST.cost };
+    return { ok: true, minutes: TRAINER_BOOST.durationMs / 60000, cost };
   }
 
   function runeMasteryPct(runeId) {
@@ -573,7 +577,7 @@
   Object.assign(RPG, { masteryTypes,
     WEAPON_TYPES, MASTERY_MAX, MASTERY_PRO_MAX, TIER_MASTERY, MASTERY_BONUS, SKILLS, SKILL_MAX,
     masteryCap, masteryCost, getMastery, weaponTypeOf, masteryBonus, trainMastery,
-    peakLevel, masteryExpNeed, masteryProgress, TRAINER_BOOST, trainerBoostLeft, buyTrainerBoost, masteryGainFor, addMasteryExp,
+    peakLevel, masteryExpNeed, masteryProgress, TRAINER_BOOST, trainerBoostLeft, trainerBoostCost, buyTrainerBoost, masteryGainFor, addMasteryExp,
     skillValue, skillTurns, skillCost, skillLevel, skillsForWeapon, skillCap, learnSkill, describeSkill,
     SCHOOLS, skillWeaponOk, actionRange, trainerSkills, skillMastery, passiveBonus, EFFECT_NAMES
   });

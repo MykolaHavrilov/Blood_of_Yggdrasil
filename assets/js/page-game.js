@@ -55,7 +55,9 @@
     // Доручення Скруджа (quests.js → SCROOGE): година минула — корони зникають одразу; вікно — один раз
     const scroogeCheck = () => {
       RPG.scroogeTick?.(save);
-      if (RPG.ui.scroogeNotice(save)) RPG.saveGame(save).catch(e => console.error(e));
+      const t = RPG.commTick?.(save);                      // особливі доручення: строки, «тане», смерті (commissions.js)
+      const n1 = RPG.ui.scroogeNotice(save), n2 = RPG.ui.commNotice?.(save);
+      if (n1 || n2 || t) RPG.saveGame(save).catch(e => console.error(e));
     };
     setTimeout(scroogeCheck, 250);
     setInterval(scroogeCheck, 5000);
@@ -1259,6 +1261,7 @@
       const freeBefore = RPG.invFree(save);
       let battleGold = 0, battleExp = 0;
       result.heroes.forEach((h, k) => { team[k].character.hp = h.hp; team[k].character.mp = h.mp; });
+      if (result.win) { const ring = RPG.commAfterBattle?.(save, team.filter((ms, k) => !result.heroes[k].dead)); if (ring) summary.push(ring); }   // Андваранаут: −5% здоров'я
       let deaths = null;
       if (result.win && !rewarded) {
         result.heroes.forEach((h, k) => {
@@ -1299,6 +1302,7 @@
             summary.push("🔥 " + ds.text);
           }
           if (runeEco.gold && loot.gold) loot.gold = Math.round(loot.gold * (1 + runeEco.gold / 100));
+          if (loot.gold && RPG.commGoldMult) loot.gold = Math.round(loot.gold * RPG.commGoldMult(save));   // Андваранаут +50%
           if (runeEco.lootRarity) loot.rarityUp = runeEco.lootRarity;
           RPG.applyReward(save, 0, loot);                // золото й речі — у спільний інвентар
           gold += loot.gold || 0;
@@ -1371,7 +1375,7 @@
         const spring = RPG.springExpMult(save);          // Джерело Велеса: ×3 до досвіду групи
         const orb = RPG.godsOrb(save);                     // Сфера Богів (предмет адміністратора): +800% досвіду
         const orbMult = orb ? 1 + orb.expPct / 100 : 1;
-        const pool = Math.round(totalExp * (1 + RPG.PARTY_EXP_BONUS / 100 * (team.length - 1)) * spring * orbMult);
+        const pool = Math.round(totalExp * (1 + RPG.PARTY_EXP_BONUS / 100 * (team.length - 1)) * spring * orbMult * (RPG.commExpMult?.(save) || 1));   // + Квасірів мед
         const expEach = Math.floor(pool / Math.max(1, survivors.length));
         const runeExpLines = [];
         for (const ms of survivors) {
