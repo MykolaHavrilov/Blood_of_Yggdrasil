@@ -259,7 +259,10 @@
   }
 
   // Після перемоги над ворогом. Повертає рядки прогресу для повідомлення.
-  function questOnKill(save, enemyId) {
+  // members — хто бився (рішення користувача 2026-12-02: квести окремих героїв рахують вбивство лише учасникам бою).
+  //   Експедиція передає свою групу (expedition.js); без members — герої вдома (ті, що в експедиції, тут не б'ються).
+  //   Спільні квести сейву (Гільдія, доручення NPC, сюжетні) рахуються як раніше.
+  function questOnKill(save, enemyId, members = null) {
     const q = state(save);
     const lines = [];
     for (const quest of q.active) {
@@ -268,14 +271,14 @@
       quest.have++;
       lines.push(`${questTitle(quest)}: ${quest.have}/${quest.need}`);
     }
-    // Квест професії: частина «убити» — кожному герою групи, у кого зараз таке завдання
-    const members = RPG.partyMembers ? RPG.partyMembers(save) : [save];
+    // Квест професії: частина «убити» — кожному учасникові бою, у кого зараз таке завдання
+    members ??= (RPG.partyMembers ? RPG.partyMembers(save) : [save]).filter(ms => !RPG.isAway?.(ms));
     for (const ms of members) {
       const ps = professionState(ms);
       const ppart = !ps.result && branchOf(ms)?.parts[ps.part - 1];
       if (ppart?.kill && TARGETS[ppart.kill.target].match(enemyId) && ps.kills < ppart.kill.need) {
         ps.kills++;
-        const who = members.length > 1 ? `${ms.character.name}, ` : "";
+        const who = (RPG.partySize?.(save) || members.length) > 1 ? `${ms.character.name}, ` : "";
         lines.push(`«${who}${professionName(ms)}»: ${TARGETS[ppart.kill.target].name} ${ps.kills}/${ppart.kill.need}`);
       }
     }

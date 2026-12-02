@@ -289,7 +289,7 @@
         bag.gold += gold;
         for (const it of loot.items) bagAddLootItem(save, bag, it.id, it.qty, runeEco.lootRarity, RPG.worldOfLoc(e.loc));
         for (const ms of team) ms.character.kills = (ms.character.kills || 0) + 1;   // кожному, хто бився
-        RPG.questOnKill?.(save, en.id);
+        RPG.questOnKill?.(save, en.id, team);                         // квести героїв — лише учасникам експедиції
         if (en.champion) {
           e.champions++;
           const drop = RPG.rollChampionDrop?.(en.id);
@@ -378,7 +378,7 @@
       const pouch = RPG.rollPouchDrop?.(en.id);
       if (pouch) bagAddStack(bag, pouch, 1);
       for (const ms of team) ms.character.kills = (ms.character.kills || 0) + 1;
-      RPG.questOnKill?.(save, en.id);
+      RPG.questOnKill?.(save, en.id, team);                         // квести героїв — лише учасникам експедиції
     }
     RPG.noteVictory?.(save, e.loc, zb.flatMap(p => p.result.enemyIds || []), d.name);
     if (RPG.masteryGainFor && RPG.addMasteryExp) {
