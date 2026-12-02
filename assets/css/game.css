@@ -557,6 +557,8 @@ body.buy-locked .popover .wf-button { pointer-events: none; opacity: .55; }
 .quest-entry.is-ready { border-left-color: #6fbf73; }
 .quest-entry-title { color: var(--gold); font-size: .95rem; }
 .quest-entry-line { opacity: .9; }
+.quest-entry-item { display: flex; align-items: center; gap: 6px; }
+.quest-tip-list { margin: 4px 0 0; padding-left: 16px; display: grid; gap: 4px; font-size: .86rem; }
 .quest-entry-where { font-size: .8rem; opacity: .75; font-style: italic; }
 .quest-entry.is-ready .quest-entry-where { color: #8fd694; opacity: 1; font-style: normal; font-weight: 600; }
 

@@ -569,6 +569,41 @@
   const npcPlace = { captain: "Капітан Северин — Дубова Застава, Північний район", steward: "Захар Вергун — Дубова Застава, Мерія",
     nun: "Сестра Ївга — Храм", kuzma: "Коваль Кузьма — Дубова Застава, Гільдія ремісників", ostap: "Шинкар Остап — Шинок біля млина",
     scrooge: "Скрудж — Дубова Застава, Торгова гільдія", brokk: "Брокк — Свартгард, кузня Брокка й Ейтрі", eitri: "Ейтрі — Свартгард, кузня Брокка й Ейтрі" };
+  // ---------- Де шукати предмет (кнопка «i» в журналі квестів) ----------
+  const regionName = loc => RPG.MAP_REGIONS?.[RPG.LOCATIONS?.[loc]?.region]?.name || "";
+  const locName = loc => { const l = RPG.LOCATIONS?.[loc]; if (!l) return loc; const r = regionName(loc); return r ? `${l.name} (${r})` : l.name; };
+  const enemyName = id => RPG.ENEMIES?.[id]?.name || id;
+  const uniq = a => [...new Set(a)];
+  // Де трапляється ворог: локації (поле) і данжі (бос або вороги данжу; данж — за ключем)
+  function enemyWhere(id) {
+    const locs = Object.entries(RPG.LOCATIONS || {}).filter(([, l]) => (l.enemies || []).includes(id)).map(([k]) => locName(k));
+    const duns = Object.values(RPG.DUNGEONS || {}).filter(d => d.boss === id || (d.pool || []).includes(id)).map(d => `данж «${d.name}»`);
+    return uniq([...locs, ...duns]).join(", ") || "—";
+  }
+  const pct = ch => `${Math.round((ch ?? 1) * 100)}%`;
+  // Рядки підказки для одного предмета доручення: [рядок, …]
+  function dropHelp(c, itemId) {
+    const out = [];
+    for (const d of c.drops.filter(x => x.item === itemId)) {
+      const per = (d.qty || 1) > 1 ? `по ${d.qty} шт. за перемогу` : (d.chance ?? 1) < 1 ? `шанс ${pct(d.chance)}` : "100% за перемогу";
+      const cap = d.cap ? `, не більше ${d.cap}` : "";
+      if (d.loc) out.push(`${locName(d.loc)}: вороги ${uniq(locFoes(d.loc).map(enemyName)).join(", ")} — ${per}${cap}.`);
+      else if (d.prefix) {
+        const reg = Object.values(RPG.LOCATIONS || {}).find(l => (l.enemies || []).some(e => e.startsWith(d.prefix)));
+        out.push(`Будь-які вороги світу ${RPG.MAP_REGIONS?.[reg?.region]?.name || d.prefix} — ${per}${cap}.`);
+      } else for (const id of d.ids || []) out.push(`${enemyName(id)} — ${enemyWhere(id)}: ${per}${cap}.`);
+      if (d.when && itemId === "sinmara_casket") out.push("Падає, лише коли в торбі всі 9 обсидіанових ключиків.");
+    }
+    if (c.night) out.push("Падає лише вночі: 22:00–06:00 за годинником пристрою.");
+    if (c.solo) out.push("Падає, лише якщо в групі один герой (бій соло).");
+    if (c.ttlMs) out.push(`Кожен предмет зникає через ${Math.round(c.ttlMs / MIN)} хв після того, як упав — несіть одразу.`);
+    if (c.pairMs) out.push(`Усе треба зібрати за ${Math.round(c.pairMs / MIN)} хв від першого предмета, інакше розсиплеться.`);
+    if (c.noDeath) out.push("Ніхто з групи не повинен полягти, поки доручення триває.");
+    return out;
+  }
+  // Для журналу: «i» біля рядка предмета — { text, tip: { title, lines } }
+  const itemLine = (save, c, h) => ({ text: `${h.name}: ${h.have}/${h.need}`, tip: { title: `${h.name} — де шукати`, lines: dropHelp(c, h.id) } });
+
   // Записи для журналу квестів (quests.js → questLog)
   function commQuestLog(save) {
     commTick(save);
@@ -576,7 +611,7 @@
     for (const c of COMMISSIONS) {
       if (!isActive(save, c.id)) continue;
       out.push({ title: `«${c.name}»`, special: true, where: npcPlace[c.giver] || c.giver, ready: complete(save, c),
-        lines: [...have(save, c).map(h => `${h.name}: ${h.have}/${h.need}`), ...condText(c), commProgress(save, c.id) && `Стан: ${commProgress(save, c.id)}`,
+        lines: [...have(save, c).map(h => itemLine(save, c, h)), ...condText(c), commProgress(save, c.id) && `Стан: ${commProgress(save, c.id)}`,
           `Нагорода: ${rewardText(c)}`].filter(Boolean) });
     }
     if (count(save, HAMMER.item) || cstate(save).hammer === "got") out.push({ title: "«Загорнутий молот»", special: true, where: "Асгард — Кінець Біфросту", ready: hammerHere(save),
@@ -655,6 +690,6 @@
   Object.assign(RPG, {
     COMMISSIONS, COMM_PERKS: PERKS, HAMMER, commState: cstate, commTick, commOnKill, commAccept, commAbandon, commTurnIn, commChoices: choicesOf,
     commProgress, commCounter, commQuestLog, commPopNotes, commGoldMult, commExpMult, commAfterBattle, commTravelMult, commFoeMods,
-    commPriceMult, commFreeLeft: freeLeft, commUseFree: useFree, commJumps, hammerHere, hammerReturn, commMeadLeft: meadLeft
+    commPriceMult, commFreeLeft: freeLeft, commDropHelp: dropHelp, commEnemyWhere: enemyWhere, commUseFree: useFree, commJumps, hammerHere, hammerReturn, commMeadLeft: meadLeft
   });
 })(window.RPG);

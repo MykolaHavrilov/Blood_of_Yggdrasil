@@ -173,6 +173,7 @@
         const r = el("div", "shop-row quest-row" + (done ? " quest-done" : ""));
         const info = el("span", "shop-name", `${RPG.questTitle(quest)} — ${RPG.questProgress(save, quest)}/${quest.need}`);
         info.append(el("small", null, ` · нагорода: ${RPG.describeReward(quest.reward)}`));
+        if (RPG.questWhere(quest)) info.append(el("small", "quest-where", ` · де: ${RPG.questWhere(quest)}`));
         const turnIn = button("Здати", "wf wf-button", async () => {
           const res = RPG.turnInQuest(save, quest.id);
           if (!res.ok) { showMsg(msg, res.reason, true); return; }
@@ -199,6 +200,7 @@
         const r = el("div", "shop-row quest-row");
         const info = el("span", "shop-name", RPG.questTitle(quest));
         info.append(el("small", null, ` · нагорода: ${RPG.describeReward(quest.reward)}`));
+        if (RPG.questWhere(quest)) info.append(el("small", "quest-where", ` · де: ${RPG.questWhere(quest)}`));
         const take = button("Взяти", "wf wf-button", async () => {
           const res = RPG.acceptQuest(save, quest.id);
           if (!res.ok) { showMsg(msg, res.reason, true); return; }

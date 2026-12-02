@@ -7,6 +7,8 @@
 //   kill  — убити N щурів / вовків (рахується після кожної перемоги)
 //   bring — принести N хвостів / шкурок / шкур / іклів (забираються при здачі)
 // Нагорода: досвід, золото, а за складніші — великі зілля здоров'я/мани.
+// Відкрито світ 2+ — завдання найвищого відкритого світу й попереднього будуються з даних (worldTemplates):
+//   «убити N ворогів у локації», «принести» частий матеріал; нагорода й зілля — за світом (світ 2 — ще й шаблони світу 1).
 // Стан у сейві: save.quests = { offers, active, done, nextId }
 //
 // ОСОБЛИВЕ ЗАВДАННЯ «Час дослідити» (з 10 рівня головного героя) — 3 частини по черзі:
@@ -88,10 +90,79 @@
     return t.kind === "kill" ? TARGETS[t.target].minLevel : (t.minLevel || 1);
   }
 
+  // ---------- Завдання світів 2–9: будуються з даних (локації, вороги, їхні матеріали) ----------
+  // Артеміда пропонує завдання найвищого відкритого світу й одного попереднього (світ 1 — шаблони TEMPLATES).
+  //   kill  — «Убити N ворогів у локації «…»» (звичайні вороги бойової локації, без боса); target: "loc:<id>"
+  //   bring — матеріал, що падає зі звичайних ворогів світу досить часто: N ≈ 5 / 8 / 12 перемог; from — де шукати
+  // Нагорода за одиницю: досвід — 60% досвіду ворога, золото — як із ворога; за матеріал — ×0,8 від перемог на одну річ.
+  // Складніші завдання (2-га і 3-тя кількість) — 1–2 зілля тіру світу (як в алхімії: alchemy.js → ALCH_TIER_WORLD).
+  const KILL_AMOUNTS = [5, 8, 12];
+  const WORLD_POTION = { 1: "large", 2: "large", 3: "t4", 4: "t4", 5: "t5", 6: "t5", 7: "t6", 8: "t7", 9: "t8" };
+  const isBossFoe = id => !!RPG.ENEMIES?.[id]?.boss || id.includes("_boss_");
+  const locFoes = loc => (RPG.LOCATIONS?.[loc]?.enemies || []).filter(id => RPG.ENEMIES?.[id] && !isBossFoe(id));
+  function locLabel(loc) {
+    const L = RPG.LOCATIONS?.[loc];
+    if (!L) return loc;
+    const r = RPG.MAP_REGIONS?.[L.region]?.name;
+    return r ? `${L.name} (${r})` : L.name;
+  }
+  // Ціль «убити»: з TARGETS або «loc:<id>» — будь-який звичайний ворог локації
+  function targetOf(key) {
+    if (TARGETS[key]) return TARGETS[key];
+    if (String(key).startsWith("loc:")) {
+      const loc = key.slice(4), foes = new Set(locFoes(loc));
+      return { name: `ворогів у локації «${RPG.LOCATIONS?.[loc]?.name || loc}»`, match: id => foes.has(id), loc };
+    }
+    return { name: String(key), match: () => false };
+  }
+  // Найвищий відкритий світ (data/worlds.js → isWorldOpen)
+  function topWorld(save) {
+    let w = 1;
+    for (let n = 2; n <= 9; n++) { if (RPG.isWorldOpen?.(save, n)?.ok) w = n; else break; }
+    return w;
+  }
+  function worldTemplates(save, w) {
+    const lvl = save.character.level, out = [], mats = {};
+    for (const [loc, L] of Object.entries(RPG.LOCATIONS || {})) {
+      if (L.type !== "combat" || RPG.worldOfLoc(loc) !== w || (L.minLevel || 1) > lvl) continue;
+      const foes = locFoes(loc);
+      if (!foes.length) continue;
+      const avg = f => foes.reduce((a, id) => a + f(RPG.ENEMIES[id]), 0) / foes.length;
+      const exp = Math.round(avg(e => e.exp || 0) * 0.6);
+      const gold = Math.round(avg(e => ((e.gold?.[0] || 0) + (e.gold?.[1] || 0)) / 2));
+      out.push({ kind: "kill", target: "loc:" + loc, amounts: KILL_AMOUNTS, exp, gold, world: w });
+      const per = {};   // скільки матеріалу в середньому за одну перемогу на цій локації
+      for (const id of foes) for (const d of RPG.ENEMIES[id].loot || []) {
+        if (RPG.ITEMS[d.id]?.type !== "material") continue;
+        per[d.id] = (per[d.id] || 0) + (d.chance ?? 1) * (((d.qty?.[0] ?? 1) + (d.qty?.[1] ?? 1)) / 2) / foes.length;
+      }
+      for (const [id, p] of Object.entries(per)) if (!mats[id] || mats[id].p < p) mats[id] = { p, loc, exp, gold };
+    }
+    for (const [id, m] of Object.entries(mats)) {
+      const amounts = [...new Set(KILL_AMOUNTS.map(k => Math.round(k * m.p)).filter(n => n >= 2))];
+      if (amounts.length < 2) continue;   // надто рідкісний матеріал
+      out.push({ kind: "bring", item: id, from: m.loc, amounts, exp: Math.round(m.exp / m.p * 0.8), gold: Math.round(m.gold / m.p * 0.8), world: w });
+    }
+    return out;
+  }
+  // Шаблони, з яких Артеміда зараз бере завдання
+  function questPool(save) {
+    const base = TEMPLATES.filter(t => templateLevel(t) <= save.character.level);
+    const w = topWorld(save);
+    if (w <= 1) return base;
+    const pool = [...worldTemplates(save, w), ...(w > 2 ? worldTemplates(save, w - 1) : [])];
+    if (w === 2) pool.push(...base);
+    return pool.length ? pool : base;
+  }
+  // Де виконувати завдання (для Гільдії й журналу): "" — світ 1
+  function questWhere(quest) {
+    if (quest.kind === "kill") { const loc = targetOf(quest.target).loc; return loc ? locLabel(loc) : ""; }
+    return quest.from ? `${locLabel(quest.from)}: ${locFoes(quest.from).map(id => RPG.ENEMIES[id].name).join(", ")}` : "";
+  }
+
   function makeQuest(save) {
     const q = state(save);
-    const lvl = save.character.level;
-    const pool = TEMPLATES.filter(t => templateLevel(t) <= lvl);
+    const pool = questPool(save);
     const t = pool[Math.floor(Math.random() * pool.length)];
     const ai = Math.floor(Math.random() * t.amounts.length);
     const n = t.amounts[ai];
@@ -101,9 +172,12 @@
       need: n, have: 0,
       reward: { exp: t.exp * n, gold: t.gold * n, items: [] }
     };
-    // Складніші завдання — великі зілля
+    if (t.world) quest.world = t.world;
+    if (t.from) quest.from = t.from;
+    // Складніші завдання — зілля тіру світу (світи 1–2 — великі)
     if (ai >= 1) {
-      const potion = Math.random() < 0.5 ? "potion_hp_large" : "potion_mp_large";
+      const tier = WORLD_POTION[t.world || 1];
+      const potion = `potion_${Math.random() < 0.5 ? "hp" : "mp"}_${tier}`;
       quest.reward.items.push({ id: potion, qty: ai });   // 1 або 2
     }
     return quest;
@@ -111,18 +185,28 @@
 
   function fillOffers(save) {
     const q = state(save);
+    // Відкрито світ 3+: пропозиції зі старіших світів Артеміда замінює новими
+    const w = topWorld(save);
+    if (w >= 3) q.offers = q.offers.filter(o => (o.world || 1) >= w - 1);
     while (q.offers.length < MAX_OFFERS) q.offers.push(makeQuest(save));
     return q.offers;
   }
 
   function questTitle(quest) {
-    if (quest.kind === "kill") return `Убити ${quest.need} ${TARGETS[quest.target].name}`;
+    if (quest.kind === "kill") return `Убити ${quest.need} ${targetOf(quest.target).name}`;
     return `Принести: ${RPG.ITEMS[quest.item].name} × ${quest.need}`;
   }
 
   function questProgress(save, quest) {
     if (quest.kind === "kill") return Math.min(quest.have, quest.need);
-    return Math.min(RPG.countItem(save, quest.item), quest.need);
+    // Кілька «принести» того самого предмета: речі в торбі ділять по черзі — спершу старшому завданню,
+    // інакше обидва показували б «готово», а здати вдалося б лише одне
+    let reserved = 0;
+    for (const a of state(save).active) {
+      if (a.id === quest.id) break;
+      if (a.kind === "bring" && a.item === quest.item) reserved += a.need;
+    }
+    return Math.min(Math.max(0, RPG.countItem(save, quest.item) - reserved), quest.need);
   }
 
   function isComplete(save, quest) {
@@ -180,7 +264,7 @@
     const lines = [];
     for (const quest of q.active) {
       if (quest.kind !== "kill" || quest.have >= quest.need) continue;
-      if (!TARGETS[quest.target].match(enemyId)) continue;
+      if (!targetOf(quest.target).match(enemyId)) continue;
       quest.have++;
       lines.push(`${questTitle(quest)}: ${quest.have}/${quest.need}`);
     }
@@ -1082,7 +1166,9 @@
     if (sc.stage === "offer") out.push({ title: `«${SCROOGE.name}»`, special: true,
       lines: ["Скрудж готовий дати особливе доручення."], where: SC_PLACE, ready: true });
     if (sc.stage === "hunt") out.push({ title: `«${SCROOGE.name}»: 10 Королів слайм за годину`, special: true,
-      lines: [`${RPG.ITEMS[SCROOGE.crown].name}: ${sc.crowns}/${SCROOGE.kills}`, `Лишилось часу: ${Math.ceil(sc.left / 60000)} хв`,
+      lines: [{ text: `${RPG.ITEMS[SCROOGE.crown].name}: ${sc.crowns}/${SCROOGE.kills}`, tip: { title: `${RPG.ITEMS[SCROOGE.crown].name} — де шукати`,
+        lines: [`${RPG.ENEMIES[SCROOGE.target]?.name} — ${RPG.commEnemyWhere?.(SCROOGE.target) || "—"}: 100% за перемогу.`,
+          `Падає лише поки триває доручення, не більше ${SCROOGE.kills}.`] } }, `Лишилось часу: ${Math.ceil(sc.left / 60000)} хв`,
         `Нагорода: ${scf(SCROOGE.gold)} золота`], where: SC_PLACE, ready: sc.complete });
     if (sc.stage === "penalty") out.push({ title: `«${SCROOGE.name}»: Скрудж ображений`, special: true,
       lines: [`Придбати речей у торговців Торгової гільдії: ${scf(Math.min(sc.spent, sc.need))}/${scf(sc.need)} золота`,
@@ -1096,7 +1182,8 @@
       lines: gt.progress.map(p => `${p.label}: ${p.have}/${p.need}`), where: "Капітан варти — Дубова Застава, Північний район (Центральна брама)", ready: gt.complete });
     for (const quest of state(save).active) {
       const have = questProgress(save, quest);
-      out.push({ title: questTitle(quest), lines: [`Виконано: ${have}/${quest.need}`, `Нагорода: ${describeReward(quest.reward)}`],
+      const where = questWhere(quest);
+      out.push({ title: questTitle(quest), lines: [`Виконано: ${have}/${quest.need}`, ...(where ? [`Де: ${where}`] : []), `Нагорода: ${describeReward(quest.reward)}`],
         where: GUILD_PLACE, ready: have >= quest.need });
     }
     for (const b of state(save).bounties) {
@@ -1109,7 +1196,7 @@
     addChampionBounty, claimBounty, bountyRewardText, expBonusParts, EXP_BONUS_EXTRA, grantPartyExp, partyExpText, questLog,
     QUEST_MAX_ACTIVE: MAX_ACTIVE, QUEST_MAX_ACTIVE_PRO: MAX_ACTIVE_PRO, QUEST_MAX_SAME: MAX_SAME, questMaxActive: maxActive, questSameCount: sameCount,
     questState: state, fillOffers, questTitle, questProgress, isQuestComplete: isComplete,
-    describeReward, acceptQuest, abandonQuest, turnInQuest, questOnKill,
+    describeReward, acceptQuest, abandonQuest, turnInQuest, questOnKill, questWhere, questTopWorld: topWorld,
     EXPLORE, storyState, isCentralOpen, isHiringOpen, CENTRAL_MIN_LEVEL, exploreInfo, describeExploreReward, startExplore, turnInExplore,
     NORTH_PEASANT_LEVEL, canPassNorth,
     SHAMAN, shamanState, shamanDue, shamanMeet, shamanInfo, shamanAdvance, shamanRite, shamanSign, shamanCheckpoint, shamanTaskDef,

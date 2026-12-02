@@ -285,7 +285,6 @@
         for (const bp of RPG.rollTierBlueprints?.(en.id) || []) loot.items.push({ id: bp, qty: 1 });   // креслення тірів 3–7 і Штормової сталі
         let gold = loot.gold || 0;
         if (runeEco.gold && gold) gold = Math.round(gold * (1 + runeEco.gold / 100));
-      if (gold && RPG.commGoldMult) gold = Math.round(gold * RPG.commGoldMult(save));
         if (gold && RPG.commGoldMult) gold = Math.round(gold * RPG.commGoldMult(save));
         bag.gold += gold;
         for (const it of loot.items) bagAddLootItem(save, bag, it.id, it.qty, runeEco.lootRarity, RPG.worldOfLoc(e.loc));
@@ -372,6 +371,7 @@
       if (RPG.ENEMIES[en.id]?.darkSoul && RPG.darkSoulReward?.(root).ember) loot.items.push({ id: RPG.EMBER.id, qty: 1 });
       let gold = loot.gold || 0;
       if (runeEco.gold && gold) gold = Math.round(gold * (1 + runeEco.gold / 100));
+      if (gold && RPG.commGoldMult) gold = Math.round(gold * RPG.commGoldMult(save));   // Андваранаут +50%
       bag.gold += gold;
       for (const it of loot.items) bagAddLootItem(save, bag, it.id, it.qty, runeEco.lootRarity, RPG.worldOfLoc(e.loc));
       for (const bp of [RPG.rollBlueprintDrop?.(save, en.id), ...(RPG.rollTierBlueprints?.(en.id, { dungeon: true }) || [])]) if (bp) bagAddStack(bag, bp, 1);

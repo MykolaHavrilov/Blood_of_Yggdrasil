@@ -93,7 +93,20 @@
     function questEntry(q) {
       const item = el("div", "quest-entry" + (q.ready ? " is-ready" : "") + (q.special ? " is-special" : ""));
       item.append(el("strong", "quest-entry-title", q.title));
-      for (const line of q.lines) item.append(el("span", "quest-entry-line", line));
+      for (const line of q.lines) {
+        if (typeof line === "string") { item.append(el("span", "quest-entry-line", line)); continue; }
+        // рядок квестового предмета з «i»: де шукати й з яких ворогів падає (commissions.js → commDropHelp)
+        const row = el("span", "quest-entry-line quest-entry-item", line.text);
+        if (line.tip?.lines?.length) row.append(infoButton(line.tip.title, () => {
+          const box = el("div", "info-body stat-info quest-tip");
+          box.append(el("p", "stat-info-head", line.tip.title));
+          const list = el("ul", "quest-tip-list");
+          for (const t of line.tip.lines) list.append(el("li", null, t));
+          box.append(list);
+          return box;
+        }));
+        item.append(row);
+      }
       item.append(el("span", "quest-entry-where", (q.ready ? "✔ Готово — здати: " : "Здати: ") + q.where));
       return item;
     }
@@ -216,7 +229,7 @@
       // Округлення не показуємо — лише параметри, що впливають
       const parts = (trace[key] || []).filter(pt => pt.label !== "Округлення" && Math.abs(pt.value) >= 0.05);
       box.append(el("p", "stat-info-sub", "Складається з:"));
-      const list = el("ul", "stat-parts");
+      const list = el("ul", "quest-tip-list");
       if (parts.length) for (const pt of parts) list.append(partRow(pt.label, pt.value, pt.value < 0 ? "is-neg" : "", pct));
       else list.append(partRow("поки нічого не дає", null, "is-empty"));
       box.append(list);
