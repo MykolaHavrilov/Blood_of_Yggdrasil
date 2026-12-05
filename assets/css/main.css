@@ -795,6 +795,13 @@ a, button, input, label, select, [tabindex] { touch-action: manipulation; -webki
 }
 .lang-select option { color: #111; background: #fff; }
 
+/* Налаштування → Помилки гри: звіт, якщо буфер обміну недоступний (page-menu.js → pageSettings) */
+.error-report {
+  width: 100%; min-height: 8em; padding: 8px; resize: vertical; color: inherit;
+  font: .8rem/1.35 ui-monospace, Consolas, monospace; white-space: pre;
+  background: rgba(0, 0, 0, .35); border: 1px solid var(--border-color); border-radius: var(--radius-sm, 6px);
+}
+
 /* ---------- Рядок коду (сторінка «Налаштування», game.js → pageSettings) ---------- */
 .code-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .code-input {

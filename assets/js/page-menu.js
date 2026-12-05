@@ -259,6 +259,41 @@
     autoPotionSummary();
     $("autopotion-btn")?.addEventListener("click", openAutoPotion);
 
+    // ---------- Журнал помилок (core.js → errorLog / errorReport): нікуди не надсилається, звіт копіює сам гравець ----------
+    const errCount = $("errors-count"), errBox = $("errors-report");
+    const renderErrors = () => {
+      const n = RPG.errorLog().length;
+      if (errCount) errCount.textContent = String(n);
+      const clear = $("errors-clear-btn");
+      if (clear) clear.disabled = !n;
+    };
+    renderErrors();
+    $("errors-copy-btn")?.addEventListener("click", async () => {
+      const text = RPG.errorReport();
+      try {
+        await navigator.clipboard.writeText(text);
+        if (errBox) errBox.hidden = true;
+        showMsg(msg, "Звіт скопійовано в буфер обміну.");
+      } catch (e) {
+        // Без доступу до буфера (file://, старий браузер) — звіт у полі: виділено, лишається скопіювати
+        if (!errBox) return;
+        errBox.value = text;
+        errBox.hidden = false;
+        errBox.focus();
+        errBox.select();
+        let copied = false;
+        try { copied = document.execCommand("copy"); } catch (e2) { /* немає й старого способу */ }
+        showMsg(msg, copied ? "Звіт скопійовано в буфер обміну."
+          : "Не вдалося скопіювати автоматично — звіт у полі нижче, виділіть і скопіюйте його вручну.");
+      }
+    });
+    $("errors-clear-btn")?.addEventListener("click", () => {
+      RPG.clearErrorLog();
+      if (errBox) { errBox.value = ""; errBox.hidden = true; }
+      renderErrors();
+      showMsg(msg, "Журнал помилок очищено.");
+    });
+
     const exportBtn = $("export-btn");
     const current = await RPG.loadCurrentGame().catch(() => null);
 

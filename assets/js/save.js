@@ -176,8 +176,86 @@
     return out;
   }
 
+  // ---------- Ремонт типів (аудит 2026-12-05) ----------
+  // migrateSave заповнює поля через «??=», тобто лише ВІДСУТНІ. Поле неправильного типу (рядок замість масиву,
+  // null у списку, число замість об'єкта) раніше «клало» гру. Тут таке поле прибирається, а далі migrateSave
+  // чи функція-доступ (quests.js → state, party.js → partyState, …) ставить значення за замовчуванням.
+  // Перевіряє tools/test.js → «сейв: фаззинг».
+  const isObj = v => !!v && typeof v === "object" && !Array.isArray(v);
+  const isRef = v => typeof v === "string" || (isObj(v) && typeof v.id === "string");
+  // Поля save.story, що мають бути об'єктами (решта — позначки true/false), і лічильники в них (quests.js)
+  const STORY_OBJ = ["blueprints", "board", "coal", "comm", "explore", "gate", "houseQuest", "profession", "scrooge", "shaman", "veles"];
+  const STORY_NUM = { gate: ["part", "kills"], explore: ["part", "kills"], profession: ["part", "kills"], coal: ["part"],
+    shaman: ["stage", "kills"], veles: ["stage"] };
+  const QUEST_KINDS = ["kill", "bring"];
+  const dropIf = (o, k, bad) => { if (k in o && bad(o[k])) delete o[k]; };
+  const needObj = (o, k) => dropIf(o, k, v => !isObj(v));
+  const needArr = (o, k) => dropIf(o, k, v => !Array.isArray(v));
+  const needNum = (o, k, min = 0) => dropIf(o, k, v => !Number.isFinite(v) || v < min);
+  // Річ: слоти характеристик ref.sl — пари [ключ, число]; зіпсовані пари прибираються
+  function repairRef(ref) {
+    if (!isObj(ref)) return ref;
+    needObj(ref, "aff");
+    if ("sl" in ref) {
+      if (!Array.isArray(ref.sl)) delete ref.sl;
+      else ref.sl = ref.sl.filter(p => Array.isArray(p) && typeof p[0] === "string" && Number.isFinite(p[1]));
+    }
+    return ref;
+  }
+  const repairList = list => list.filter(isRef).map(repairRef);
+  // Стан сюжетного завдання: лічильники — невід'ємні числа, нагороди — масив
+  function repairProgress(st, fields) {
+    for (const f of fields) if (!Number.isFinite(st[f]) || st[f] < 0) st[f] = 0;
+    needArr(st, "rewards");
+  }
+  function repairHero(ch, equipment) {
+    for (const k of ["exp", "totalExp", "gold", "kills", "deaths", "freePoints", "hp", "mp", "regenAt"]) needNum(ch, k);
+    needNum(ch, "level", 1);
+    needArr(ch, "classHistory");
+    for (const k of ["attrs", "mastery", "skills", "profQuest"]) needObj(ch, k);
+    if (ch.profQuest) repairProgress(ch.profQuest, ["part", "kills"]);   // шлях професії напарника (quests.js → professionState)
+    if (isObj(equipment)) for (const slot in equipment) {
+      if (isRef(equipment[slot])) repairRef(equipment[slot]); else delete equipment[slot];
+    }
+  }
+  function repairTypes(save) {
+    for (const k of ["character", "equipment", "quests", "story", "settings", "location", "lootLuck", "keys"]) needObj(save, k);
+    for (const k of ["inventory", "party", "battleQueue", "belt"]) needArr(save, k);
+    if (save.character) repairHero(save.character, save.equipment);
+    if (save.inventory) save.inventory = repairList(save.inventory);
+    if (isObj(save.chests)) for (const sid in save.chests) if (Array.isArray(save.chests[sid])) save.chests[sid] = repairList(save.chests[sid]);
+    if (save.party) {
+      save.party = save.party.filter(m => isObj(m) && isObj(m.character) && isObj(m.equipment));
+      for (const m of save.party) { repairHero(m.character, m.equipment); needArr(m, "battleQueue"); }
+    }
+    // Завдання гільдії: списки — масиви об'єктів; у взятих і запропонованих є вид і нагорода { exp, gold, items: [] }
+    const q = save.quests;
+    if (q) {
+      for (const k of ["offers", "active", "bounties"]) needArr(q, k);
+      needNum(q, "done"); needNum(q, "nextId", 1);
+      if (q.bounties) q.bounties = q.bounties.filter(isObj);
+      for (const k of ["offers", "active"]) {
+        if (!q[k]) continue;
+        q[k] = q[k].filter(x => isObj(x) && QUEST_KINDS.includes(x.kind));
+        for (const x of q[k]) {
+          if (!isObj(x.reward)) x.reward = {};
+          const r = x.reward;
+          r.items = Array.isArray(r.items) ? r.items.filter(i => isObj(i) && typeof i.id === "string") : [];
+          if (!Number.isFinite(r.exp)) r.exp = 0;
+          if (!Number.isFinite(r.gold)) r.gold = 0;
+        }
+      }
+    }
+    if (save.story) {
+      for (const k of STORY_OBJ) needObj(save.story, k);
+      if (save.story.board && !Array.isArray(save.story.board.cards)) delete save.story.board;   // party.js → boardState роздасть нові
+      for (const [k, fields] of Object.entries(STORY_NUM)) if (save.story[k]) repairProgress(save.story[k], fields);
+    }
+  }
+
   function migrateSave(save) {
     const ITEMS = RPG.ITEMS;
+    repairTypes(save);
     // Заповнюємо поля, яких могло не бути у старих сейвах
     save.character ??= {};
     save.character.name ??= "Герой";

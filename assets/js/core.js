@@ -61,8 +61,8 @@ window.RPG = window.RPG || {};
   // ---------- Версія гри (головне меню, праворуч унизу) ----------
   // Піднімати при КОЖНОМУ оновленні гри: VERSION — третя цифра +1 (друга — кількість відкритих світів),
   // CACHE_VERSION — те саме число, що в sw.js → CACHE ("rpg-game-vN").
-  RPG.VERSION = "0.9.38";
-  RPG.CACHE_VERSION = 278;
+  RPG.VERSION = "0.9.39";
+  RPG.CACHE_VERSION = 279;
 
   RPG.LANGS = { uk: "Українська", en: "English" };
   // Мову вже обрав lang.js (він же підключив словник); тут — запасний шлях, якщо його на сторінці немає
@@ -112,4 +112,78 @@ window.RPG = window.RPG || {};
     return { hp: side("hp"), mp: side("mp") };
   };
   RPG.AUTO_POTION_DEFAULTS = AUTO_POTION_DEFAULTS;
+
+  // ---------- Журнал помилок (аудит 2026-12-05) ----------
+  // Останні ERROR_LOG_MAX помилок гри — у localStorage цього пристрою. НІКУДИ не надсилаються:
+  // «Налаштування» → «Скопіювати звіт про помилку» (page-menu.js) — гравець сам вирішує, кому віддати звіт.
+  // Пишуться: неперехоплені помилки (error), відхилені обіцянки (unhandledrejection) і перехоплені,
+  // які код гри виводить через console.error(помилка) — напр., невдалий запис сейву.
+  // Та сама помилка поспіль не множиться: у записі росте лічильник n.
+  const ERROR_LOG_KEY = "rpg_errors";
+  RPG.ERROR_LOG_MAX = 20;
+  // Адреси файлів гри — коротко: «http://…/game/assets/js/x.js» → «assets/js/x.js»
+  const shortUrls = s => String(s || "").replace(/(?:https?|file):\/\/[^\s()]*?\/(assets|pages)\//g, "$1/");
+  RPG.errorLog = function () {
+    try {
+      const list = JSON.parse(RPG.storage.get(ERROR_LOG_KEY) || "[]");
+      return Array.isArray(list) ? list.filter(r => r && typeof r === "object" && r.msg) : [];
+    } catch (e) { return []; }
+  };
+  RPG.clearErrorLog = function () { RPG.storage.set(ERROR_LOG_KEY, "[]"); };
+  let logging = false;
+  RPG.logError = function (err, info = {}) {
+    if (logging) return null;                          // помилка всередині самого журналу — не зациклюватись
+    logging = true;
+    try {
+      const msg = String((err && err.message) || err || "невідома помилка").slice(0, 300);
+      const stack = shortUrls(err && err.stack).split("\n").map(l => l.trim()).filter(l => /^at |@/.test(l)).slice(0, 6);
+      const where = info.file ? `${shortUrls(info.file)}:${info.line || 0}:${info.col || 0}` : (stack[0] || "").replace(/^at /, "");
+      const page = (typeof document !== "undefined" && document.body?.dataset?.page) || "";
+      const list = RPG.errorLog();
+      const last = list[list.length - 1];
+      let rec;
+      if (last && last.msg === msg && last.where === where && last.v === RPG.VERSION) { rec = last; rec.n = (rec.n || 1) + 1; rec.at = Date.now(); }
+      else { rec = { at: Date.now(), msg, where, stack, kind: info.kind || "error", page, v: RPG.VERSION, n: 1 }; list.push(rec); }
+      RPG.storage.set(ERROR_LOG_KEY, JSON.stringify(list.slice(-RPG.ERROR_LOG_MAX)));
+      return rec;
+    } catch (e) { return null; }
+    finally { logging = false; }
+  };
+  // Текст звіту для буфера обміну
+  RPG.errorReport = function () {
+    const list = RPG.errorLog();
+    const nav = typeof navigator !== "undefined" ? navigator : {};
+    const head = [
+      "Кров Іггдрасиля — звіт про помилки",
+      `Версія гри: ${RPG.VERSION} (кеш v${RPG.CACHE_VERSION}), мова: ${RPG.lang || "uk"}`,
+      `Пристрій: ${nav.userAgent || "—"}`,
+      `Звіт створено: ${new Date().toISOString()}`,
+      `Помилок у журналі: ${list.length}`
+    ];
+    const body = list.slice().reverse().map((r, i) => [
+      "",
+      `#${i + 1} · ${new Date(r.at).toISOString()} · екран: ${r.page || "—"} · версія ${r.v || "?"} · ${r.kind || "error"}${r.n > 1 ? ` · повторів: ${r.n}` : ""}`,
+      r.msg,
+      r.where ? "  місце: " + r.where : "",
+      ...(r.stack || []).map(l => "  " + l)
+    ].filter(Boolean).join("\n"));
+    return head.join("\n") + (body.length ? "\n" + body.join("\n") : "\n\nПомилок не записано.");
+  };
+  if (typeof window.addEventListener === "function") {
+    window.addEventListener("error", e => {
+      const file = e.filename || "";
+      if (/^(chrome|moz|safari)-extension:/.test(file)) return;            // розширення браузера — не гра
+      if (!file && !e.error && /^Script error\.?$/.test(e.message || "")) return;   // чужий скрипт без подробиць
+      RPG.logError(e.error || e.message, { file, line: e.lineno, col: e.colno, kind: "error" });
+    });
+    window.addEventListener("unhandledrejection", e => RPG.logError(e.reason, { kind: "promise" }));
+  }
+  if (typeof console !== "undefined" && typeof console.error === "function") {
+    const consoleError = console.error;
+    console.error = function (...args) {
+      consoleError.apply(console, args);
+      const err = args.find(a => a && typeof a === "object" && typeof a.stack === "string" && "message" in a);   // помилка (і з іншого вікна)
+      if (err) RPG.logError(err, { kind: "caught" });
+    };
+  }
 })(window.RPG);

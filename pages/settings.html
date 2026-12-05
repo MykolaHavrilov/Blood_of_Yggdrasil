@@ -67,6 +67,17 @@
         <button class="wf wf-button" id="import-btn" type="button">Імпортувати збереження з файлу (.json)</button>
       </div>
 
+      <!-- Журнал помилок (core.js → errorLog / errorReport, page-menu.js → pageSettings): останні 20 помилок гри на цьому пристрої.
+           Нікуди не надсилається: кнопка копіює звіт у буфер обміну, а кому його віддати — вирішує гравець -->
+      <div class="panel stack">
+        <h2>Помилки гри</h2>
+        <p class="note keep">Записано помилок на цьому пристрої: <b id="errors-count">0</b></p>
+        <p class="note">Звіт нікуди не надсилається сам: кнопка лише копіює його, а кому надіслати — вирішуєте ви.</p>
+        <button class="wf wf-button" id="errors-copy-btn" type="button">Скопіювати звіт про помилку</button>
+        <textarea class="error-report" id="errors-report" rows="8" readonly hidden aria-label="Звіт про помилку"></textarea>
+        <button class="wf wf-button" id="errors-clear-btn" type="button">Очистити журнал помилок</button>
+      </div>
+
       <a class="wf wf-link" href="../index.html" data-back>Назад</a>
     </div>
   </main>
