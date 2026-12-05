@@ -380,6 +380,7 @@
   //   група — 3 герої ≈ 70%, 6 ≈ 85%. Підбирається скриптом балансу (tools/balance.js --maze).
   //   25.11.2026 — перепідібрано після слотів речей (сила ворогів світів 4–9 — data/enemies.js, «ТРЕТІЙ ПЕРЕРАХУНОК»)
   //   і після відновлення HP/MP у бою (1 раунд = 1 с).
+  //   У грі діє з 2026-12-05 (до того гра його не передавала): панель ворогів — locationFoes, зони — locationMazeOpts.
   //   Нема рядка — множник 1. Данжі — свій множник (dungeon.js → GROUP_POWER), експедиції — свій (expedition.js → EXP_POWER).
   const MAZE_POWER = {
     dark : { 1: 0.7, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1 },
@@ -394,6 +395,52 @@
   function mazePower(locationId, size) {
     const row = MAZE_POWER[RPG.LOCATIONS?.[locationId]?.region || "start"];
     return (row && row[Math.max(1, Math.min(6, size || 1))]) || 1;
+  }
+  // Перепочинок (рішення користувача 2026-12-05): після кожної зачищеної зони проходу бойової локації (крім останньої, Б)
+  // живі герої відновлюють частку максимуму HP і MP — до автозілля. Лише світи з рядком тут; у данжах і експедиціях — ні.
+  const MAZE_REST = { start: 0.25 };
+  function mazeRest(locationId) {
+    const L = RPG.LOCATIONS?.[locationId];
+    return (L && MAZE_REST[L.region || "start"]) || 0;
+  }
+  // Вороги на панелі до бою (page-game.js → pickFoes) — вони ж перша зона проходу: стільки, скільки героїв (не більше 6),
+  //   з множником проходу MAZE_POWER за світом і розміром групи (рішення користувача 2026-12-05: гра = balance.js --maze),
+  //   спорядження — під героїв members (monstergear.js); навчальна Ферма — як у locationMazeOpts.
+  function locationFoes(save, locationId, members) {
+    return RPG.rollEnemyGroup(locationId, save.character.level, RPG.enemyGroupRange(members), members,
+      { novice: !!RPG.noviceGuard?.(save, locationId), power: mazePower(locationId, members.length) });
+  }
+  // Вороги зон проходу бойової локації — так, як у грі (page-game.js → runMaze):
+  //   перша зона — firstFoes (ті, що на панелі ворогів до бою; бракує — по одному з локації), далі — свої для кожної зони,
+  //   у Б — без боса. size — героїв на старті проходу: звичайні вороги всіх зон мають множник mazePower(locationId, size),
+  //   той самий, що simulateMaze дає сам за { locationId } (так міряє tools/balance.js --maze).
+  //   Навчальна локація під «Благословінням Перуна» (character.js → noviceGuard): без чемпіонів
+  //   і ворогів вище рівня головного героя +1. Повертає { pickFoes, rest, novice, power } для simulateMaze.
+  function locationMazeOpts(save, locationId, firstFoes = null, size = 1) {
+    const lvl = save.character.level;
+    const novice = !!RPG.noviceGuard?.(save, locationId);
+    const power = mazePower(locationId, size);
+    const withPower = f => ((f.power || 1) === power || RPG.ENEMIES[f.id]?.boss ? f : { ...f, power });
+    const group = n => RPG.rollEnemyGroup(locationId, lvl, { min: n, max: n }, null, { novice, power });
+    let first = firstFoes;
+    const pickFoes = (z, n) => {
+      if (z === "Б") {
+        const out = [];
+        for (let k = 0; k < n; k++) {
+          const id = RPG.pickEnemy(locationId, lvl, { noBoss: true, novice });
+          if (id) out.push(withPower({ id, champion: !novice && RPG.rollChampion(id) }));
+        }
+        return out;
+      }
+      if (first) {
+        const out = first.slice(0, n).map(withPower);
+        first = null;
+        while (out.length < n) out.push(...group(1));
+        return out.slice(0, n);
+      }
+      return group(n);
+    };
+    return { pickFoes, rest: mazeRest(locationId), novice, power };
   }
 
   function simulateMaze(team, maze, opts = {}) {
@@ -436,6 +483,8 @@
     const sees = (h, p) => cd(h.pos, p) <= visionOf(h) && hasSight(h.pos, p, sight);
     const level = Math.max(1, ...team.map(ms => ms.character.level || 1));
     const locPower = opts.power ?? mazePower(opts.locationId, team.length);
+    // перепочинок між зонами (MAZE_REST): opts.rest або за локацією; у данжі — ні
+    const rest = opts.dungeon ? 0 : (opts.rest ?? (opts.locationId ? mazeRest(opts.locationId) : 0));
     const zones = {};              // зона → { specs, pos, cleared }
     const parts = [], defeated = [];
     let frames = null, battleNo = 0, ticks = 0, hel = false, win = false, reason = "";
@@ -497,6 +546,15 @@
       }
       return null;
     }
+    // Перепочинок після зачищеної зони: живі відновлюють rest від максимуму HP і MP. Повертає рядок для журналу
+    function restAfter() {
+      for (const h of alive()) {
+        const st = RPG.calcStats(h.ms);
+        h.hp = Math.min(st.hp, h.hp + Math.round(st.hp * rest));
+        h.mp = Math.min(st.mp, h.mp + Math.round(st.mp * rest));
+      }
+      return `Перепочинок: +${Math.round(rest * 100)}% здоров'я й мани.`;
+    }
     // Бій зони z
     function fight({ z, why, shooter }) {
       frames = null;
@@ -537,9 +595,11 @@
       if (r.hel) hel = true;
       if (r.win) { Z.cleared = true; defeated.push(...r.enemies.map(e => ({ id: e.id, champion: e.champion, name: e.name, exp: e.exp }))); }
       parts.push({ type: "battle", no: ++battleNo, zone: z, why, specs: Z.specs, shooter: shooter ? shooter.i : null, heroIdx: liveH.map(h => h.i), result: r });
-      if (r.win && alive().length && !opts.dungeon && opts.potions !== false) {
-        const lines = opts.onPotion ? opts.onPotion(H, battleNo) : null;
-        parts.push({ type: "potion", after: battleNo, lines: lines || [] });
+      const rested = r.win && alive().length && rest > 0 && z !== "Б" ? restAfter() : null;
+      if (r.win && alive().length && !opts.dungeon && (opts.potions !== false || rested)) {
+        const lines = rested ? [rested] : [];
+        if (opts.potions !== false) lines.push(...((opts.onPotion ? opts.onPotion(H, battleNo) : null) || []));
+        parts.push({ type: "potion", after: battleNo, lines });
       }
       return r;
     }
@@ -579,5 +639,5 @@
       heroes: H.map(h => ({ hp: h.hp, mp: h.mp, dead: h.dead, pos: { ...h.pos } })) };
   }
 
-  Object.assign(RPG, { MAZE_ROWS: ROWS, MAZE_COLS: COLS, MAZE_ZONES, parseMaze, checkMaze, mazePath, mazeRoute, mazeText, mazeObstacles, makeMaze, simulateMaze, MAZE_WALK_STEPS: WALK_STEPS, MAZE_POWER, mazePower });
+  Object.assign(RPG, { MAZE_ROWS: ROWS, MAZE_COLS: COLS, MAZE_ZONES, parseMaze, checkMaze, mazePath, mazeRoute, mazeText, mazeObstacles, makeMaze, simulateMaze, MAZE_WALK_STEPS: WALK_STEPS, MAZE_POWER, mazePower, MAZE_REST, mazeRest, locationFoes, locationMazeOpts });
 })(window.RPG);

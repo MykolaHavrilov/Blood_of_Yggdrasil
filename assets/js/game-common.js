@@ -1794,6 +1794,7 @@
       regen.textContent = `Відновлення за 10 с: +${per.hp.toFixed(1)} HP, +${per.mp.toFixed(1)} MP` +
         (per.home ? " (з бонусом Домівки)" : "") +
         (grace ? ` · Молитва благодаті: ще ${Math.ceil(grace / 60000)} хв (+2% HP за 5 с, +3% MP за 10 с)` : "") +
+        (RPG.perunLeft?.(save) ? ` · ${perunText(save)}` : "") +
         (RPG.springLeft && RPG.springLeft(save) ? ` · Джерело Велеса: +${RPG.VELES.expBonusPct}% досвіду, ще ${Math.ceil(RPG.springLeft(save) / 60000)} хв` : "") +
         (RPG.trainerBoostLeft && RPG.trainerBoostLeft(save) ? ` · Тренування з Брутом: +${RPG.TRAINER_BOOST.flat} досвіду володіння за бій, ще ${Math.ceil(RPG.trainerBoostLeft(save) / 60000)} хв` : "");
     }
@@ -1876,6 +1877,26 @@
   function fmtHours(ms) {
     const m = Math.ceil(ms / 60000), h = Math.floor(m / 60);
     return h ? `${h} год ${m % 60} хв` : `${m} хв`;
+  }
+  // «Благословіння Перуна» (character.js → PERUN): рядок для панелі героя
+  function perunText(save) {
+    const P = RPG.PERUN;
+    return `${P.name}: ще ${fmtHours(RPG.perunLeft(save))}, до ${P.untilLevel} рівня — захист і маг. захист +${P.defPct}%, ` +
+      `вампіризм ${P.lifestealPct}%, +${P.regenPct}% HP і MP за 1 с`;
+  }
+  // Вітання при першій появі у світі під благословінням (один раз — save.story.perunHello). true — вікно буде показано
+  function perunGreeting(save) {
+    if (!RPG.perunActive?.(save) || save.story?.perunHello) return false;
+    (save.story ??= {}).perunHello = Date.now();
+    const P = RPG.PERUN;
+    showNotice(P.name, [
+      "Громовержець Перун, що привів тебе на ці землі, кладе важку руку тобі на плече: «Ти ще слабкий, та я пильную за тобою».",
+      `Поки ти не досягнеш ${P.untilLevel} рівня, але не довше ${Math.round(P.durationMs / 3600000)} годин: захист і магічний захист +${P.defPct}%, ` +
+        `вампіризм ${P.lifestealPct}% (частина завданої шкоди лікує тебе), відновлення здоров'я й мани +${P.regenPct}% від максимуму щосекунди.`,
+      "Під благословінням на Фермі не трапляються чемпіони й щури, сильніші за тебе більш ніж на рівень. А між боями проходу локацій Гардарики ти перепочиваєш і відновлюєш чверть здоров'я й мани.",
+      "Перебіг благословіння видно в панелі героя, під смужками здоров'я й мани."
+    ], "perun-dialog");   // queueDialog — відкриється, щойно не буде інших вікон
+    return true;
   }
   // Панелі всіх експедицій (у дорозі й повернених); null — експедицій немає
   function expeditionPanel(save, onChange) {
@@ -2098,7 +2119,7 @@
     return `зброя ${r(f.weapon)}, броня ${r(f.armor)}, біжутерія ${r(f.jewel)}`;
   }
 
-  RPG.ui = { guildFeeRange, scoreBox, showScore, showBuriedPage, hardcoreCheck, showGameOver, showGameOverPage, showEnding, showHardcoreLosses, gameOverContent, expeditionPanel, fmtHours, $, el, noteP, link, button, setBar, fmtNum, fmtDate, fmtStat, MSG_SEC, toastParent, raiseToasts, clearToasts, toastHost, showMsg, showNoGame, requireSave, showKeyPocket, showRunePouch, showLootFilter, renderFilterBtn, whenNoDialog, queueDialog, noticeClose, noticeDialog, showNotice, scroogeNotice, commNotice, npcHead, journalReward, meetStranger, showParchment, BOOK, bookMotionOff, bookWide, bookBlobs, bookAnimUrl, playBookAnim, dropBookAnim, chronicleSection, showChronicle, forgeBookTable, forgeBookAuto, forgeBookSection, dataBookSection, openLibraryBook, showDataBook, showForgeBook, fieldLootAdd, showFieldLoot, TRAVEL_HREFS, blockLink, lockNavForTravel, unlockNavAfterTravel, showTravelBanner, showExpeditionBanner, startRegenTimer, itemLabel, rarityName, itemIcon, rarityTextClass, miniPlaceholder, fillItemCell, socketMarks, lockMark, lockButton, SLOT_SHORT, fillEquipCell, smallIcon, slotClass, renderHeroDoll, renderHeroGs, miniBar, renderPartyList, memberTabs, groupMemberTabs, classTreeLayout, showClassTree, renderHeroBars, expInfo, bindExpInfo, describeStats, describeEffect, useResultText, locImage, TYPE_NAMES, RARITY_NAMES, itemInfo, MSG_MAX };
+  RPG.ui = { guildFeeRange, scoreBox, showScore, showBuriedPage, hardcoreCheck, showGameOver, showGameOverPage, showEnding, showHardcoreLosses, gameOverContent, expeditionPanel, fmtHours, perunText, perunGreeting, $, el, noteP, link, button, setBar, fmtNum, fmtDate, fmtStat, MSG_SEC, toastParent, raiseToasts, clearToasts, toastHost, showMsg, showNoGame, requireSave, showKeyPocket, showRunePouch, showLootFilter, renderFilterBtn, whenNoDialog, queueDialog, noticeClose, noticeDialog, showNotice, scroogeNotice, commNotice, npcHead, journalReward, meetStranger, showParchment, BOOK, bookMotionOff, bookWide, bookBlobs, bookAnimUrl, playBookAnim, dropBookAnim, chronicleSection, showChronicle, forgeBookTable, forgeBookAuto, forgeBookSection, dataBookSection, openLibraryBook, showDataBook, showForgeBook, fieldLootAdd, showFieldLoot, TRAVEL_HREFS, blockLink, lockNavForTravel, unlockNavAfterTravel, showTravelBanner, showExpeditionBanner, startRegenTimer, itemLabel, rarityName, itemIcon, rarityTextClass, miniPlaceholder, fillItemCell, socketMarks, lockMark, lockButton, SLOT_SHORT, fillEquipCell, smallIcon, slotClass, renderHeroDoll, renderHeroGs, miniBar, renderPartyList, memberTabs, groupMemberTabs, classTreeLayout, showClassTree, renderHeroBars, expInfo, bindExpInfo, describeStats, describeEffect, useResultText, locImage, TYPE_NAMES, RARITY_NAMES, itemInfo, MSG_MAX };
   RPG.ui.classEmblem = classEmblem;
   RPG.ui.meetRenouncer = meetRenouncer;   // «Шлях відреченого»
 })(window.RPG);

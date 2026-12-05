@@ -61,6 +61,8 @@
     };
     setTimeout(scroogeCheck, 250);
     setInterval(scroogeCheck, 5000);
+    // «Благословіння Перуна» (character.js → PERUN): вітання при першій появі у світі — один раз
+    if (RPG.ui.perunGreeting(save)) RPG.saveGame(save).catch(e => console.error(e));
     const locId = save.location.map;
     // Журнал подій: герой опинився на іншій локації — запис «Перехід» (journal.js → journalMove)
     if (RPG.journalMove?.(save)) RPG.saveGame(save).catch(e => console.error(e));
@@ -242,7 +244,9 @@
         champWarn = false;
         return;
       }
-      foes = RPG.rollEnemyGroup(locId, save.character.level, RPG.enemyGroupRange(fighters()), fighters());
+      // перша зона проходу: множник MAZE_POWER за світом і розміром групи; Ферма під «Благословінням Перуна» —
+      // без чемпіонів і сильніших щурів (maze.js → locationFoes)
+      foes = RPG.locationFoes(save, locId, fighters());
       champWarn = foes.some(f => f.champion);
     }
 
@@ -1087,28 +1091,15 @@
     }
 
     // Прохід: увесь одразу (maze.js → simulateMaze). Вороги першої зони — ті, що на панелі ворогів (їх видно до бою);
-    // далі — свої для кожної зони (у Б на локації — без боса). Між зонами на локації — автозілля.
+    // далі — свої для кожної зони (у Б на локації — без боса; maze.js → locationMazeOpts), з множником MAZE_POWER за розміром групи.
+    // Між зонами на локації — перепочинок (світ 1, maze.js → MAZE_REST) і автозілля.
     function runMaze(team, dun) {
-      const lvl = save.character.level;
-      let first = !dun;
-      const one = () => RPG.rollEnemyGroup(locId, lvl, { min: 1, max: 1 });
-      const pickFoes = dun ? RPG.dungeonMazeOpts(save).pickFoes : (z, n) => {
-        if (z === "Б") {
-          const out = [];
-          for (let k = 0; k < n; k++) { const id = RPG.pickEnemy(locId, lvl, { noBoss: true }); if (id) out.push({ id, champion: RPG.rollChampion(id) }); }
-          return out;
-        }
-        if (first) {
-          first = false;
-          const out = foes.slice(0, n);
-          while (out.length < n) out.push(...one());
-          return out.slice(0, n);
-        }
-        return RPG.rollEnemyGroup(locId, lvl, { min: n, max: n });
-      };
+      const loc = dun ? null : RPG.locationMazeOpts(save, locId, foes, team.length);
+      const pickFoes = dun ? RPG.dungeonMazeOpts(save).pickFoes : loc.pickFoes;
       const opts = { cover: fieldCover(), heroCells: mazeHeroCells(team), pickFoes };
       if (dun) Object.assign(opts, RPG.dungeonMazeOpts(save), { pickFoes });
-      else opts.onPotion = H => {
+      else opts.rest = loc.rest;
+      if (!dun) opts.onPotion = H => {
         H.forEach((h, k) => { team[k].character.hp = h.hp; team[k].character.mp = h.mp; });
         const alive = team.filter((ms, k) => !H[k].dead);
         const r = RPG.autoPotion(save, RPG.getAutoPotion(), alive);

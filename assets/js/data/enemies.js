@@ -5728,6 +5728,8 @@ const ENEMIES = {
   //   "combat" — бойова локація (enemies — хто трапляється)
   // locked: true — «Закрито — відкриється згодом»
   // minLevel: N — вхід лише з N рівня героя
+  // novice: true — навчальна локація: поки на головному героєві «Благословіння Перуна» (character.js → PERUN, до 5 рівня / 8 год),
+  //   тут не трапляються чемпіони й вороги вище рівня героя +1 (character.js → noviceGuard, maze.js → locationMazeOpts)
   // chest: "<id сховища>" — у локації стоїть скриня (character.js → CHEST_STORAGES).
   //   Скрині з однаковим id пов'язані — у них спільний вміст; новий id — окрема скриня.
   // ID локацій НЕ перейменовувати (вони в сейвах). village_start — це Ферма.
@@ -5754,6 +5756,7 @@ const ENEMIES = {
       type: "combat",
       description: "Звідки беруться ці щури — з льоху під коморою, з підвалу під амбаром чи з поля? Тут водяться лише вони, а от за полем, у лісі, вже виють вовки…",
       enemies: ["rat", "rat2", "rat3"],
+      novice: true,                                // навчальна: під «Благословінням Перуна» — без чемпіонів і щурів вище рівня героя +1
       edge: ["trees", "water", "trees", "trees"]   // поле між гаями, з одного боку — річка
     },
     tavern: {
@@ -7165,9 +7168,15 @@ const ENEMIES = {
 
   // У локації з данжем боса немає серед звичайних боїв — він чекає в данжі
   // opts.noBoss — без босів (замінник другого боса в одному бою)
+  // opts.novice — лише вороги не вище рівня героя +1 (навчальна локація під «Благословінням Перуна», character.js → noviceGuard);
+  //   якщо таких на локації немає — як завжди
   function pickEnemy(locationId, heroLevel = 1, opts = {}) {
     const loc = getLocation(locationId);
-    const list = (loc.enemies || []).filter(id => !((loc.dungeon || opts.noBoss) && ENEMIES[id]?.boss));
+    let list = (loc.enemies || []).filter(id => !((loc.dungeon || opts.noBoss) && ENEMIES[id]?.boss));
+    if (opts.novice) {
+      const easy = list.filter(id => (ENEMIES[id]?.level || 1) <= heroLevel + 1);
+      if (easy.length) list = easy;
+    }
     if (!list.length) return null;
     const weights = list.map(id => enemyWeight(ENEMIES[id].level, heroLevel) * (ENEMIES[id].spawnWeight ?? 1));
     let r = Math.random() * weights.reduce((a, b) => a + b, 0);

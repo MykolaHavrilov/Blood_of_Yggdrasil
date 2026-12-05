@@ -339,7 +339,8 @@
       hp: Math.floor(ms.character.hp), mp: Math.floor(ms.character.mp), buffs: {}, stun: 0,
       turnNo: 0, cdUntil: {},                              // перезарядка навичок: id → з якого ходу героя знову доступна
       dual: dualOf(ms),
-      lifesteal: (RPG.godsOrb ? (RPG.godsOrb(ms)?.lifestealPct || 0) : 0) + (runeB(ms).lifesteal || 0),   // Сфера Богів + руна Треба
+      lifesteal: (RPG.godsOrb ? (RPG.godsOrb(ms)?.lifestealPct || 0) : 0) + (runeB(ms).lifesteal || 0)   // Сфера Богів + руна Треба
+        + (RPG.perunLifesteal ? RPG.perunLifesteal(ms) : 0),                                             // + Благословіння Перуна
       rb: runeB(ms),                                     // бойові ефекти рун (data/runes.js → runeTotals().battle)
       pos: { r: 1, c: 2 }
     };
@@ -1354,7 +1355,9 @@
   // groupSize — число героїв (або { min, max }).
   // Якщо випав другий бос — замість нього звичайний ворог локації, щоб кількість не зменшувалась.
   // members — герої групи: під їхній GS гуманоїди й боси отримують спорядження (monstergear.js)
-  function rollEnemyGroup(locationId, heroLevel, groupSize, members = null) {
+  // opts.novice — навчальна локація під «Благословінням Перуна» (character.js → noviceGuard): без чемпіонів і ворогів вище рівня +1
+  // opts.power — множник сили звичайних ворогів (не босів) проходу локації (maze.js → mazePower → spec.power)
+  function rollEnemyGroup(locationId, heroLevel, groupSize, members = null, opts = {}) {
     const range = typeof groupSize === "object" && groupSize
       ? groupSize
       : enemyGroupRange({ length: groupSize || 1 });
@@ -1363,10 +1366,13 @@
     const specs = [];
     let boss = false;
     for (let i = 0; i < n; i++) {
-      let id = boss ? RPG.pickEnemy(locationId, heroLevel, { noBoss: true }) : RPG.pickEnemy(locationId, heroLevel);
+      const novice = !!opts.novice;
+      let id = RPG.pickEnemy(locationId, heroLevel, boss ? { noBoss: true, novice } : { novice });
       if (!id) continue;
       if (RPG.ENEMIES[id]?.boss) boss = true;
-      specs.push({ id, champion: RPG.rollChampion(id) });
+      const spec = { id, champion: !novice && RPG.rollChampion(id) };
+      if (opts.power && opts.power !== 1 && !RPG.ENEMIES[id]?.boss) spec.power = opts.power;
+      specs.push(spec);
     }
     if (members && RPG.equipFoes) RPG.equipFoes(specs, members);
     return specs;

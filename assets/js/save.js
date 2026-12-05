@@ -212,7 +212,7 @@
     for (const k of ["exp", "totalExp", "gold", "kills", "deaths", "freePoints", "hp", "mp", "regenAt"]) needNum(ch, k);
     needNum(ch, "level", 1);
     needArr(ch, "classHistory");
-    for (const k of ["attrs", "mastery", "skills", "profQuest"]) needObj(ch, k);
+    for (const k of ["attrs", "mastery", "skills", "profQuest", "perun"]) needObj(ch, k);
     if (ch.profQuest) repairProgress(ch.profQuest, ["part", "kills"]);   // шлях професії напарника (quests.js → professionState)
     if (isObj(equipment)) for (const slot in equipment) {
       if (isRef(equipment[slot])) repairRef(equipment[slot]); else delete equipment[slot];
@@ -317,6 +317,9 @@
     save.character.freePoints ??= 0;
     save.character.deaths ??= 0;
     save.character.regenAt ??= Date.now();
+    // «Благословіння Перуна» (character.js → PERUN): головному героєві нижче 5 рівня — один раз (нова гра — при першому
+    // завантаженні; наявні сейви — при першому запуску оновленої гри). Найманим героям не дається.
+    if (save.character.perun === undefined && (save.character.level || 1) < (RPG.PERUN?.untilLevel || 5)) RPG.grantPerun?.(save);
     // Бестіарій (bestiary.js): у старих сейвах, де вже були перемоги, книга знайдеться після першої будь-якої перемоги
     if (save.bestiary === undefined) { save.bestiary = {}; if ((save.character.kills || 0) > 0 && !save.books?.bestiary) save.bestiaryLegacy = true; }
     for (const m of save.party || []) if (m?.character && m.character.hireLevels == null && RPG.heroLevels) m.character.hireLevels = RPG.heroLevels(m.character);   // рахунок гри

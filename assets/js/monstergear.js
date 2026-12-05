@@ -1,8 +1,12 @@
 // ============================================================
 // monstergear.js — GEAR SCORE МОНСТРІВ і їхнє приховане спорядження
 //
-// GS групи героїв = середнє RPG.equipmentScore(ms).avg живих героїв у бою
-//   (для одного героя — те саме число, що «GS: N» на його картинці).
+// GS групи героїв = середнє heroGs(ms) живих героїв у бою.
+// heroGs — GS героя для сили ворогів: сума GS вдягнених речей / max(GS_MIN_ITEMS = 10, кількість речей),
+//   тобто порожній слот рахується як річ з GS 0 (рішення 2026-12-05, «парадокс чобіт»). Так кожна вдягнена річ
+//   посилює героя більше, ніж ворогів: раніше бралося середнє лише по вдягнених речах, і в новачка (3 речі, GS 2)
+//   стартові чоботи (GS 11) піднімали його до 4 — щури ставали сильнішими, Ферма 97% → 52%.
+//   Від 10 речей (повний комплект — еталон балансу tools/balance.js) — те саме число, що «GS: N» на картинці героя.
 //
 // Гуманоїди (data/enemies.js → humanoid: true — є руки, ноги, голова)
 //   перед кожним боєм отримують випадкове спорядження: 6 речей
@@ -85,6 +89,7 @@
   const PIECES = ["mainHand", "head", "chest", "legs", "hands", "feet"];
   const ARMOR_PIECES = PIECES.slice(1);      // звірі — лише броня, без зброї
   const BEAST_GS_SHARE = 1;                  // GS «броні» звіра від GS групи героїв
+  const GS_MIN_ITEMS = 10;                   // GS героя для ворогів — середнє щонайменше по 10 речах (порожні слоти = 0)
   const PIECE_SPREAD = 0.1;      // кожна річ — GS ±10% від цілі
   const CORE_SHARE = 0.4;        // частка балів на основу речі
 
@@ -102,18 +107,24 @@
 
   function isHumanoid(enemyId) { return !!RPG.ENEMIES[enemyId]?.humanoid; }
 
+  // GS одного героя для сили ворогів (ціле): сума GS речей / max(GS_MIN_ITEMS, кількість речей)
+  function heroGs(ms) {
+    if (!ms || !RPG.equipmentScore) return 0;
+    const es = RPG.equipmentScore(ms);
+    return es.count ? Math.round(es.total / Math.max(GS_MIN_ITEMS, es.count)) : 0;
+  }
+
   // GS групи героїв (ціле)
   function partyGs(members) {
     const list = (members || []).filter(Boolean);
-    if (!list.length || !RPG.equipmentScore) return 0;
-    const sum = list.reduce((s, ms) => s + RPG.equipmentScore(ms).avg, 0);
+    if (!list.length) return 0;
+    const sum = list.reduce((s, ms) => s + heroGs(ms), 0);
     return Math.round(sum / list.length);
   }
 
   // GS першого (головного) героя
   function leaderGs(members) {
-    const lead = (members || []).find(Boolean);
-    return lead && RPG.equipmentScore ? RPG.equipmentScore(lead).avg : 0;
+    return heroGs((members || []).find(Boolean));
   }
 
   // Множник сили боса — середнє BOSS_POWER по всіх вдягнених речах першого героя
@@ -284,7 +295,7 @@
   }
 
   Object.assign(RPG, {
-    BOSS_GS_DIV, BEAST_GS_SHARE, BOSS_POWER, BOSS_POWER_MEAN, bossPower, leaderGs, isHumanoid, partyGs, rollMonsterGear, equipFoes, enemyFromSpec,
+    BOSS_GS_DIV, BEAST_GS_SHARE, GS_MIN_ITEMS, BOSS_POWER, BOSS_POWER_MEAN, bossPower, heroGs, leaderGs, isHumanoid, partyGs, rollMonsterGear, equipFoes, enemyFromSpec,
     MONSTER_WEAPON_NAMES: WEAPON_NAMES, monsterWeaponRange: weaponRange
   });
 })(window.RPG);

@@ -23,6 +23,28 @@ const BUY_MAX = 10000;            // найбільше штук за одну �
 // «Молитва благодаті» (Храм): +2% макс. HP кожні 5 с і +3% макс. MP кожні 10 с,
 // діє 10 хвилин реального часу (і поки гра закрита теж).
 const GRACE = { durationMs: 10 * 60 * 1000, hpPct: 0.02, hpEveryMs: 5000, mpPct: 0.03, mpEveryMs: 10000 };
+// «Благословіння Перуна» (рішення користувача 2026-12-05) — бафф новачка, що бігає соло: головний герой отримує його
+// при першій появі у світі (нова гра) або, якщо він нижче 5 рівня, при першому запуску оновленої гри (save.js → migrateSave; один раз).
+// Діє 8 годин реального часу (і поки гра закрита) або поки герой не досягне 5 рівня — що настане раніше; на 5 рівні закінчується назавжди.
+// Дає: захист і магічний захист +10%, відновлення HP і MP +2% від максимуму за 1 с (calcStats — і в бою, і поза боєм),
+// вампіризм 18% (battle.js → makeHero). Поки діє, на навчальних локаціях (data/enemies.js → LOCATIONS[…].novice — Ферма)
+// не трапляються чемпіони й вороги вище рівня героя +1 (noviceGuard → maze.js → locationMazeOpts).
+const PERUN = { name: "Благословіння Перуна", durationMs: 8 * 3600 * 1000, untilLevel: 5, defPct: 10, regenPct: 2, lifestealPct: 18 };
+function grantPerun(save, now = Date.now()) {
+  save.character.perun = { until: now + PERUN.durationMs };
+}
+// Скільки мс благословіння ще діє (0 — не діє)
+function perunLeft(save, now = Date.now()) {
+  const ch = save?.character, p = ch?.perun;
+  if (!p || typeof p.until !== "number" || (ch.level || 1) >= PERUN.untilLevel) return 0;
+  return Math.max(0, p.until - now);
+}
+const perunActive = (save, now) => perunLeft(save, now) > 0;
+const perunLifesteal = save => (perunActive(save) ? PERUN.lifestealPct : 0);
+// Навчальна локація під благословінням: без чемпіонів і ворогів вище рівня героя +1
+function noviceGuard(save, locationId) {
+  return !!RPG.LOCATIONS?.[locationId]?.novice && perunActive(save);
+}
 // Ціна: сам — 100; група з n героїв (2–6) — 100 + (100 + 10 × n)
 function graceCost(n) {
   return n <= 1 ? 100 : 100 + (100 + 10 * n);
@@ -244,6 +266,14 @@ function calcStats(save, trace = null) {
     }
   }
 
+  // Благословіння Перуна (PERUN): захист і маг. захист +10%, відновлення HP і MP +2% від максимуму за 1 с
+  if (perunActive(save)) {
+    change("defense", PERUN.name, v => v * (1 + PERUN.defPct / 100));
+    change("magicDefense", PERUN.name, v => v * (1 + PERUN.defPct / 100));
+    change("hpRegenPct", PERUN.name, v => (v || 0) + PERUN.regenPct);
+    change("mpRegenPct", PERUN.name, v => (v || 0) + PERUN.regenPct);
+  }
+
   // Остаточні межі — і з легендарними речами, володінням зброєю та комплектами: більше не враховується
   // (підказка «i» показує, скільки зрізано понад межу)
   change("crit", "Обмеження максимуму", v => Math.min(v, CAP.crit));
@@ -446,6 +476,7 @@ function addExp(save, amount) {
 
   const oldLevel = ch.level;
   ch.level = Math.min(levelFromExp(table, ch.exp), levelCap(save));
+  if (ch.perun && ch.level >= PERUN.untilLevel) ch.perun.until = 0;   // Благословіння Перуна — до 5 рівня, назавжди
 
   const levelUps = [];
   for (let lvl = oldLevel + 1; lvl <= ch.level; lvl++) {
@@ -2287,7 +2318,7 @@ Object.assign(RPG, {
   SVART_CHESTS, houseChestTypes, houseChestIds, houseCost, costShort, houseQuestState, askHouseQuest, buildQuestHouse, forgeHouses,
   FORGE_PRICE, FORGE_TOOLS, hasCraftAccess, forgeHouse, buildForge, buyForgeTool, forgeMissing, hasForgeBook, buyForgeBook, hasGodsBook, buyGodsBook,
   WAREHOUSE_PRICE, CRAFT_CHESTS, CRAFT_CHEST_ALLOW_TEXT, parseCraftChest, chestAllows, chestsHere, buildWarehouse, buyCraftChest, sortToCraftChests,
-  QUEUE_SIZE, BUY_MAX, GRACE, graceCost, graceLeft, buyGrace, attrResetCost, attrResetPrice, investedAttrs, resetAttrs,
+  QUEUE_SIZE, BUY_MAX, GRACE, graceCost, graceLeft, buyGrace, PERUN, grantPerun, perunLeft, perunActive, perunLifesteal, noviceGuard, attrResetCost, attrResetPrice, investedAttrs, resetAttrs,
   REGEN_TICK_MS, HOME_REGEN_PCT, RESPAWN_HP_PCT, DEATH_EXP_MULT, ITEM_LOSS_CHANCE, maxItemLoss,
   createNewSave, calcStats, speedCap, clampHpMp, fullHeal, FEMALE_NAMES, heroGender, gw,
   regenPerTick, regenPerSecond, applyRegen, msToNextRegen,

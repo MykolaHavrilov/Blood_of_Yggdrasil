@@ -3153,7 +3153,6 @@ RPG.I18N.en = {
 "Розстановка героїв": "Hero Formation",
 "Ваша зона — 3×3 клітинки. У кожному бою група з'являється в іншому куті поля,": "Your zone is 3×3 cells. In each battle the party appears in a different corner of the field,",
 "а вороги — будь-де на полі (купою або врозкид), але не ближче ніж на хід руху. Розстановка задається відносно": "and the enemies — anywhere on the field (in a cluster or scattered), but no closer than one move. The formation is set relative to",
-"кута: передній ряд (виділений) дивиться в бік поля.": "the corner: the front row (highlighted) faces the field.",
 "Перетягніть героя на клітинку або натисніть на героя, а потім на клітинку.": "Drag a hero onto a cell, or press a hero and then a cell.",
 "Дальність: ближній бій — 1 клітинка, посох (заклинання) — 2, лук — 3. Схема збережеться для наступних боїв і локацій.": "Range: melee — 1 cell, staff (spells) — 2, bow — 3. The layout will be kept for the next battles and locations.",
 "Усі герої на полі. Перетягніть сюди, щоб прибрати з клітинки.": "All heroes are on the field. Drag here to remove from a cell.",
@@ -4433,9 +4432,34 @@ RPG.I18N.en = {
 "«Я донька Муспелля, але Сурт мені не батько, а сусід — і то поганий. Утекла сюди, де вогонь у горнах, а не в небі. Тут холодно, зате ніхто не горить. Ну, майже ніхто.»": "\"I'm a daughter of Muspell, but Surt is not my father, he's my neighbour — and a bad one at that. I ran away here, where the fire is in the forges, not in the sky. It's cold here, but nobody burns. Well, almost nobody.\"",
 "Алхімічний станок": "Alchemy Station",
 "До станка": "To the station",
-"Казан вільний.": "The cauldron is free."
+"Казан вільний.": "The cauldron is free.",
+"Благословіння Перуна": "Perun's Blessing",
+"Громовержець Перун, що привів тебе на ці землі, кладе важку руку тобі на плече: «Ти ще слабкий, та я пильную за тобою».": "Perun the Thunderer, who brought you to these lands, lays a heavy hand on your shoulder: \"You are still weak, but I am watching over you.\"",
+"Під благословінням на Фермі не трапляються чемпіони й щури, сильніші за тебе більш ніж на рівень. А між боями проходу локацій Гардарики ти перепочиваєш і відновлюєш чверть здоров'я й мани.": "Under the blessing, no champions and no rats more than one level above you appear on the Farm. And between the fights of a run through the locations of Gardarika you rest and recover a quarter of your health and mana.",
+"Перебіг благословіння видно в панелі героя, під смужками здоров'я й мани.": "The blessing's remaining time is shown in the hero panel, under the health and mana bars."
 },
 "patterns": [
+[
+" · Perun's Blessing: ще (.*?), до (\\d+) рівня — захист і маг\\. захист \\+(\\d+)%, вампіризм (\\d+)%, \\+(\\d+)% HP і MP за 1 с",
+" · Perun's Blessing: $1 left, until level $2 — defence and magic defence +$3%, lifesteal $4%, +$5% HP and MP per 1 s",
+0,
+0,
+"рівня — захист і маг. захист +"
+],
+[
+"^Поки ти не досягнеш (\\d+) рівня, але не довше (\\d+) годин: захист і магічний захист \\+(\\d+)%, вампіризм (\\d+)% \\(частина завданої шкоди лікує тебе\\), відновлення здоров'я й мани \\+(\\d+)% від максимуму щосекунди\\.$",
+"Until you reach level $1, but no longer than $2 hours: defence and magic defence +$3%, lifesteal $4% (part of the damage you deal heals you), health and mana regeneration +$5% of maximum every second.",
+1,
+0,
+"% (частина завданої шкоди лікує тебе), відновлення здоров'я й мани +"
+],
+[
+"^Перепочинок: \\+(\\d+)% здоров'я й мани\\.$",
+"Rest: +$1% health and mana.",
+1,
+0,
+"% здоров'я й мани."
+],
 ["^Зілля здоров'я й мани з трав і мінералів\\. Алхімія: (\\d+) рівень\\. (.*)$", "Health and mana potions from herbs and minerals. Alchemy: level $1. $2", 1, 0, "Зілля здоров'я й мани з трав"],
 ["^Вариться: (.+) ×(\\d+) — ще (.+)\\.$", "Brewing: $1 ×$2 — $3 left.", 1, 0, "Вариться: "],
 ["^Готово: (.+) ×(\\d+) — заберіть із казана\\.$", "Ready: $1 ×$2 — take it from the cauldron.", 1, 0, "заберіть із казана"],

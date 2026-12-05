@@ -18,7 +18,7 @@
     let ms = save;
     const members = groupMemberTabs(save, {
       get: () => memberIndex,
-      set: (i, v) => { memberIndex = i; ms = v; if (typeof selected !== "undefined") selected = null; },
+      set: (i, v) => { memberIndex = i; ms = v; },
       redraw: () => render(),
     });
     function renderMemberTabs() { members.tabs(); }
