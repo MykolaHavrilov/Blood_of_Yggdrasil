@@ -343,6 +343,8 @@
       } else if (info.final) {
         card.append(el("p", null, "Усі десять випробувань пройдено. «Ти довів, на що здатен. Час дізнатися, ким ти станеш.»"));
         card.append(el("p", null, "Нагорода за шлях: ???"));
+        const carry = RPG.getClass(ms.character.classId).carryLevel;
+        if (carry && ms.character.level > carry) card.append(noteP("У професію перейде лише здобуте Селянином до 15 рівня: сталі атрибути й очки атрибутів за вищі рівні буде знято."));
         const finish = async classId => {
           const r = RPG.turnInProfession(ms, classId);
           if (r.choose) {
@@ -366,7 +368,8 @@
           journalReward(save, `${who}Шлях професії пройдено`, `Нагорода за шлях: ${r.exp ? fmtNum(r.exp) + " EXP (15 рівень) і " : ""}нова професія — ${c.name}.`);
           await RPG.saveGame(save);
           showMsg(msg, `${who ? who + "н" : "Н"}агорода за шлях: ${r.exp ? fmtNum(r.exp) + " EXP (15 рівень) і " : ""}нова професія — ${c.name}! ${c.description} ` +
-            `Рівень професії почався з 1, а бонуси Селянина лишилися. Тренер Брут навчить новим навичкам.` +
+            "Рівень професії почався з 1; від Селянина лишилося здобуте до 15 рівня. Тренер Брут навчить новим навичкам." +
+            (r.change?.pointsLost ? ` Очки атрибутів за рівні Селянина понад 15-й знято: ${fmtNum(r.change.pointsLost)}.` : "") +
             (r.change?.removed?.length ? " Зброю, якою ця професія не користується, знято в інвентар." : "") +
             (r.change?.skillsReset?.length ? ` Навички Селянина (${r.change.skillsReset.map(id => RPG.SKILLS[id]?.name || id).join(", ")}) забуто — їх треба вчити знову; володіння зброєю лишилось.` : ""));
           renderAll();

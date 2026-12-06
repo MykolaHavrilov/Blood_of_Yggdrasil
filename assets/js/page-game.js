@@ -1558,7 +1558,7 @@
       if (!fighters().length) startBtn.disabled = true;
       // Герой досяг 12 рівня — підходить незнайомець зі сферою (квест «Долоні Велеса»)
       if (RPG.velesStrangerDue(save)) setTimeout(() => meetStranger(save).then(renderAll), 800);
-      // Селянин дійшов до 20 рівня без професії — повертається Відречений (секретний «Шлях відреченого»)
+      // Селянин дійшов до 16 рівня без професії — повертається Відречений (секретний «Шлях відреченого»)
       else if (RPG.shamanDue(save)) setTimeout(() => RPG.ui.meetRenouncer(save).then(renderAll), 800);
       // Інвентар заповнився (або щось уже пропало) — окреме повідомлення, щоб не пропустити
       if (result.win && (Object.keys(lost).length || (freeBefore > 0 && !RPG.invFree(save)))) {

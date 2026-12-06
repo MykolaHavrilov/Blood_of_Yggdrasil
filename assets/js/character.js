@@ -525,8 +525,9 @@ function deathExpPenalty(save, amount) {
 }
 
 // Забрати вільні очки атрибутів за втрачені рівні: спершу невкладені,
-// потім — з найбільших вкладених атрибутів (стартові значення професії не чіпаємо)
-function removeLevelPoints(save, n) {
+// потім — з найбільших вкладених атрибутів (стартові значення професії не чіпаємо).
+// keep — скільки вкладених очок лишити в атрибуті, доки є з чого знімати деінде ({ str: 10 } — умови професії)
+function removeLevelPoints(save, n, keep = {}) {
   const ch = save.character;
   let left = n;
   const free = Math.min(ch.freePoints || 0, left);
@@ -537,9 +538,10 @@ function removeLevelPoints(save, n) {
   while (left > 0) {
     let best = null, bestSpent = 0;
     for (const k of Object.keys(RPG.ATTRS)) {
-      const spent = (ch.attrs[k] || 0) - (baseAttrs[k] || 0);
+      const spent = (ch.attrs[k] || 0) - (baseAttrs[k] || 0) - (keep[k] || 0);
       if (spent > bestSpent) { best = k; bestSpent = spent; }
     }
+    if (!best && Object.keys(keep).length) return n - left + removeLevelPoints(save, left);
     if (!best) break;
     ch.attrs[best]--;
     left--;
@@ -773,6 +775,12 @@ function changeClass(save, newClassId, opts = {}) {
     q.forEach((a, i) => { if (RPG.SKILLS?.[a]) q[i] = "attack"; });
   }
 
+  // У професію переходить лише здобуте до carryLevel (Селянин — 15 рівень): вільні очки за вищі рівні знімаються —
+  // спершу невкладені, далі вкладені, але не нижче умов нової професії (сталі атрибути за ці рівні — stats.js → levelAttrs)
+  const carry = getClass(ch.classId).carryLevel;
+  const extra = carry ? Math.max(0, ch.level - carry) : 0;
+  const pointsLost = extra ? removeLevelPoints(save, extra * RPG.POINTS_PER_LEVEL, CLASSES[newClassId].requires?.attrs || {}) : 0;
+
   ch.classHistory.push({ classId: ch.classId, level: ch.level, exp: ch.exp });
 
   ch.classId = newClassId;
@@ -794,7 +802,7 @@ function changeClass(save, newClassId, opts = {}) {
   if (off) removed.push(off);
 
   fullHeal(save);
-  return { ok: true, removed, skillsReset, changeBonus: { ...(CLASSES[newClassId].changeBonus || {}) } };
+  return { ok: true, removed, skillsReset, levelsLost: extra, pointsLost };
 }
 
 // ---------- Списки предметів (інвентар, скриня) ----------

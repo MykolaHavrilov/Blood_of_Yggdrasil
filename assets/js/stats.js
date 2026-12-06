@@ -147,8 +147,10 @@
     return out;
   }
 
-  // Сталі бонуси атрибутів за рівні (classes.js → levelAttrs, changeBonus).
+  // Сталі бонуси атрибутів за рівні (classes.js → levelAttrs).
   // Рахуються по всьому шляху професій: попередні (classHistory) + поточна.
+  // Попередня професія дає лише рівні до своєї carryLevel (Селянин — до 15-го): рівні понад неї
+  // після зміни професії нічого не додають. Разового бонусу за перехід на професію немає.
   // Нічого не зберігається в сейві — завжди обчислюється, тож зміна чисел
   // у classes.js одразу застосовується і до старих персонажів.
   function levelAttrs(save) {
@@ -158,9 +160,10 @@
     const path = [...(ch.classHistory || []), { classId: ch.classId, level: ch.level }];
     path.forEach((step, i) => {
       const cls = RPG.getClass(step.classId);
-      const levels = Math.max(0, (step.level || 1) - 1);
+      const last = i === path.length - 1;
+      const top = !last && cls.carryLevel ? Math.min(step.level || 1, cls.carryLevel) : (step.level || 1);
+      const levels = Math.max(0, top - 1);
       for (const key in cls.levelAttrs || {}) out[key] += cls.levelAttrs[key] * levels;
-      if (i > 0) for (const key in cls.changeBonus || {}) out[key] += cls.changeBonus[key];
     });
     return out;
   }

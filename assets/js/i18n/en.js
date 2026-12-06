@@ -94,6 +94,11 @@ RPG.I18N.en = {
 "«Тавро мертвих не змити. Ти більше ніколи не зможеш лікувати — ні себе, ні інших. Зате мертві слухатимуть тебе: кров зв'язуватиме ворогів, зелене полум'я роз'їдатиме їхній захист, прощені предки відводитимуть чужі закляття, а кожна твоя рана робитиме тебе міцнішим.»": "\"The brand of the dead cannot be washed away. You will never again be able to heal — neither yourself nor others. But the dead will listen to you: blood will bind your enemies, green flame will eat away their defences, the forgiven ancestors will turn aside hostile spells, and every wound will make you stronger.\"",
 " — меч і сфера або малий кинджал. Атака й Сила магії — від Інтелекту (і трохи від Спритності).": " — a sword and an orb or a small dagger. Attack and Spell Power come from Intellect (and a little from Agility).",
 "Прийняти тавро мертвих (назавжди)": "Accept the brand of the dead (forever)",
+"У професію перейде лише здобуте Селянином до 15 рівня: сталі атрибути й очки атрибутів за вищі рівні буде знято.": "Only what the Peasant gained up to level 15 carries over to the profession: the fixed attributes and attribute points for higher levels will be removed.",
+"Темні візерунки повзуть вашими руками, і на мить ви чуєте сотні голосів — а тоді тиша.": "Dark patterns creep along your arms, and for a moment you hear hundreds of voices — and then silence.",
+"Рівень професії почався з 1; від Селянина лишилося здобуте до 15 рівня. Навички шамана — у Тренера гільдії.": "The profession level started from 1; from the Peasant, only what was gained up to level 15 remained. Shaman skills — from the guild Trainer.",
+"Рівень професії почався з 1; від Селянина лишилося здобуте до 15 рівня. Тренер Брут навчить новим навичкам.": "The profession level started from 1; from the Peasant, only what was gained up to level 15 remained. Trainer Brut will teach new skills.",
+"Річ, якою шаман не користується, знято в інвентар.": "An item the shaman does not use has been moved to the inventory.",
 "«Тепер ти знаєш ціну. Коли будеш готовий — приходь до обряду. Назад дороги не буде.»": "\"Now you know the price. When you are ready — come for the rite. There will be no way back.\"",
 "Знайти Відреченого в Храмі.": "Find the Renouncer in the Temple.",
 "Повернутися до Відреченого в Храмі — обряд.": "Return to the Renouncer in the Temple — the rite.",
@@ -6280,18 +6285,25 @@ RPG.I18N.en = {
 "Мерія казала, що ви зігріли Заставу цієї зими. На околиці є добрий дім —"
 ],
 [
-"^Рівень професії почався з 1, а бонуси Селянина лишилися\\. Тренер Брут навчить новим навичкам\\.$",
-"The profession level started from 1, and the Peasant bonuses remained. Trainer Brut will teach new skills.",
+"^Очки атрибутів за рівні Селянина понад 15-й знято: (.*?)\\.$",
+"Attribute points for Peasant levels above 15 removed: $1.",
 1,
 0,
-"Рівень професії почався з 1, а бонуси Селянина лишилися. Тренер Брут навчить новим навичкам."
+"Очки атрибутів за рівні Селянина понад 15-й знято:"
 ],
 [
-"Рівень професії почався з 1, а бонуси Селянина лишилися\\. Тренер Брут навчить новим навичкам\\.",
-"The profession level started from 1, and the Peasant bonuses remained. Trainer Brut will teach new skills.",
+"Очки атрибутів за рівні Селянина понад 15-й знято: (.*?)\\.",
+"Attribute points for Peasant levels above 15 removed: $1.",
 0,
 0,
-"Рівень професії почався з 1, а бонуси Селянина лишилися. Тренер Брут навчить новим навичкам."
+"Очки атрибутів за рівні Селянина понад 15-й знято:"
+],
+[
+"Ваша нова професія — (.*?)! ",
+"Your new profession is $1! ",
+0,
+0,
+"Ваша нова професія —"
 ],
 [
 "^Дошка оголошень відкривається після особливого завдання «(.*?)» \\(Артеміда, Гільдія авантюристів\\)\\.$",

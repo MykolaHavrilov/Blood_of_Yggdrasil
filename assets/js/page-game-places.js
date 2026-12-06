@@ -314,14 +314,17 @@
         const p = el("p", null);
         p.append(el("strong", null, c.name), RPG.roleTags(S.classId), " — меч і сфера або малий кинджал. Атака й Сила магії — від Інтелекту (і трохи від Спритності).");
         card.append(p);
+        const carry = RPG.getClass(save.character.classId).carryLevel;
+        if (carry && save.character.level > carry) card.append(el("p", "note", "У професію перейде лише здобуте Селянином до 15 рівня: сталі атрибути й очки атрибутів за вищі рівні буде знято."));
         act("Прийняти тавро мертвих (назавжди)", async () => {
           if (!confirm(`Стати «${c.name}»? Інші професії стануть недоступні назавжди.`)) return;
           const r = RPG.shamanRite(save);
           if (!r.ok) { showMsg(msg, r.reason, true); return; }
           await RPG.saveGame(save);
           showMsg(msg, `Темні візерунки повзуть вашими руками, і на мить ви чуєте сотні голосів — а тоді тиша. ` +
-            `Ваша нова професія — ${c.name}! Рівень професії почався з 1, а все, чого навчились Селянином, лишилося. ` +
-            "Навички шамана — у Тренера гільдії." +
+            `Ваша нова професія — ${c.name}! ` +
+            "Рівень професії почався з 1; від Селянина лишилося здобуте до 15 рівня. Навички шамана — у Тренера гільдії." +
+            (r.change?.pointsLost ? ` Очки атрибутів за рівні Селянина понад 15-й знято: ${fmtNum(r.change.pointsLost)}.` : "") +
             (r.change?.removed?.length ? " Річ, якою шаман не користується, знято в інвентар." : ""));
           renderAll();
         });
