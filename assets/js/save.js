@@ -443,6 +443,23 @@
       for (const d of save.deathBag || []) fix(d?.ref);
     }
 
+    // Перехід на професію без бонусів (v0.9.44, рішення користувача 2026-12-06): від Селянина переходить лише здобуте
+    // до 15 рівня (classes.js → carryLevel). У героїв, що взяли професію пізніше, — зняти вільні очки за рівні понад 15-й
+    // (character.js → trimCarryPoints: спершу невкладені, далі вкладені, не нижче умов професії). Сталі атрибути за ці рівні
+    // й разовий бонус професії рахуються щоразу (stats.js → levelAttrs), тож для них міграція не потрібна.
+    // Позначка в сейві (як tierBp12), бо character.js є не на кожній сторінці.
+    if (!save.story?.carry15 && RPG.trimCarryPoints) {
+      (save.story ||= {}).carry15 = true;
+      RPG.trimCarryPoints(save);
+      for (const m of save.party || []) {
+        if (!m?.character) continue;
+        const view = Object.create(save);
+        view.character = m.character;
+        view.equipment = m.equipment;
+        RPG.trimCarryPoints(view);
+      }
+    }
+
     save.saveVersion = SAVE_VERSION;
     return save;
   }

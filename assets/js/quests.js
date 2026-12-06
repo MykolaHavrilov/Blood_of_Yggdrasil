@@ -291,10 +291,21 @@
     }
     // «Шлях відреченого» (секретний квест Шамана потойбіччя): доручення «убити»
     const sh = shamanState(save);
-    const stask = sh.stage === 2 ? sh.tasks?.[sh.task - 1] : null;
+    const stask = shamanTask(sh);
     if (stask?.kind === "kill" && TARGETS[stask.target].match(enemyId) && sh.kills < stask.need) {
       sh.kills++;
       lines.push(`«${SHAMAN.name}»: ${TARGETS[stask.target].name} ${sh.kills}/${stask.need}`);
+    }
+    // …і квестові предмети доручення (SHAMAN_RELIC): лише з указаних ворогів, не більше потрібного
+    const relic = stask?.kind === "bring" && SHAMAN_RELIC[stask.item];
+    if (relic && shamanDropFrom(relic.drop, enemyId)) {
+      const have = RPG.countItem(save, stask.item);
+      if (have < stask.need && Math.random() < (relic.drop.chance ?? 1)) {
+        if (RPG.fitQty(save, stask.item, 1) >= 1) {
+          RPG.addItem(save, stask.item, 1);
+          lines.push(`«${SHAMAN.name}»: ${RPG.ITEMS[stask.item].name} ${have + 1}/${stask.need}`);
+        } else lines.push(`«${SHAMAN.name}»: ${RPG.ITEMS[stask.item].name} пропав — інвентар повний`);
+      }
     }
     // Особливе завдання: частина «убити»
     const st = storyState(save);
@@ -979,78 +990,95 @@
   // Лише головний герой-Селянин без професії, з 16 рівня (SHAMAN.level).
   // 1) На 16 рівні з'являється незнайомець у запиленому плащі (вікно на сторінці «Локація») — Відречений; кличе до Храму.
   // 2) Храм, «Відречений»: «Знак відреченого» (варта пропускає Селянина через Північну браму — character.js → isDistrictOpen)
-  //    і 18 доручень (SHAMAN.total) — випадкових, складаються один раз при старті: убити ворогів Темного лісу
-  //    (не менше 125), добути з них матеріали або принести багато руди чи деревини (Шахта й Лісопилка Темного лісу).
-  //    За кожне доручення — досвід: після 18-го герой рівно на 20 рівні (shamanCheckpoint, як у «Шляху професії»).
+  //    і 15 доручень (SHAMAN.CHAIN, v0.9.44 — сталий ланцюжок за рівнем героя 16 → 20, рішення користувача 2026-12-06):
+  //      I. Старе кладовище й болота (16–17 рів.): нежить, «Імена без могил» (квестовий предмет), мох, гулі, кістки, залізо;
+  //     II. Ліс павутини (17): павуки, «Душі в коконах» (квестовий предмет), павутина, дуб;
+  //    III. Вовкулачий яр (18): тіньові звірі, «Тінь, вирвана зі звіра» (квестовий предмет), ікла;
+  //     IV. Руїни відьминої вежі (19): «Відьмині ляльки» (квестовий предмет), відьмин попіл.
+  //    Серце лісу (вороги 23–25 рів.) — ні: для Селянина 16–20 рівня непосильне (симуляція 06.12.2026: ≤ 22% перемог 1 на 1).
+  //    Квестові предмети (data/items.js, renouncer_*) падають лише з указаних ворогів і лише поки триває саме це доручення
+  //    (questOnKill), не більше потрібного; не продаються, не викидаються, у скриню не кладуться; забираються при здачі.
+  //    За кожне доручення — досвід: після 15-го герой рівно на 20 рівні (shamanCheckpoint, як у «Шляху професії»).
   // 3) Храм, «Відречений»: обряд — «Прийняти тавро мертвих» → професія shaman (назавжди, з 20 рівня — classes.js).
   //    У професію переходить лише здобуте Селянином до 15 рівня (classes.js → carryLevel), як і в «Шляху професії».
   // Поки квест не почався — його ніде не видно (секретний).
-  // Стан: save.story.shaman = { stage: 0 | 1 (зустрів) | 2 (доручення) | 4 (обряд) | 5 (Шаман),
-  //                             task (1..18), tasks: [{ kind, target?, item?, need }], kills, startExp, rewards }
-  //   Старі збереження зі stage 2–3 (давні 2 завдання на 30 рівні) — доручення складаються заново (shamanState).
+  // Стан: save.story.shaman = { stage: 0 | 1 (зустрів) | 2 (доручення) | 4 (обряд) | 5 (Шаман), v: 2,
+  //                             task (1..15), kills, startExp, rewards }
+  //   Старі збереження: 18 випадкових доручень (st.tasks) → номер доручення переводиться пропорційно в новий ланцюжок
+  //   (shamanState); давні 2 завдання на 30 рівні (stage 2–3 без tasks) — з першого доручення.
   const SHAMAN_KILL = {
     undead:    { title: "Упокоїти неспокійних", text: "«Мертві не знають спокою, доки Хелла тримає їхні душі. Упокой нежить — потопельників, скелетів, привидів, гулів. Хай кожен відчує, що ти прийшов не вбити, а відпустити.»" },
     ghoul:     { title: "Голод, що не вгамовується", text: "«Гулі — ті, кого голод поглинув навіть після смерті. Упокой їх на Старому кладовищі. Їхня кров — найгірша, і саме вона навчить тебе, чого коштує тавро.»" },
     dk_spider: { title: "Нитки Хелли", text: "«Павуки обплутують ліс, а в їхніх коконах — ще живі. Винищ павуків на Похмурому узліссі й у Лісі павутини.»" },
-    dk_beast:  { title: "Тіні у звірах", text: "«Тіні Хелли вселяються у звірів. Убий тіньових вовків і звірів, вовкулак і ватажків зграй — на узліссі та у Вовкулачому яру.»" },
-    dk_marsh:  { title: "Тиша над болотом", text: "«Туманні болота кишать тими, хто шукає чужого тепла: п'явки, утопленики, блукаючі вогники. Очисти болота.»" },
-    dk_ruins:  { title: "Попіл відьминої вежі", text: "«У Руїнах відьминої вежі досі служать Хеллі. Розжени культистів, відьом і кам'яних големів, яких вони піднімають.»" },
-    dk_heart:  { title: "Варта Серця лісу", text: "«Серце лісу стережуть древні лісовики й чорні вершники. Покажи їм, що мертві тобі вже не владні.»" }
+    dk_beast:  { title: "Тіні у звірах", text: "«Тіні Хелли вселяються у звірів. Убий тіньових вовків і звірів, вовкулак і ватажків зграй — на узліссі та у Вовкулачому яру.»" }
   };
   const SHAMAN_MAT = {
-    shadow_fur:    { title: "Хутро з тіні", text: "«З тіньового хутра я шию пов'язки, що не пускають мертвих до живих. Збери його з ворогів Похмурого узлісся.»" },
     bog_moss:      { title: "Мох із трясовини", text: "«Болотяний мох пам'ятає кожного утопленого. Збери його на Туманних болотах — з нього я зварю настій для обряду.»" },
     grave_bone:    { title: "Кістки без імені", text: "«Кістки зі Старого кладовища ще кличуть своїх. Принеси їх — я поверну їм імена, а тобі — їхню силу.»" },
     spider_silk:   { title: "Павутинна нитка", text: "«Павутина з Лісу павутини міцніша за сухожилля. Нею я зшиватиму тавро.»" },
     werewolf_fang: { title: "Ікла вовкулак", text: "«Ікла з Вовкулачого яру тримають у собі лють звіра. Без неї кров не відгукнеться на твій поклик.»" },
-    witch_ash:     { title: "Відьмин попіл", text: "«Попіл з Руїн відьминої вежі — те, що лишається від чужих прокльонів. Збери його: прокляття мають служити тобі.»" },
-    black_bark:    { title: "Чорна кора", text: "«Кора дерев із Серця лісу почорніла від Хелли. Із неї я виріжу знаки, що триматимуть мертвих біля тебе.»" }
+    witch_ash:     { title: "Відьмин попіл", text: "«Попіл з Руїн відьминої вежі — те, що лишається від чужих прокльонів. Збери його: прокляття мають служити тобі.»" }
   };
   const SHAMAN_RES = {
-    iron_ore:   { title: "Залізо для ланцюгів", text: "«Мертвих тримають ланцюги, а ланцюги — залізо. Пошли групу в Шахту Темного лісу й принеси залізної руди.»" },
-    silver_ore: { title: "Срібло проти мерців", text: "«Срібло пече нежить. Принеси срібної руди з Шахти Темного лісу — для оберегів усім, хто йтиме з тобою.»" },
-    oak_wood:   { title: "Дуб для кургану", text: "«Мертвим треба де спочити. Принеси дубової деревини з Лісопилки — на зруби для курганів.»" },
-    ash_wood:   { title: "Ясен для вогнищ", text: "«Ясен горить чисто й довго. Принеси його з Лісопилки — на поминальні вогнища за тих, кого упокоїш.»" }
+    iron_ore: { title: "Залізо для ланцюгів", text: "«Мертвих тримають ланцюги, а ланцюги — залізо. Пошли групу в Шахту Темного лісу й принеси залізної руди.»" },
+    oak_wood: { title: "Дуб для кургану", text: "«Мертвим треба де спочити. Принеси дубової деревини з Лісопилки — на зруби для курганів.»" }
+  };
+  // Квестові предмети доручень (data/items.js): падають лише з drop.loc (вороги локації без боса) або drop.ids, з шансом drop.chance
+  const SHAMAN_RELIC = {
+    renouncer_tablet: { title: "Імена без могил", drop: { loc: "dk_grave", chance: 0.25 },
+      text: "«На Старому кладовищі мертві встають, бо забули власні імена. Збери стерті надгробні таблички — їх носять ті, хто блукає між могилами. Я прочитаю їх, і мертві згадають, ким були. А хто згадав — той лягає спати.»" },
+    renouncer_cocoon: { title: "Душі в коконах", drop: { ids: ["web_hunter", "web_weaver"], chance: 0.2 },
+      text: "«Павуки в Лісі павутини ловлять не лише тіла — вони обплутують душі, що не встигли піти. Розітни кокони мисливців і ткачів і принеси ті, в яких ще жевріє світло. Я їх відпущу.»" },
+    renouncer_shadow: { title: "Тінь, вирвана зі звіра", drop: { ids: ["werewolf", "pack_leader", "shadow_beast"], chance: 0.2 },
+      text: "«Звір не винен, що в нього вселилася тінь. Коли впаде вовкулака чи ватажок зграї, встигни вхопити згусток тіні, поки вона не втекла в іншого. З них я зроблю тобі першу печать.»" },
+    renouncer_doll: { title: "Відьмині ляльки", drop: { ids: ["cultist", "witch"], chance: 0.2 },
+      text: "«Відьми з Руїн ліплять ляльки з чорного воску й замикають у них чужі душі. Забери ляльки в культистів і відьом — і не роздивляйся облич. Це останнє, чого я тебе вчу: прокляття можна не лише накладати, а й знімати.»" }
   };
   const SHAMAN = {
     name: "Шлях відреченого",
     classId: "shaman",
     level: 16,                    // з якого рівня Селянина з'являється Відречений
     endLevel: 20,                 // після останнього доручення — рівно цей рівень (обряд — з цього рівня, classes.js → shaman)
-    total: 18,                    // скільки доручень
-    // частки досвіду 16 → 20 рівня для доручень 1–18 (разом 100%)
-    weights: [3, 3, 4, 4, 4, 5, 5, 5, 5, 6, 6, 6, 6, 6, 7, 8, 8, 9],
+    // Ланцюжок доручень по черзі (рівень героя — орієнтовно, за weights): kill — убити (TARGETS), bring — принести предмет
+    CHAIN: [
+      { kind: "kill", target: "undead", need: 100 },            // 16 — Старе кладовище, Туманні болота
+      { kind: "bring", item: "renouncer_tablet", need: 12 },    // 16 — Старе кладовище
+      { kind: "bring", item: "bog_moss", need: 30 },            // 16 — Туманні болота
+      { kind: "kill", target: "ghoul", need: 40 },              // 16 — Старе кладовище
+      { kind: "bring", item: "grave_bone", need: 30 },          // 16 — Старе кладовище
+      { kind: "bring", item: "iron_ore", need: 150 },           // 16 — Шахта Темного лісу (експедиція)
+      { kind: "kill", target: "dk_spider", need: 100 },         // 17 — Похмуре узлісся, Ліс павутини
+      { kind: "bring", item: "renouncer_cocoon", need: 10 },    // 17 — Ліс павутини
+      { kind: "bring", item: "spider_silk", need: 30 },         // 17 — Ліс павутини
+      { kind: "bring", item: "oak_wood", need: 150 },           // 17 — Лісопилка Темного лісу (експедиція)
+      { kind: "kill", target: "dk_beast", need: 100 },          // 18 — Похмуре узлісся, Вовкулачий яр
+      { kind: "bring", item: "renouncer_shadow", need: 10 },    // 18 — Вовкулачий яр
+      { kind: "bring", item: "werewolf_fang", need: 30 },       // 18 — Вовкулачий яр
+      { kind: "bring", item: "renouncer_doll", need: 8 },       // 19 — Руїни відьминої вежі
+      { kind: "bring", item: "witch_ash", need: 25 }            // 19 — Руїни відьминої вежі
+    ],
+    total: 15,                    // скільки доручень (= CHAIN.length)
+    // частки досвіду 16 → 20 рівня для доручень 1–15 (разом 100%): 16 рів. — доручення 1–6, 17 — 7–10, 18 — 11–13, 19 — 14–15
+    weights: [4, 4, 5, 5, 5, 6, 6, 6, 7, 7, 7, 8, 8, 9, 13],
     minReward: 5000,
-    kills: [125, 150, 175, 200],  // «убити» — не менше 125
-    mats: [30, 40, 50, 60],       // матеріали з ворогів Темного лісу
-    res: [150, 200, 250, 300],    // руда / деревина
-    KILL: SHAMAN_KILL, MAT: SHAMAN_MAT, RES: SHAMAN_RES
+    KILL: SHAMAN_KILL, MAT: SHAMAN_MAT, RES: SHAMAN_RES, RELIC: SHAMAN_RELIC
   };
-  const pickOf = arr => arr[Math.floor(Math.random() * arr.length)];
-  // 18 випадкових доручень: різні види по черзі (два однакові поспіль не трапляються)
-  function shamanMakeTasks() {
-    const kinds = [];
-    for (let i = 0; i < SHAMAN.total; i++) kinds.push(i % 9 < 4 ? "kill" : i % 9 < 7 ? "mat" : "res");
-    for (let i = kinds.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [kinds[i], kinds[j]] = [kinds[j], kinds[i]]; }
-    const out = [];
-    let last = "";
-    for (const kind of kinds) {
-      const pool = Object.keys(kind === "kill" ? SHAMAN_KILL : kind === "mat" ? SHAMAN_MAT : SHAMAN_RES);
-      let key = pickOf(pool);
-      for (let t = 0; t < 5 && kind + key === last; t++) key = pickOf(pool);
-      last = kind + key;
-      if (kind === "kill") out.push({ kind, target: key, need: pickOf(SHAMAN.kills) });
-      else out.push({ kind: "bring", item: key, need: pickOf(kind === "mat" ? SHAMAN.mats : SHAMAN.res) });
-    }
-    return out;
-  }
+  // Поточне доручення стану st (з ланцюжка) або null
+  const shamanTask = st => (st?.stage === 2 && SHAMAN.CHAIN[(st.task || 1) - 1]) || null;
   function shamanState(save) {
     save.story ??= {};
-    const st = save.story.shaman ??= { stage: 0, kills: 0 };
+    const st = save.story.shaman ??= { stage: 0, kills: 0, v: 2 };
     st.kills ??= 0;
-    // Старий квест (2 завдання на 30 рівні) або доручення ще не складені — 18 нових доручень
-    if ((st.stage === 2 || st.stage === 3) && !Array.isArray(st.tasks)) {
-      Object.assign(st, { stage: 2, task: 1, kills: 0, tasks: shamanMakeTasks(), startExp: save.character.exp, rewards: [] });
+    // Старі збереження: 18 випадкових доручень → той самий поступ у новому ланцюжку з 15; давній квест (stage 2–3 без доручень) — з 1-го
+    if (st.v !== 2) {
+      if (st.stage === 2 || st.stage === 3) {
+        const old = Array.isArray(st.tasks) ? st.tasks.length || 18 : 0;
+        const done = old ? Math.max(0, (st.task || 1) - 1) : 0;
+        Object.assign(st, { stage: 2, task: Math.min(SHAMAN.total, Math.floor(done * SHAMAN.total / old || 0) + 1), kills: 0 });
+        st.startExp ??= save.character.exp;
+      }
+      delete st.tasks;
+      st.v = 2;
     }
     st.rewards ??= [];
     return st;
@@ -1065,14 +1093,20 @@
     shamanState(save).stage = 1;
     return true;
   }
+  // Чи падає квестовий предмет доручення з ворога enemyId (drop: { loc | ids })
+  function shamanDropFrom(drop, enemyId) {
+    if (!drop) return false;
+    if (drop.ids) return drop.ids.includes(enemyId);
+    return (RPG.LOCATIONS?.[drop.loc]?.enemies || []).includes(enemyId) && !RPG.ENEMIES?.[enemyId]?.boss;
+  }
   // Дані доручення: { title, text, label } (label — що рахується)
   function shamanTaskDef(t) {
     if (!t) return null;
     if (t.kind === "kill") return { ...SHAMAN_KILL[t.target], label: "Упокоєно " + TARGETS[t.target].name };
-    const d = SHAMAN_MAT[t.item] || SHAMAN_RES[t.item];
+    const d = SHAMAN_MAT[t.item] || SHAMAN_RES[t.item] || SHAMAN_RELIC[t.item];
     return { ...d, label: RPG.ITEMS[t.item]?.name || t.item };
   }
-  // Досвід, у якому має опинитися герой після доручення index (1..18)
+  // Досвід, у якому має опинитися герой після доручення index (1..15)
   function shamanCheckpoint(save, index) {
     const st = shamanState(save);
     const table = RPG.getClass(save.character.classId).levelTable;
@@ -1086,7 +1120,7 @@
   function shamanInfo(save) {
     const st = shamanState(save);
     if (st.stage !== 2) return { stage: st.stage, task: null, complete: st.stage === 1 || st.stage === 4 };
-    const task = st.tasks[st.task - 1];
+    const task = shamanTask(st);
     const def = shamanTaskDef(task);
     const have = task.kind === "kill" ? Math.min(st.kills, task.need) : Math.min(RPG.countItem(save, task.item), task.need);
     return { stage: 2, index: st.task, total: SHAMAN.total, task, def, have, need: task.need, complete: have >= task.need };
@@ -1096,7 +1130,7 @@
     const st = shamanState(save);
     if (save.character.classId !== RPG.DEFAULT_CLASS && st.stage < 5) return { ok: false, reason: "«Ти вже обрав інший шлях.»" };
     if (st.stage === 1) {
-      Object.assign(st, { stage: 2, task: 1, kills: 0, tasks: shamanMakeTasks(), startExp: save.character.exp, rewards: [] });
+      Object.assign(st, { stage: 2, task: 1, kills: 0, startExp: save.character.exp, rewards: [], v: 2 });
       return { ok: true, stage: 2, index: 1 };
     }
     if (st.stage !== 2) return { ok: false, reason: "«Ще не час.»" };
@@ -1152,7 +1186,10 @@
     }
     const sq = shamanInfo(save);
     if (sq.stage >= 1 && sq.stage <= 4) out.push({ title: sq.task ? `«${SHAMAN.name}» (${sq.index}/${sq.total}): ${sq.def.title}` : `«${SHAMAN.name}»`, special: true,
-      lines: sq.task ? [`${sq.def.label}: ${sq.have}/${sq.need}`, "Нагорода: досвід (скільки — дізнаєтесь при здачі)"]
+      lines: sq.task ? [SHAMAN_RELIC[sq.task.item] && RPG.commDropHelp
+          ? { text: `${sq.def.label}: ${sq.have}/${sq.need}`, tip: { title: `${sq.def.label} — де шукати`,
+              lines: RPG.commDropHelp({ drops: [{ item: sq.task.item, ...SHAMAN_RELIC[sq.task.item].drop }] }, sq.task.item) } }
+          : `${sq.def.label}: ${sq.have}/${sq.need}`, "Нагорода: досвід (скільки — дізнаєтесь при здачі)"]
         : [sq.stage === 1 ? "Знайти Відреченого в Храмі." : "Повернутися до Відреченого в Храмі — обряд."],
       where: "Храм", ready: sq.complete });
     const vs = velesState(save);

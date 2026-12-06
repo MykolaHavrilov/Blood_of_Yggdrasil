@@ -805,6 +805,21 @@ function changeClass(save, newClassId, opts = {}) {
   return { ok: true, removed, skillsReset, levelsLost: extra, pointsLost };
 }
 
+// Старі сейви (до v0.9.44): герой, що взяв професію після carryLevel попередньої (Селянин — після 15 рівня), отримав
+// вільні очки й за вищі рівні. Тепер вони не переходять — зняти так само, як у changeClass (save.js → migrateSave, один раз).
+// Повертає, скільки очок знято.
+function trimCarryPoints(save) {
+  const ch = save.character;
+  const prev = (ch.classHistory || [])[0];
+  if (!prev) return 0;
+  const carry = getClass(prev.classId).carryLevel;
+  const extra = carry ? Math.max(0, (prev.level || 1) - carry) : 0;
+  if (!extra) return 0;
+  const lost = removeLevelPoints(save, extra * RPG.POINTS_PER_LEVEL, CLASSES[ch.classId]?.requires?.attrs || {});
+  if (lost) clampHpMp(save);
+  return lost;
+}
+
 // ---------- Списки предметів (інвентар, скриня) ----------
 // Обидва — масиви [{ id, qty }]
 
@@ -2332,7 +2347,7 @@ Object.assign(RPG, {
   regenPerTick, regenPerSecond, applyRegen, msToNextRegen,
   addExp, levelCap, levelCapOpen, LEVEL_CAP_BASE, LEVEL_CAP_PROFESSION, LEVEL_CAP_SECOND, LEVEL_CAP_BOSS, LEVEL_CAP_SECOND_BOSS, removeExp, deathExpPenalty, DEATH_MAX_PCT, expProgress, applyDeath, markFallen, pray,
   HC_LIVES, livesOf, loseLife, noteVictory, noteKills, noteExpedition, hardcoreScore, heroLevels, locLevel, locRankOf, SCORE,
-  getClassChanges, changeClass,
+  getClassChanges, changeClass, trimCarryPoints,
   rootSave, countInList, addToList, addRefToList, removeFromList, countItem, addItem, removeItem,
   isAtHome, moveToChest, takeFromChest,
   CHEST_DEFAULTS, CHEST_STORAGES, DEFAULT_CHEST, chestConf, chestStackMax, chestList, chestHere, chestPlaces, chestFree,

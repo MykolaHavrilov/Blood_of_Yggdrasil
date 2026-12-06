@@ -50,6 +50,9 @@
 //   Муспельгейм ×1,65, Асгард і Нифльгейм ×2,1; світи 1–3 — без змін. Еталон — герої свого рівня, з 3 світу в епічних речах
 //   зі слотами (по черзі професійний сет і речі тіру); ціль — група 3 ≈ 70% (tools/balance.js --maze).
 //
+// ЧЕТВЕРТИЙ ПЕРЕРАХУНОК (06.12.2026 — перехід на професію без бонусу +10 атрибутів): вороги світів 3–9 слабші на 0,45–1,5%
+//   за рівнем (PROF_LOSS нижче, біля швидкості ворогів) — рівно на стільки, на скільки ослабли еталонні герої з професією.
+//
 // ДРУГИЙ ПЕРЕРАХУНОК (листопад 2026, v0.3.9 — після комплектів професій, межі швидкості 250/350/450 і сили криту):
 //   кожному ворогу підібрано множник здоров'я, мани, атаки й магії симуляцією «1 герой рівня ворога проти 1 ворога»
 //   (герой — з навичками своєї зброї/професії, з володінням зброєю; ворог — у прихованих речах під GS героя, monstergear.js):
@@ -6439,6 +6442,34 @@ const ENEMIES = {
   }
   for (const [id, e] of Object.entries(ENEMIES)) e.stats.speed = Math.min(ENEMY_SPEED.cap || Infinity, enemySpeed(enemyWorld[id] ?? 0, e.level || 1));
 
+  // ---------- ЧЕТВЕРТИЙ ПЕРЕРАХУНОК (06.12.2026, рішення користувача): перехід на професію без бонусів ----------
+  // Професія більше не дає разових +10 очок атрибутів (classes.js → changeBonus прибрано), а від Селянина переходить
+  // лише здобуте до 15 рівня (carryLevel). Еталонні герої балансу світів 3–9 — професії свого рівня (взяті з 15 рівня
+  // Селянина), тож вони стали слабшими лише на ці 10 очок. Вороги світів 3–9 (і боси, і Темні душі — копії босів, dungeon.js)
+  // послаблені на стільки ж: здоров'я, атака, магія й обидва захисти × (1 − PROF_LOSS% / 100).
+  // PROF_LOSS — на скільки % упала сила героя √(здоров'я з захистом × шкода) на рівні ворога (герой — до 50 рівня),
+  // середнє по 12 професіях у епічних речах свого рівня; між точками — лінійно. Перевірено симуляцією 1 на 1:
+  // множник сили ворогів, за якого герой виграє 70% боїв, упав на 1,3% (світи 3–4), 0,3–1,1% (5–7), 0% (8–9).
+  // Світи 1–2 (Гардарика, Темний ліс) — без змін: їхній еталон — Селянин, а він нічого не втратив.
+  const PROF_LOSS = [[25, 1.5], [30, 0.95], [35, 0.9], [40, 0.65], [45, 0.6], [50, 0.45]];
+  const PROF_LOSS_KEYS = ["hp", "attack", "magic", "defense", "magicDefense"];
+  function profLossPct(level) {
+    const L = Math.min(level, PROF_LOSS[PROF_LOSS.length - 1][0]);
+    if (L <= PROF_LOSS[0][0]) return PROF_LOSS[0][1];
+    for (let i = 1; i < PROF_LOSS.length; i++) {
+      const [l0, v0] = PROF_LOSS[i - 1], [l1, v1] = PROF_LOSS[i];
+      if (L <= l1) return v0 + (v1 - v0) * (L - l0) / (l1 - l0);
+    }
+    return PROF_LOSS[PROF_LOSS.length - 1][1];
+  }
+  const profLossDone = new Set();
+  for (const [id, e] of Object.entries(ENEMIES)) {
+    if ((enemyWorld[id] ?? 0) < 2 || profLossDone.has(e.stats)) continue;
+    profLossDone.add(e.stats);
+    const k = 1 - profLossPct(e.level || 1) / 100;
+    for (const key of PROF_LOSS_KEYS) if (e.stats[key]) e.stats[key] = Math.round(e.stats[key] * k);
+  }
+
   // ---------- ШАХТА Й ЛІСОПИЛКА (експедиції — expedition.js) ----------
   // На мапі кожного світу без дороги до них: з мапи лише відправляють туди експедицію (3 або 6 героїв на 4 години).
   // Вороги — усі звичайні (не боси) вороги бойових локацій свого світу. За кожен виграний бій — 1–3 кожного ресурсу з yields.
@@ -7229,7 +7260,7 @@ const ENEMIES = {
     return { gold: RPG.randInt(enemy.gold[0], enemy.gold[1]), items };
   }
 
-  Object.assign(RPG, { ENEMY_SPEED, enemySpeed, enemyWorld,
+  Object.assign(RPG, { ENEMY_SPEED, enemySpeed, enemyWorld, PROF_LOSS, profLossPct,
     MONSTER_MOVES, RANGE_NAMES, enemyRange, enemyMove,
     ENEMIES, LOCATIONS, DUNGEONS, DEFAULT_LOCATION, RESPAWN_LOCATION, GUILD_SHOP, isAlfheimOpen, isVanaheimOpen, isSvartalfheimOpen, isJotunheimOpen, isMuspelheimOpen, isAsgardOpen, isNiflheimOpen, HEL_ESCAPE_BOSS, HEL_ESCAPE_TEXT, GAME_END_BOSS, ENDING, DARK_LOC_MAT,
     CHAMPION, rollChampion, rollChampionDrop, championBounty,

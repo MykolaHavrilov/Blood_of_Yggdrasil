@@ -3680,6 +3680,22 @@ RPG.I18N.en = {
 "Дуб для кургану": "Oak for the Barrow",
 "«Мертвим треба де спочити. Принеси дубової деревини з Лісопилки — на зруби для курганів.»": "\"The dead need a place to rest. Bring oak wood from the Sawmill — for the log frames of the barrows.\"",
 "Ясен для вогнищ": "Ash for the Pyres",
+"Імена без могил": "Names without Graves",
+"«На Старому кладовищі мертві встають, бо забули власні імена. Збери стерті надгробні таблички — їх носять ті, хто блукає між могилами. Я прочитаю їх, і мертві згадають, ким були. А хто згадав — той лягає спати.»": "\"In the Old Graveyard the dead rise because they have forgotten their own names. Gather the worn grave tablets — those who wander between the graves carry them. I will read them, and the dead will remember who they were. And whoever remembers lies down to sleep.\"",
+"Душі в коконах": "Souls in Cocoons",
+"«Павуки в Лісі павутини ловлять не лише тіла — вони обплутують душі, що не встигли піти. Розітни кокони мисливців і ткачів і принеси ті, в яких ще жевріє світло. Я їх відпущу.»": "\"The spiders in the Web Forest catch more than bodies — they wrap up souls that did not manage to leave. Cut open the cocoons of the hunters and weavers and bring those in which a light still glimmers. I will set them free.\"",
+"Тінь, вирвана зі звіра": "A Shadow Torn from the Beast",
+"«Звір не винен, що в нього вселилася тінь. Коли впаде вовкулака чи ватажок зграї, встигни вхопити згусток тіні, поки вона не втекла в іншого. З них я зроблю тобі першу печать.»": "\"The beast is not to blame that a shadow moved into it. When a werewolf or a pack leader falls, be quick to seize the clot of shadow before it flees into another. From them I will make your first seal.\"",
+"Відьмині ляльки": "Witch Dolls",
+"«Відьми з Руїн ліплять ляльки з чорного воску й замикають у них чужі душі. Забери ляльки в культистів і відьом — і не роздивляйся облич. Це останнє, чого я тебе вчу: прокляття можна не лише накладати, а й знімати.»": "\"The witches of the Ruins mould dolls of black wax and lock other people's souls inside them. Take the dolls from the cultists and witches — and do not look at the faces. This is the last thing I teach you: a curse can not only be laid, but also lifted.\"",
+"Стерта надгробна табличка": "Worn Grave Tablet",
+"Почорніла дубова табличка з могили. Літери стерті, та якщо провести по них пальцем — ледь чути чийсь шепіт. Відречений чекає дванадцять. Падає з ворогів Старого кладовища. Падає, лише поки триває це доручення Відреченого. Не продається, не викидається й не кладеться в скриню; зникає після здачі.": "A blackened oak tablet from a grave. The letters are worn away, but if you run a finger over them, you can faintly hear someone whisper. The Renouncer is waiting for twelve. Drops from enemies of the Old Graveyard. Drops only while this errand of the Renouncer is active. Cannot be sold, dropped or put in a chest; vanishes after handing in.",
+"Кокон із душею": "Cocoon with a Soul",
+"Тугий кокон з павутини, всередині якого жевріє бліде світло. Він теплий і ледь помітно тремтить. Відречений чекає десять. Падає з павуків-мисливців і павуків-ткачів (Ліс павутини). Падає, лише поки триває це доручення Відреченого. Не продається, не викидається й не кладеться в скриню; зникає після здачі.": "A tight cocoon of web with a pale light glimmering inside. It is warm and trembles faintly. The Renouncer is waiting for ten. Drops from hunter spiders and weaver spiders (Web Forest). Drops only while this errand of the Renouncer is active. Cannot be sold, dropped or put in a chest; vanishes after handing in.",
+"Згусток тіні": "Clot of Shadow",
+"Клапоть темряви, що не розсіюється навіть на сонці. Його доводиться тримати обома руками — він рветься назад, до звірів. Відречений чекає десять. Падає з вовкулак, ватажків зграї й тіньових звірів (Вовкулачий яр). Падає, лише поки триває це доручення Відреченого. Не продається, не викидається й не кладеться в скриню; зникає після здачі.": "A scrap of darkness that does not fade even in the sun. You have to hold it with both hands — it strains to get back to the beasts. The Renouncer is waiting for ten. Drops from werewolves, pack leaders and shadow beasts (Werewolf Ravine). Drops only while this errand of the Renouncer is active. Cannot be sold, dropped or put in a chest; vanishes after handing in.",
+"Лялька з чорного воску": "Black Wax Doll",
+"Грубо виліплена лялька з чорного воску, перев'язана червоною ниткою. Усередині щось стукає, мов маленьке серце. Відречений чекає вісім. Падає з культистів і лісових відьом (Руїни відьминої вежі). Падає, лише поки триває це доручення Відреченого. Не продається, не викидається й не кладеться в скриню; зникає після здачі.": "A crudely moulded doll of black wax, tied with red thread. Something knocks inside, like a tiny heart. The Renouncer is waiting for eight. Drops from cultists and forest witches (Ruins of the Witch's Tower). Drops only while this errand of the Renouncer is active. Cannot be sold, dropped or put in a chest; vanishes after handing in.",
 "«Ясен горить чисто й довго. Принеси його з Лісопилки — на поминальні вогнища за тих, кого упокоїш.»": "\"Ash wood burns clean and long. Bring it from the Sawmill — for the funeral pyres of those you lay to rest.\"",
 "Тіньове хутро": "Shadow Fur",
 "Хутро звірів Похмурого узлісся — темніше за ніч, і тінь від нього не падає.": "The fur of the beasts of the Gloomy Forest Edge — darker than night, and it casts no shadow.",
@@ -4444,6 +4460,20 @@ RPG.I18N.en = {
 "Перебіг благословіння видно в панелі героя, під смужками здоров'я й мани.": "The blessing's remaining time is shown in the hero panel, under the health and mana bars."
 },
 "patterns": [
+[
+"^«Шлях відреченого»: (.*?) (\\d+)/(\\d+)$",
+"\"Path of the Renouncer\": $1 $2/$3",
+1,
+0,
+"«Шлях відреченого»:"
+],
+[
+"^«Шлях відреченого»: (.*?) пропав — інвентар повний$",
+"\"Path of the Renouncer\": $1 was lost — inventory full",
+1,
+0,
+"«Шлях відреченого»:"
+],
 [
 " · Perun's Blessing: ще (.*?), до (\\d+) рівня — захист і маг\\. захист \\+(\\d+)%, вампіризм (\\d+)%, \\+(\\d+)% HP і MP за 1 с",
 " · Perun's Blessing: $1 left, until level $2 — defence and magic defence +$3%, lifesteal $4%, +$5% HP and MP per 1 s",

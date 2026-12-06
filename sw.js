@@ -3,7 +3,7 @@
 // а без інтернету — з кешу. Картинки: спершу кеш.
 // Оновлення гри (новий CACHE) НЕ качає все заново: при встановленні файли, вміст яких не змінився
 // (звірка з HASHES — відбитком SHA-1), копіюються зі старого кешу; з сервера беруться лише нові й змінені.
-const CACHE = "rpg-game-v284";
+const CACHE = "rpg-game-v285";
 const PRECACHE = [
   "./",
   "./assets/css/game.css",
@@ -2362,16 +2362,16 @@ const HASHES = {
   "./assets/js/audio.js": "5c153e15df",
   "./assets/js/battle.js": "7437e1b1f6",
   "./assets/js/bestiary.js": "a0b1c48b85",
-  "./assets/js/character.js": "04e2d23c15",
+  "./assets/js/character.js": "29e731cabc",
   "./assets/js/commissions.js": "d3f031e878",
-  "./assets/js/core.js": "91f170d95f",
+  "./assets/js/core.js": "3d56913b1f",
   "./assets/js/craft.js": "57a7d73495",
   "./assets/js/data/artifacts.js": "5a5f901236",
   "./assets/js/data/books.js": "eab67a2c5d",
   "./assets/js/data/chronicle.js": "605c8a6df8",
   "./assets/js/data/classes.js": "0d1698df15",
-  "./assets/js/data/enemies.js": "8d75560e70",
-  "./assets/js/data/items.js": "0cd7c5b3b5",
+  "./assets/js/data/enemies.js": "e4abe91ab8",
+  "./assets/js/data/items.js": "fe360f044c",
   "./assets/js/data/itemslots.js": "0b5a2c81e8",
   "./assets/js/data/levels.js": "75b2755291",
   "./assets/js/data/mazes.js": "fe158a2330",
@@ -2389,7 +2389,7 @@ const HASHES = {
   "./assets/js/gearscore.js": "18627ca936",
   "./assets/js/i18n.js": "9a3795787e",
   "./assets/js/i18n/en-chronicle.js": "4cacb52024",
-  "./assets/js/i18n/en.js": "4ad5bc1e3f",
+  "./assets/js/i18n/en.js": "57a229d4f7",
   "./assets/js/journal.js": "53946483a4",
   "./assets/js/lang.js": "5a987e42a1",
   "./assets/js/map_layout.js": "c211351402",
@@ -2409,9 +2409,9 @@ const HASHES = {
   "./assets/js/page-menu.js": "eb69406daf",
   "./assets/js/party.js": "77e8c0728c",
   "./assets/js/pwa.js": "15b20df697",
-  "./assets/js/quests.js": "bfb45b322d",
+  "./assets/js/quests.js": "1f9a96713e",
   "./assets/js/rarity.js": "7639488b6e",
-  "./assets/js/save.js": "8068736e72",
+  "./assets/js/save.js": "b77280d185",
   "./assets/js/stats.js": "3a6389f38d",
   "./assets/js/travel.js": "d960c4cb35",
   "./assets/js/ui.js": "af0b78616b",
