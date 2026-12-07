@@ -122,7 +122,6 @@
     // Музика локації: бій — під тип локації (останній бій данжу — тема боса), Дубова Застава — під район
     function playLocationMusic() {
       if (!RPG.audio) return;
-      const dun = dungeonOn() ? RPG.activeDungeon(save) : null;
       if (combat) RPG.audio.scene({ screen: "combat", location: locId, region: locData.region, boss: false });   // тема боса — у бою в кімнаті Б (showMaze)
       else if (locData.type === "city" && locId !== "city") RPG.audio.scene({ screen: "map", region: "svart" });            // Свартгард — тема свого світу
       else if (locData.type === "citygate" && locData.city && locData.city !== "city") RPG.audio.scene({ screen: "map", region: locData.region });
@@ -410,7 +409,7 @@
       save.formationAt = locId;
     }
     // Чи вже є розстановка для всіх, хто йде в бій (нового напарника треба поставити)
-    const inZone = p => p && p.r >= 0 && p.r < FIELD.zone && p.c >= 0 && p.c < FIELD.zone;
+    const inZone = RPG.inHeroZone;   // battle.js
     const placedHere = () => {
       const f = save.formation || {};
       const team = fighters();
@@ -811,8 +810,6 @@
       memberTabs($("queue-member"), save, queueMember, pickMember);
       const weaponRef = qms.equipment.mainHand;
       const weaponItem = RPG.ITEMS[RPG.refId(weaponRef)];
-      const weaponSt = weaponItem ? RPG.itemStats(weaponRef) : {};
-      const magicWeapon = weaponItem && (weaponSt.magic || 0) > (weaponSt.attack || 0);
       // Варіанти для кожної клітинки: порожньо, звичайний удар, вивчені навички цієї зброї
       const wtype = weaponItem?.weaponType || null;
       const options = [["", "—"], ["attack", "Удар"]];

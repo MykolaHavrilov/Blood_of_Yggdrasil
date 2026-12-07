@@ -44,7 +44,7 @@
     if (lbl) lbl.textContent = label || `${bar.dataset.name} ${current} / ${max}`;
   }
 
-  function fmtNum(n) { return Number(n).toLocaleString("uk-UA"); }
+  const fmtNum = RPG.fmtNum;
 
   function fmtDate(ts) {
     if (!ts) return "—";

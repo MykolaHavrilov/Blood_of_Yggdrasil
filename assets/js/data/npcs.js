@@ -16,7 +16,7 @@
 // ============================================================
 
 (function (RPG) {
-  const fmt = n => Number(n).toLocaleString("uk-UA");
+  const fmt = RPG.fmtNum;
   const g = (save, m, f) => RPG.gw(save, m, f);
   const zroz = save => g(save, "Зрозумів, дякую.", "Зрозуміла, дякую.");
   const hasParchment = save => RPG.parchmentState?.(save) === "have";

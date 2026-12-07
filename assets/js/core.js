@@ -22,6 +22,10 @@ window.RPG = window.RPG || {};
   RPG.randInt = function (min, max) {
     return Math.floor(Math.random() * (max - min + 1)) + min;
   };
+  // Випадковий елемент масиву (спільне для rarity, monstergear, dungeon, party)
+  RPG.pick = arr => arr[Math.floor(Math.random() * arr.length)];
+  // Число з пробілами між тисячами: 1 500 000 (спільне для логіки й екранів)
+  RPG.fmtNum = n => Number(n).toLocaleString("uk-UA");
 
   // Створити DOM-елемент: el("p", "note", "текст") — спільний для game.js, journal.js та інших сторінок
   RPG.el = function (tag, className, text) {
@@ -61,8 +65,8 @@ window.RPG = window.RPG || {};
   // ---------- Версія гри (головне меню, праворуч унизу) ----------
   // Піднімати при КОЖНОМУ оновленні гри: VERSION — третя цифра +1 (друга — кількість відкритих світів),
   // CACHE_VERSION — те саме число, що в sw.js → CACHE ("rpg-game-vN").
-  RPG.VERSION = "0.9.45";
-  RPG.CACHE_VERSION = 285;
+  RPG.VERSION = "0.9.46";
+  RPG.CACHE_VERSION = 286;
 
   RPG.LANGS = { uk: "Українська", en: "English" };
   // Мову вже обрав lang.js (він же підключив словник); тут — запасний шлях, якщо його на сторінці немає

@@ -105,7 +105,7 @@
       if (qs.active.length || qs.bounties.length) {
         const readyCount = qs.active.filter(q => RPG.isQuestComplete(save, q)).length + qs.bounties.length;
         const all = button(readyCount ? `Здати все (${readyCount})` : "Здати все", "wf wf-button turn-in-all", async () => {
-          let exp = 0, gold = 0, quests = 0, bounties = 0, lastLevel = null;
+          let gold = 0, quests = 0, bounties = 0, lastLevel = null;
           const items = {};
           const bountyExp = {};   // досвід (чемпіони й завдання) — кожному герою окремо, з бонусами
           const noteLevel = lv => { if (lv.length) lastLevel = lv[lv.length - 1]; };
@@ -288,29 +288,37 @@
     function renderProfession(box) {
       const members = RPG.partyMembers(save);
       const group = members.length > 1;
-      const waiting = [];
+      const waiting = [], done = [];
       for (const ms of members) {
-        if (!renderProfessionFor(box, ms, group) && ms.character.classId === RPG.DEFAULT_CLASS) waiting.push(ms);
+        const shown = renderProfessionFor(box, ms, group);
+        if (shown === "done") done.push(ms);
+        else if (!shown && ms.character.classId === RPG.DEFAULT_CLASS) waiting.push(ms);
+      }
+      // Шлях пройдено — картки квесту більше немає (рішення користувача 2026-12-07); лишається лише кнопка древа
+      const trees = done.filter(ms => RPG.classTreeOpen(ms));
+      if (trees.length) {
+        const row = el("div", "row");
+        for (const ms of trees) {
+          row.append(button(group ? `Древо професій: ${ms.character.name}` : "Древо професій", "wf wf-link class-tree-open", () => RPG.ui.showClassTree(ms)));
+        }
+        box.append(row);
       }
       if (waiting.length) {
         const who = group ? waiting.map(ms => `${ms.character.name} (${ms.character.level} рів.)`).join(", ") + " — " : "";
         box.append(noteP(`${who}квест «${RPG.PROFESSION.name}» — зміна професії — Артеміда дає Селянину з ${RPG.PROFESSION_QUEST_LEVEL} рівня.`));
       }
     }
-    // Картка квесту одного героя. Повертає false, якщо квест йому ще не доступний
+    // Картка квесту одного героя. Повертає false, якщо квест йому ще не доступний, "done" — якщо шлях уже пройдено (картки немає)
     function renderProfessionFor(box, ms, group) {
       const info = RPG.professionInfo(ms);
       const name = RPG.professionName(ms);
       const who = group ? `${ms.character.name}: ` : "";
       if (!info) return false;
+      if (info.done) return "done";
       const card = el("div", "stack explore-card");
       card.append(el("h3", null, `${group ? ms.character.name + " — к" : "К"}вест: «${name}»`));
       const levelTxt = lv => lv.length ? ` Новий рівень: ${lv[lv.length - 1]}!` : "";
-      if (info.done) {
-        const done = el("p", null, `${group ? ms.character.name + " — професія" : "Ваша професія"}: ${RPG.getClass(ms.character.classId).name}.`);
-        done.append(" ", RPG.roleTags(ms.character.classId));
-        card.append(done);
-      } else if (info.canStart) {
+      if (info.canStart) {
         card.append(noteP("«Ти переріс селянське життя. Пройди десять випробувань — і на 15 рівні я скажу, ким тобі судилося стати. " +
           "Яким шляхом ти підеш, залежить від того, що ти в собі розвивав.»"));
         if (!info.branches.length) card.append(el("p", "rt-magic", RPG.PROFESSION_REFUSE));

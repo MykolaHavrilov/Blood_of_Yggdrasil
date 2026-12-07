@@ -4772,6 +4772,7 @@ RPG.I18N.en = {
 ["^Продовження шляху «(.*?)». У грі цієї професії ще немає — вузол закритий.$","Continuation of the \"$1\" path. This profession is not in the game yet — the node is locked.",1,0,"Продовження шляху"],
 ["^Як отримати: квест «Шлях професії» з (.*?) рівня Селянина.$","How to get: the \"Path of a Profession\" quest from Peasant level $1.",1,0,"Як отримати: квест «Шлях професії»"],
 ["^Як отримати: секретний квест «Шлях відреченого» — обряд на (.*?) рівні Селянина.$","How to get: the secret \"Path of the Renouncer\" quest — the rite at Peasant level $1.",1,0,"Як отримати: секретний квест"],
+["^Древо професій: (.*?)$","Profession tree: $1",1,0,"Древо професій"],
 [
 "^(.*?) · (професія відсутня|[0-9]+ професія)$",
 "$1 · $2",

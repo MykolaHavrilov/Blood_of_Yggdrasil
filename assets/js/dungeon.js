@@ -22,7 +22,7 @@
   const STAGES = 1;   // данж — один прохід лабіринту (до етапу 7 — 3 бої)
   const KEY_MAX = 1000;            // найбільше ключів одного виду в кишені
 
-  const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+  const pick = RPG.pick;
   function shuffle(arr) {
     const a = arr.slice();
     for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }

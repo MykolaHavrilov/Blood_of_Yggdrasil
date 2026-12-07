@@ -26,8 +26,8 @@
 
 (function (RPG) {
   const MIN = 60 * 1000, HOUR = 60 * MIN;
-  const fmt = n => Number(n).toLocaleString("uk-UA");
-  const locFoes = loc => (RPG.LOCATIONS?.[loc]?.enemies || []).filter(id => !RPG.ENEMIES?.[id]?.boss);
+  const fmt = RPG.fmtNum;
+  const locFoes = RPG.locFoes;   // quests.js: звичайні вороги локації (без босів)
   const BP = t => ["sword", "axe", "dagger", "bow", "staff", "shield", "knife", "quiver", "orb", "ring", "amulet", "earring"]
     .map(k => `blueprint_t${t}_${k}`).concat(["head", "chest", "legs", "hands", "feet"]
       .map(s => `blueprint_t${t}_${{ 4: "steel", 5: "dwarf", 6: "asgard", 7: "ygg" }[t]}_${s}`));

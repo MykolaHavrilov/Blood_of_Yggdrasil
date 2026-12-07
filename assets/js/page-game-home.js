@@ -675,7 +675,7 @@
       box.append(card);
     }
     function houseProject(box) {
-      const key = "svart", conf = RPG.HOUSES[key], h = RPG.houseOf(save, key);
+      const key = "svart", h = RPG.houseOf(save, key);
       const card = el("div", "stack house-card");
       if (h) {
         card.append(el("p", null, `Ваш дім: «${h.name}». Склад і кузню Двалін добудовує в самому домі.`));

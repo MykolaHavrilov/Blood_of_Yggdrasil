@@ -146,7 +146,7 @@
     const top = Math.max(0, ...list.map(([, it]) => it.levelReq || 1));
     return list.filter(([, it]) => (it.levelReq || 1) === top).map(([id]) => id);
   }
-  const pickOne = arr => arr[Math.floor(Math.random() * arr.length)];
+  const pickOne = RPG.pick;
 
   // Вдягнути найманця: зброя своєї професії + (n − 1) випадкових інших слотів, усе рідкості r і свого рівня
   function equipRecruit(fresh, r) {

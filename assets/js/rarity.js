@@ -93,7 +93,7 @@
   const LEGEND_OVERCAP = ["crit", "dodge", "speed"];
 
   // ---------- Допоміжне ----------
-  const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+  const pick = RPG.pick;
 
   function refId(ref) { return typeof ref === "string" ? ref : ref?.id; }
 

@@ -751,7 +751,7 @@
   // Лічильник ліворуч від імені Скруджа: «спожито / потрібно» або корони й час доручення
   function scroogeCounter(save, now = Date.now()) {
     const i = scroogeInfo(save, now);
-    const f = n => Number(n).toLocaleString("uk-UA");
+    const f = RPG.fmtNum;
     if (i.need) return `${f(Math.min(i.spent, i.need))}/${f(i.need)}`;
     if (i.stage === "hunt") {
       const m = Math.floor(i.left / 60000), s = Math.floor(i.left / 1000) % 60;
@@ -1201,7 +1201,7 @@
       where: "Розпорядник Захар — Дубова Застава, Центральний район (Мерія)", ready: co.complete });
     const sc = scroogeInfo(save);
     const SC_PLACE = "Скрудж — Дубова Застава, Торговий район (Торгова гільдія)";
-    const scf = n => Number(n).toLocaleString("uk-UA");
+    const scf = RPG.fmtNum;
     if (sc.stage === "buy") out.push({ title: `«${SCROOGE.name}»`, special: true,
       lines: [`Придбати речей у Скруджа: ${scf(Math.min(sc.spent, sc.need))}/${scf(sc.need)} золота`], where: SC_PLACE, ready: false });
     if (sc.stage === "offer") out.push({ title: `«${SCROOGE.name}»`, special: true,
@@ -1234,7 +1234,7 @@
   }
 
   Object.assign(RPG, {
-    addChampionBounty, claimBounty, bountyRewardText, expBonusParts, EXP_BONUS_EXTRA, grantPartyExp, partyExpText, questLog,
+    locFoes, addChampionBounty, claimBounty, bountyRewardText, expBonusParts, EXP_BONUS_EXTRA, grantPartyExp, partyExpText, questLog,
     QUEST_MAX_ACTIVE: MAX_ACTIVE, QUEST_MAX_ACTIVE_PRO: MAX_ACTIVE_PRO, QUEST_MAX_SAME: MAX_SAME, questMaxActive: maxActive, questSameCount: sameCount,
     questState: state, fillOffers, questTitle, questProgress, isQuestComplete: isComplete,
     describeReward, acceptQuest, abandonQuest, turnInQuest, questOnKill, questWhere, questTopWorld: topWorld,

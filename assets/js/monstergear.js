@@ -103,7 +103,7 @@
   const SPEED_MULT_CAP = 2;      // швидкість — не більше ніж ×2 від власної
 
   const rnd = (a, b) => a + Math.random() * (b - a);
-  const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+  const pick = RPG.pick;
 
   function isHumanoid(enemyId) { return !!RPG.ENEMIES[enemyId]?.humanoid; }
 

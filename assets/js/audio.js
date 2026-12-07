@@ -1018,7 +1018,6 @@ window.RPG = window.RPG || {};
   let current = null;     // інстанс треку, що грає
   let currentId = null;
   let wanted = null;      // що вмикати після «розблокування» звуку
-  let timer = null;
   let jingleTimer = null;
   const fading = [];
 
@@ -1065,7 +1064,7 @@ window.RPG = window.RPG || {};
       const ctx = new AC({ latencyHint: "interactive" });
       E = buildBuses(ctx);
       applyVolume();
-      timer = setInterval(tick, 25);
+      setInterval(tick, 25);
     } catch (e) { E = null; }
     return E;
   }

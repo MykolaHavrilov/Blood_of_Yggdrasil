@@ -1660,7 +1660,6 @@ function equipItem(save, what) {
   const index = invIndexOf(save, what);
   const entry = save.inventory[index];
   if (!entry) return { ok: false, reason: "Предмета немає в інвентарі." };
-  const item = ITEMS[entry.id];
   if (RPG.isAway?.(save)) return { ok: false, reason: `${save.character.name} в експедиції — речі змінити, коли повернеться.` };
   if (RPG.isUnid(entry)) return { ok: false, reason: UNID_REASON };
   const check = canEquip(save, entry.id);

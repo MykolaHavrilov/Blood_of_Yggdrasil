@@ -920,7 +920,6 @@
     let roundActed = new Set();
     const hurt = h => h.hp > 0 && h.hp < h.base.hp;
     const byWound = (a, b) => a.hp / a.base.hp - b.hp / b.base.hp;
-    const mostWounded = () => aliveH().filter(hurt).sort(byWound)[0] || null;
     // Чи походили в цьому раунді всі живі герої, крім H
     const othersActed = H => aliveH().every(a => a === H || roundActed.has(a));
 
@@ -1380,5 +1379,5 @@
 
   Object.assign(RPG, { simulateBattle, simulatePartyBattle, createBattle, HERO_VISION, ENEMY_VISION, visionOf, rollEnemyGroup, enemyGroupCap, enemyGroupRange, roundSchedule, speedBand, SPEED_BANDS, BATTLE_START_DISTANCE: START_DISTANCE, BATTLE_MAX_TURNS: MAX_TURNS, BATTLE_MAX_ROUNDS: MAX_ROUNDS,
     BATTLE_FIELD: FIELD, placeHeroes, placeFoes, placeFoesLocal, fieldPos, zoneCells, randomCorner, oppositeCorner,
-    makeObstacles, hasSight, OBSTACLE_KINDS, placeFoesFree });
+    makeObstacles, hasSight, OBSTACLE_KINDS, placeFoesFree, cellDist, inHeroZone: inZone });
 })(window.RPG);

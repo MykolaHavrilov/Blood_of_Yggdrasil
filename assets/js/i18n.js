@@ -146,7 +146,7 @@
   const G = pack.grades || {};
   const items = Object.entries(ITEMS);
   for (const [id, it] of items) if (it.type !== "rune" && !(it.gradeOf && it.type === "material")) walk(it, 0, "ITEMS." + id);
-  for (const [id, it] of items) {
+  for (const [, it] of items) {
     if (it.type === "material" && it.gradeOf && ITEMS[it.gradeOf]) {
       const base = ITEMS[it.gradeOf];
       it.name = (G[it.grade] || it.grade) + " " + base.name;

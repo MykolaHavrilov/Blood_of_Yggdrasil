@@ -368,7 +368,7 @@
   //                     { type: "potion", after: no, lines }
   const WALK_STEPS = 4;          // клітинок за раунд для тих, хто йде до бою (як рух у бою)
   const MAZE_MAX_TICKS = 3000;   // запобіжник: кроків ходьби за прохід
-  const cd = (a, b) => Math.max(Math.abs(a.r - b.r), Math.abs(a.c - b.c));
+  const cd = RPG.cellDist;   // battle.js
   function heroReach(ms) {
     const t = RPG.ITEMS?.[RPG.refId ? RPG.refId(ms.equipment?.mainHand) : null]?.weaponType;
     return t === "bow" ? 3 : t === "staff" ? 2 : 1;
