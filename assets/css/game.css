@@ -1691,6 +1691,8 @@ main > a.location { display: flex; margin-bottom: 10px; }
 .has-art .ct-node.is-unknown { opacity: 1; }
 .has-art .ct-node.is-revealed { background: radial-gradient(circle, #1a2444, #0b1124 70%); box-shadow: 0 0 0 2px var(--ct-color), 0 0 14px var(--ct-color); }
 .has-art .ct-emblem { width: 80%; height: 80%; }
+/* Друга професія, що вже є в грі, — поверх намальованого замка: темне коло з обідком її кольору */
+.has-art .ct-prof2 { background: radial-gradient(circle, #1a2444, #0b1124 72%); box-shadow: 0 0 0 2px var(--ct-color, #8fa0c8); }
 /* Професія, яку цей герой зараз відкрити не може (classTreeState → fits): сіра; доступні лишаються кольоровими */
 .ct-node.is-unfit { --ct-color: #6b6f78; }
 .ct-node.is-unfit .ct-emblem { filter: grayscale(1) brightness(.6); opacity: .75; }

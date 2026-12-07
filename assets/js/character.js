@@ -1265,18 +1265,47 @@ function adminSetLevel(ms, level) {
   return { ok: true, old, level: L };
 }
 
+// ---------- Друга професія (tier 3, data/classes.js → second) ----------
+// Гілка нинішньої професії. Рівень і досвід лишаються (герой іде далі з 50 рівня), характеристики й речі — ті самі.
+// Навички професій (cls) скидаються: навички першої професії лишаються доступними, але їх треба вчити заново
+// (рішення 2026-12-07); у черзі бою вони стають звичайним ударом. Загальні навички зброї лишаються.
+// В історію професій (classHistory) не пишеться: рівні йдуть далі, а батьківську професію древо бачить за лінією (classLine).
+// opts.force — без перевірки рівня (адмінка). Квест Ульфа (знаки, вибір гілки) — ще не в грі.
+function promoteClass(save, classId, opts = {}) {
+  const ch = save.character;
+  const next = CLASSES[classId];
+  if (!next?.parent) return { ok: false, reason: "Такої професії немає." };
+  if (next.parent !== ch.classId) return { ok: false, reason: `Цю професію обирає лише ${getClass(next.parent).name.toLowerCase()}.` };
+  const need = next.requires?.level || 0;
+  if (!opts.force && ch.level < need) return { ok: false, reason: `Потрібен ${need} рівень.` };
+  const oldId = ch.classId;
+  const dropped = Object.keys(ch.skills || {}).filter(id => RPG.SKILLS?.[id]?.cls);
+  for (const id of dropped) delete ch.skills[id];
+  const q = save.battleQueue || [];
+  q.forEach((a, i) => { if (dropped.includes(a)) q[i] = "attack"; });
+  ch.classId = classId;
+  if (next.levelTable !== getClass(oldId).levelTable) ch.exp = expForLevel(next.levelTable, ch.level);
+  clampHpMp(save);
+  return { ok: true, old: oldId, dropped };
+}
+
 // Інша професія того ж рангу для героя, що вже має професію. Рівень і досвід лишаються;
 // навички старої професії зникають (у черзі бою — звичайний удар), речі, які нова професія не носить, — в інвентар.
+// Друга професія нинішньої (next.parent === classId) — підвищення (promoteClass) без перевірки рівня.
 function adminSetClass(ms, classId) {
   if (!hasAdminSeal(ms)) return NO_SEAL;
   const ch = ms.character;
   const cur = getClass(ch.classId);
   if ((cur.tier || 1) < 2) return { ok: false, reason: `${ch.name} ще без професії — змінити можна лише вже обрану професію.` };
   const next = CLASSES[classId];
+  if (next?.parent && next.parent === ch.classId) {
+    const r = promoteClass(ms, classId, { force: true });
+    return r.ok ? Object.assign(r, { removed: [], mastery: null, promoted: true }) : r;
+  }
   if (!next || next.tier !== cur.tier) return { ok: false, reason: "Такої професії немає." };
   if (classId === ch.classId) return { ok: false, reason: `${ch.name} вже ${next.name}.` };
   const oldId = ch.classId;
-  const dropped = Object.keys(ch.skills || {}).filter(id => RPG.SKILLS?.[id]?.cls && RPG.SKILLS[id].cls !== classId);
+  const dropped = Object.keys(ch.skills || {}).filter(id => RPG.SKILLS?.[id]?.cls && !RPG.classIs(classId, RPG.SKILLS[id].cls));
   for (const id of dropped) delete ch.skills[id];
   const q = ms.battleQueue || [];
   q.forEach((a, i) => { if (dropped.includes(a)) q[i] = "attack"; });
@@ -1346,6 +1375,7 @@ function adminGearIds(ms, kind, key, weaponType) {
   const bySlot = (a, b) => ARMOR_ORDER.indexOf(ITEMS[a].slot) - ARMOR_ORDER.indexOf(ITEMS[b].slot);
   if (kind === "prof") {
     if (!CLASSES[key] || (CLASSES[key].tier || 1) < 2) return null;
+    if (RPG.classBase) key = RPG.classBase(key);                  // друга професія — комплект і зброя першої
     const armor = Object.keys(ITEMS).filter(id => ITEMS[id].set === `prof_${key}`).sort(bySlot);
     const arms = [`profw_${key}_main`, `profw_${key}_off`].filter(id => ITEMS[id]);
     return [...arms, ...armor];
@@ -1564,7 +1594,7 @@ function canEquip(save, id) {
   if (item.slot === "artifact" && !RPG.hasArtifactSlots?.(save)) {
     return { ok: false, reason: "Комірки артефактів відкриваються з професією." };
   }
-  if (item.classes && !item.classes.includes(save.character.classId)) {
+  if (item.classes && !item.classes.some(c => RPG.classIs ? RPG.classIs(save.character.classId, c) : c === save.character.classId)) {   // гілка носить речі першої професії
     const names = item.classes.map(c => CLASSES[c]?.name || c).join(", ");
     return { ok: false, reason: `Лише для професій: ${names}.` };
   }
@@ -2329,7 +2359,7 @@ Object.assign(RPG, {
   BRANCH, APPRAISERS, appraiseFee, inBranch, branchShift,
   worldOfLoc, UNID_REASON, inTradeGuild, hasUnid, meetAppraiser, appraiserMet, identifyItem,
   autoPotion, AUTO_POTIONS, GODS_ORB, godsOrb, hasGodsOrb, grantGodsOrb, removeGodsOrb,
-  ADMIN_SEAL, hasAdminSeal, grantAdminSeal, removeAdminSeal, adminSetLevel, adminSetClass,
+  ADMIN_SEAL, hasAdminSeal, grantAdminSeal, removeAdminSeal, adminSetLevel, adminSetClass, promoteClass,
   isItemLocked, lockedByDefault, toggleItemLock, LOCKED_REASON, sellAllCandidates, sellAll,
   RUNE_POUCH, runeCap, runeAmount, canGetRunePouch, grantRunePouch, migrateRunePouch, runePouchList, runeIds,
   EMBER, syncEmbers, tickEmbers, emberNextOut, altarOf, altarPut, altarTake, altarSlotPrice, altarBuySlot,

@@ -50,6 +50,19 @@
 //            100% атаки + отрута pct% макс. HP ворога на turns ходів
 //   extra: [15, 12, 9] (для heal) — ще 3 випадкові союзники отримують ці % (+ ріст рівня навички)
 //   group: true (для passive) — бонус діє на всю групу в бою
+//   icon: "id"        — чий значок навички показувати, доки свого немає (assets/images/skills/<icon>.webp)
+//   ДРУГА ПРОФЕСІЯ ЖРЕЦЯ (Патріарх, Єпископ; battle.js). Час — у РАУНДАХ бою, не в ходах героя:
+//   cdRounds: [n, +за рівень] — перезарядка в раундах від застосування (Відродження 10 → 5, Піднесення 4)
+//   area: "group" (для buff) — посилення на всю групу (у лабіринті — на тих, з ким є ланцюжок обзору)
+//   area: "revive" (для buff) — оберіг на одного союзника (battle.js → reviveTarget); revive: [%, +за рівень] —
+//            якщо він гине, поки оберіг висить, одразу встає з цими % HP і MP; загибеллю не вважається. Не на себе
+//   power: [%, +за рівень] (buff) — атака або сила магії за професією цілі (classes.js → classPowerKind), гібридам — обидва
+//   regen: [%, +за рівень] (buff) — у кінці кожного раунду, поки висить, лікує цей % макс. HP
+//   healShare: pct (attack) — pct% завданої шкоди лікує найпораненішого союзника
+//   martyr: [%, +за рівень] (passive) — раз за прохід (локація чи данж, хоч скільки боїв) герой замість загибелі встає з цим % HP
+//   dmgCut: [%, +за рівень] (passive, group) — уся шкода по групі менша на % (після захисту); кілька — найсильніший
+//   angel: [%, +за рівень] (passive, group) — раз за бій кожен союзник, у якого після удару лишилось < 25% HP, лікується на %
+//   «Раз за бій» у лабіринті — кожна зона (кожна зона — окремий бій).
 //
 // ДИСТАНЦІЯ В БОЮ (battle.js): відстань до ворога 1 (0–1), 2 (1–2), 3 (2–3).
 //   Ближній бій (меч, кинджал, сокира, посох без магії, кулаки) — дістає на 1.
@@ -408,6 +421,36 @@
                      healPct: [25, 3], area: "wounded", desc: "Сильне лікування найпораненішого героя групи. Якщо всі здорові — жрець чекає, поки походять союзники, і лікує першого пораненого." },
     priest_grace:  { cls: "priest", weapon: null, kind: "passive", name: "Благодать", req: 0,
                      effects: { mpPct: [5, 1.2], magicPct: [2, 0.6] }, desc: "Мана й сила магії назавжди." },
+    // ---------- Друга професія Жреця (data/classes.js → patriarch, bishop) ----------
+    // Навички Жреця гілкам лишаються, але після переходу їх треба вчити заново (character.js → promoteClass).
+    // Патріарх — хіл і атака
+    patriarch_revive: { cls: "patriarch", weapon: "staff", kind: "buff", area: "revive", name: "Відродження", mp: 30, req: 20,
+                     icon: "priest_prayer", turns: [4, 4], revive: [45, 25 / 9], cdRounds: [10, -5 / 9], effects: {},
+                     desc: "Оберіг на 4 раунди на іншого героя групи (не на себе), якого б'є найбільше ворогів (порівну або нікого — на ведучого групи, далі — на найслабшого). " +
+                     "Якщо він загине, поки оберіг висить, — одразу встане з 45% → 70% здоров'я й мани, і загибеллю це не вважається." },
+    patriarch_word: { cls: "patriarch", weapon: "staff", kind: "attack", magic: true, name: "Слово віри", mp: 20, req: 20,
+                     icon: "priest_light", mult: [1, 0.4 / 9], splash: 2, vsUndead: 50, cooldown: 2,
+                     desc: "Свята хвиля від цілі накриває поле 5 × 5: однакова шкода кожному ворогові до 2 клітинок від цілі. Нежить отримує на 50% більше." },
+    patriarch_judgment: { cls: "patriarch", weapon: "staff", kind: "attack", magic: true, name: "Кара й милість", mp: 15, req: 20,
+                     icon: "priest_light", mult: [1.8, 0.6 / 9], healShare: 50, cooldown: 2,
+                     desc: "Святий удар по одному ворогу. Половина завданої шкоди лікує найпораненішого союзника." },
+    patriarch_martyr: { cls: "patriarch", weapon: null, kind: "passive", name: "Мученицький вінець", req: 0,
+                     icon: "priest_grace", martyr: [40, 30 / 9], effects: {},
+                     desc: "Раз за прохід локації чи данжу (хоч скільки там боїв), коли патріарх мав би загинути, він сам встає з 40% → 70% здоров'я. Діє окремо від «Відродження» і загибеллю не вважається." },
+    // Єпископ — хіл і бафер
+    bishop_exalt:  { cls: "bishop", weapon: "staff", kind: "buff", area: "group", name: "Піднесення", mp: 25, req: 20,
+                     icon: "priest_grace", turns: [3, 3], power: [10, 15 / 9], regen: [3, 4 / 9], cdRounds: [4, 0], effects: {},
+                     desc: "Уся група на 3 раунди: атака або сила магії +10% → 25% (за професією, паладину й шаману — обидві) " +
+                     "і лікування 3% → 7% здоров'я в кінці кожного раунду. Два Піднесення не додаються — діє сильніше." },
+    bishop_veil:   { cls: "bishop", weapon: null, kind: "passive", name: "Покров", req: 0, group: true,
+                     icon: "priest_grace", dmgCut: [4, 6 / 9], effects: {},
+                     desc: "Уся шкода по групі — і фізична, і магічна — менша на 4% → 10%. Рахується після захисту, тож діє й на межі захисту." },
+    bishop_blessing: { cls: "bishop", weapon: "staff", kind: "buff", area: "group", name: "Благословення влучності", mp: 20, req: 20,
+                     icon: "priest_light", turns: [3, 3], cdRounds: [5, 0], effects: { crit: [5, 7 / 9], critDmg: [5, 7 / 9] },
+                     desc: "Уся група на 3 раунди: шанс криту +5 → 12 пунктів і сила криту +5% → 12%." },
+    bishop_angel:  { cls: "bishop", weapon: null, kind: "passive", name: "Ангел-хранитель", req: 0, group: true,
+                     icon: "priest_prayer", angel: [25, 20 / 9], effects: {},
+                     desc: "Раз за бій кожен союзник, у якого після удару лишилось менше 25% здоров'я, одразу лікується на 25% → 45%. Поки єпископ живий." },
     // Монах
     monk_strikes:  { cls: "monk", weapon: "staff", kind: "attack", name: "Удари посохом", mp: 6, req: 1,
                      hits: 2, mult: [0.9, 0.04], desc: "Два стрімкі удари посохом (фізичні, ближній бій)." },
@@ -449,6 +492,13 @@
     return 3 + Math.floor(s / 4);
   }
 
+  // Перезарядка в раундах бою (cdRounds) на рівні s; 0 — немає
+  const skillCdRounds = (sk, s) => (sk?.cdRounds ? Math.max(1, Math.round(skillValue(sk.cdRounds, s))) : 0);
+  // «1 раунд», «3 раунди», «5 раундів»
+  const roundsText = n => `${n} ${n % 10 === 1 && n % 100 !== 11 ? "раунд" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? "раунди" : "раундів"}`;
+  // Значок навички: свій файл або тимчасовий чужий (icon)
+  const skillIconUrl = id => RPG.asset(`assets/images/skills/${SKILLS[id]?.icon || id}.webp`);
+
   function skillCost(next) { return 10 + 6 * next * next; }
 
   function skillLevel(save, id) {
@@ -460,19 +510,22 @@
     return Object.keys(SKILLS).filter(id => {
       const sk = SKILLS[id];
       if (sk.kind === "passive" || !type || !sk.weapon) return false;
-      if (sk.cls && sk.cls !== classId) return false;
+      if (sk.cls && !classIs(classId, sk.cls)) return false;
       return skillWeaponOk(sk, type);
     });
   }
 
   // Що показує Тренер: загальні навички вдягненої зброї + усі навички поточної професії
+  // (у другої професії — спершу навички першої, потім свої)
   function trainerSkills(save) {
     const type = weaponTypeOf(save);
-    const cls = save.character.classId;
+    const line = RPG.classLine ? RPG.classLine(save.character.classId) : [save.character.classId];
     const ids = type ? skillsForWeapon(type, null).filter(id => !SKILLS[id].cls) : [];
-    for (const id of Object.keys(SKILLS)) if (SKILLS[id].cls === cls && !ids.includes(id)) ids.push(id);
+    for (const cls of [...line].reverse()) for (const id of Object.keys(SKILLS)) if (SKILLS[id].cls === cls && !ids.includes(id)) ids.push(id);
     return ids;
   }
+  // Чи належить навичка професії cls до лінії професії classId (Жрець — і для Патріарха з Єпископом)
+  const classIs = (classId, cls) => (RPG.classIs ? RPG.classIs(classId, cls) : classId === cls);
 
   // Володіння, від якого залежить навичка (для кількох видів зброї — найкраще з них)
   function skillMastery(save, sk) {
@@ -506,7 +559,7 @@
     const ch = save.character;
     ch.skills ??= {};
     const cur = ch.skills[id] || 0;
-    if (sk.cls && sk.cls !== ch.classId) {
+    if (sk.cls && !classIs(ch.classId, sk.cls)) {
       return { ok: false, reason: `Цю навичку вивчає лише професія «${RPG.getClass(sk.cls).name}».` };
     }
     const mastery = skillMastery(save, sk);
@@ -531,7 +584,7 @@
   const EFFECT_NAMES = {
     attackPct: "атака", defensePct: "захист", magicDefensePct: "маг. захист",
     crit: "шанс криту", dodge: "ухилення", speedPct: "швидкість атаки",
-    magicPct: "сила магії", hpPct: "здоров'я", mpPct: "мана"
+    magicPct: "сила магії", hpPct: "здоров'я", mpPct: "мана", critDmg: "сила криту"
   };
   function describeSkill(id, s) {
     const sk = SKILLS[id];
@@ -550,6 +603,7 @@
       if (sk.vsDefDown) parts.push(`×${sk.vsDefDown} по ворогу зі зниженим захистом`);
       if (sk.vsUndead) parts.push(`+${sk.vsUndead}% по нежиті`);
       if (sk.freeze) parts.push(`${skillValue(sk.freeze, s)}% шанс заморозки на 2 ходи`);
+      if (sk.healShare) parts.push(`${sk.healShare}% завданої шкоди лікує найпораненішого союзника`);
     } else if (sk.kind === "curse") {
       if (sk.bleed) parts.push(`усім ворогам у радіусі ${sk.area} від цілі: ${sk.root} хід без руху, −${sk.bleed.pct}% макс. здоров'я × ${sk.bleed.turns} ходи`);
       if (sk.magDown) parts.push(`маг. захист −${sk.magDown.pct}% цілі й ще ${sk.magDown.count - 1} випадковим ворогам на ${sk.magDown.turns} ходи`);
@@ -566,12 +620,23 @@
       if (sk.shadow) parts.push(`перехід за спину найслабшого ворога (до 3 кл.): удар 100% + отрута ${sk.shadow.pct}% його макс. HP × ${sk.shadow.turns} ходів`);
       if (sk.magicResist) parts.push(`магічна шкода −${skillValue(sk.magicResist, s)}%`);
       if (sk.bloodPower) parts.push(`будь-яка шкода менша на стільки %, скільки втрачено здоров'я (до ${sk.bloodPower}%)`);
-      if (sk.kind === "buff") parts.push(`${skillTurns(s, sk)} ходи` + (sk.area === "near" ? ", собі й союзникам поруч" : sk.area === "guard" ? ", на союзника під ударами 2+ ворогів або на себе" : ""));
+      if (sk.revive) parts.push(`оберіг на іншого героя: якщо загине — встане з ${skillValue(sk.revive, s)}% здоров'я й мани`);
+      if (sk.power) parts.push(`атака або сила магії +${skillValue(sk.power, s)}% (за професією)`);
+      if (sk.regen) parts.push(`лікування ${skillValue(sk.regen, s)}% здоров'я щораунду`);
+      if (sk.martyr) parts.push(`раз за прохід локації чи данжу замість загибелі встає з ${skillValue(sk.martyr, s)}% здоров'я`);
+      if (sk.dmgCut) parts.push(`уся шкода −${skillValue(sk.dmgCut, s)}% (після захисту)`);
+      if (sk.angel) parts.push(`раз за бій союзник, у якого лишилось менше 25% здоров'я, лікується на ${skillValue(sk.angel, s)}%`);
+      if (sk.kind === "buff") parts.push(sk.cdRounds ? roundsText(skillTurns(s, sk)) + (sk.area === "group" ? ", уся група" : "")
+        : `${skillTurns(s, sk)} ходи` + (sk.area === "near" ? ", собі й союзникам поруч" : sk.area === "guard" ? ", на союзника під ударами 2+ ворогів або на себе" : ""));
     }
-    if (sk.kind === "passive") return `${parts.join(", ")} · постійно${sk.group ? ", уся група" : ""}`;
+    if (sk.kind === "passive") {
+      const always = !(sk.martyr || sk.angel);       // «раз за прохід» / «раз за бій» — не «постійно»
+      return parts.join(", ") + (always ? " · постійно" : "") + (sk.group ? (always ? ", " : " · ") + "уся група" : "");
+    }
     const range = sk.range ? ` · дальність ${sk.range}` : sk.kind === "attack"
       ? ` · дальність ${actionRange(Array.isArray(sk.weapon) ? sk.weapon[0] : sk.weapon, sk.magic)}` : "";
-    return `${parts.join(", ")} · ${sk.mp} MP${range}${sk.cooldown ? ` · перезарядка ${sk.cooldown} ходи` : ""}`;
+    const cd = sk.cdRounds ? ` · перезарядка ${roundsText(skillCdRounds(sk, s))}` : sk.cooldown ? ` · перезарядка ${sk.cooldown} ходи` : "";
+    return `${parts.join(", ")} · ${sk.mp} MP${range}${cd}`;
   }
 
   Object.assign(RPG, { masteryTypes,
@@ -579,6 +644,7 @@
     masteryCap, masteryCost, getMastery, weaponTypeOf, masteryBonus, trainMastery,
     peakLevel, masteryExpNeed, masteryProgress, TRAINER_BOOST, trainerBoostLeft, trainerBoostCost, buyTrainerBoost, masteryGainFor, addMasteryExp,
     skillValue, skillTurns, skillCost, skillLevel, skillsForWeapon, skillCap, learnSkill, describeSkill,
-    SCHOOLS, skillWeaponOk, actionRange, trainerSkills, skillMastery, passiveBonus, EFFECT_NAMES
+    SCHOOLS, skillWeaponOk, actionRange, trainerSkills, skillMastery, passiveBonus, EFFECT_NAMES,
+    skillCdRounds, roundsText, skillIconUrl
   });
 })(window.RPG);

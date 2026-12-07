@@ -380,12 +380,14 @@
         if ((cls.tier || 1) < 2) {
           clsBox.append(noteP(`${ch.name} ще без професії — змінити можна лише вже обрану професію.`));
         } else {
-          const list = Object.entries(RPG.CLASSES).filter(([id, c]) => c.tier === cls.tier && id !== ch.classId)
-            .map(([id, c]) => ({ value: id, text: c.name }));
+          // та сама ранг + друга професія нинішньої (підвищення: рівень лишається, навички професії — вчити заново)
+          const list = Object.entries(RPG.CLASSES).filter(([id, c]) => (c.tier === cls.tier || c.parent === ch.classId) && id !== ch.classId)
+            .map(([id, c]) => ({ value: id, text: c.parent === ch.classId ? `${c.name} (2 професія)` : c.name }));
           const clsSel = select(list, list[0]?.value || "");
           clsBox.append(field(`Зараз: ${cls.name}`, clsSel, button("Змінити", "wf wf-button", () => {
             const r = RPG.adminSetClass(m, clsSel.value);
-            const extra = r.ok && (r.removed.length || r.dropped.length)
+            const extra = r.ok && r.promoted ? (r.dropped.length ? ` Навички професії скинуто (${r.dropped.length}) — їх треба вчити заново в Тренера.` : "")
+              : r.ok && (r.removed.length || r.dropped.length)
               ? ` ${r.removed.length ? `Знято в інвентар: ${r.removed.map(x => RPG.itemFullName(x)).join(", ")}.` : ""}${r.dropped.length ? ` Навички старої професії зникли: ${r.dropped.length}.` : ""}` : "";
             const lines = [`${ch.name}: тепер ${RPG.getClass(clsSel.value).name}.${extra}`];
             if (r.ok && r.mastery) {                    // володіння основною зброєю перейшло на зброю нової професії
@@ -397,6 +399,8 @@
             done(r, lines);
           })));
           clsBox.append(noteP("Рівень і досвід лишаються. Якщо основна зброя нової професії ще не прокачана — на неї переноситься володіння старої (стара — 0); якщо прокачана — лишається як є. Навички старої професії зникають, а речі, яких нова професія не носить, переходять в інвентар."));
+          if (Object.values(RPG.CLASSES).some(c => c.parent === ch.classId))
+            clsBox.append(noteP("2 професія (гілка нинішньої): рівень, речі й характеристики лишаються; навички професії скидаються — у Тренера їх можна вивчити знову разом із новими навичками гілки."));
         }
         dlg.append(clsBox);
 
@@ -426,7 +430,8 @@
         const profList = Object.keys(RPG.CLASSES).filter(id => RPG.ITEM_SETS[`prof_${id}`])
           .map(id => ({ value: `prof|${id}`, text: `${T(RPG.ITEM_SETS[`prof_${id}`].name)} — ${T(RPG.getClass(id).name)}` }));
         if (!gearPick) {
-          const own = RPG.ITEM_SETS[`prof_${ch.classId}`] ? `prof|${ch.classId}` : null;
+          const base = RPG.classBase ? RPG.classBase(ch.classId) : ch.classId;        // друга професія — комплект першої
+          const own = RPG.ITEM_SETS[`prof_${base}`] ? `prof|${base}` : null;
           const fit = [...RPG.ADMIN_ARMOR_SETS].reverse().find(t => (RPG.ITEMS[`${t.set}_chest`]?.levelReq || 1) <= ch.level) || RPG.ADMIN_ARMOR_SETS[0];
           gearPick = own || `tier|${fit.tier}`;
         }

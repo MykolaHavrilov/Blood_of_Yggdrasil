@@ -137,6 +137,35 @@
     }
   };
 
+  // ---------- Друга професія (tier 3) ----------
+  // Гілка першої професії (parent). Рівень і досвід при переході НЕ скидаються (герой іде далі з 50 рівня до межі 60),
+  // характеристики, зброя й атрибути за рівні — як у батьківської. Своє — навички (data/skills.js, cls — id гілки).
+  // Для решти гра вважає гілку батьківською професією (classLine / classIs / classBase): комплект і зброя професії,
+  // артефакти, навички Тренера (їх треба вчити заново), обзір у бою, умови древа.
+  // Отримати: квест другої професії з 50 рівня (Ульф Сто Клинків — ще не в грі) або адмінка «Змінити професію».
+  // emblem — чий значок показувати, доки своїх картинок немає (спрайт героя бере батьківський сам — heroSpriteId).
+  const SECOND_LEVEL = 50;
+  function second(parent, name, description) {
+    const p = CLASSES[parent];
+    return { name, description, tier: 3, parent, emblem: parent, levelTable: p.levelTable,
+             requires: { from: [parent], level: SECOND_LEVEL, quest: "second" },
+             weapons: p.weapons, offHand: p.offHand, baseStats: p.baseStats, growth: p.growth, levelAttrs: p.levelAttrs };
+  }
+  Object.assign(CLASSES, {
+    patriarch: second("priest", "Патріарх", "Хіл і атака: тримає групу живою, піднімає полеглих просто в бою і карає ворогів святою магією."),
+    bishop:    second("priest", "Єпископ", "Хіл і бафер: посилює й лікує всю групу та зменшує шкоду, що їй завдають.")
+  });
+
+  // Шлях професії вгору від гілки: classLine("patriarch") → ["patriarch", "priest"]; першої професії — [id]
+  function classLine(id) {
+    const out = [];
+    for (let c = id; c && CLASSES[c] && !out.includes(c); c = CLASSES[c].parent) out.push(c);
+    return out.length ? out : [id];
+  }
+  const classIs = (id, base) => classLine(id).includes(base);     // Патріарх — теж Жрець
+  const classBase = id => classLine(id).at(-1);                   // перша професія гілки (Патріарх → Жрець)
+  const childClasses = id => Object.keys(CLASSES).filter(c => CLASSES[c].parent === id);   // гілки професії (у порядку оголошення)
+
   // ---------- Які атрибути дають шкоду (stats.js → attrBonuses) ----------
   // Частка від 1: 1 = 100% = +2 Атаки (Сили магії) за 1 очко атрибута (stats.js → DMG_PER_POINT), 0,5 = +1, 0,25 = +0,5.
   // attack — фізична Атака (звичайний удар, фізичні навички), magic — Сила магії (заклинання, магічні навички).
@@ -158,6 +187,13 @@
     shaman:     { attack: { int: 1, agi: 0.25 }, magic: { int: 1, agi: 0.25 } }   // Інтелект 100%, Спритність 25% — і фіз., і маг.
   };
   for (const [id, d] of Object.entries(DMG_ATTRS)) if (CLASSES[id]) CLASSES[id].dmgAttrs = d;
+  for (const c of Object.values(CLASSES)) if (c.parent && !c.dmgAttrs) c.dmgAttrs = CLASSES[classBase(c.parent)].dmgAttrs;
+
+  // Що посилює «Піднесення» Єпископа (data/skills.js → power): сила магії — магам і жерцям,
+  // обидва — гібридам (паладин, шаман), атака — решті (і Селянину). Гілки — як їхня перша професія.
+  const POWER_KIND = { mage_fire: "magic", mage_water: "magic", mage_wind: "magic", mage_earth: "magic", priest: "magic",
+                       paladin: "both", shaman: "both" };
+  const classPowerKind = id => POWER_KIND[classBase(id)] || "attack";
 
   function getClass(id) {
     return CLASSES[id] || CLASSES[DEFAULT_CLASS];
@@ -300,8 +336,9 @@
     "paladin", "paladin_f", "priest", "priest_f", "monk", "monk_f",
     "shaman", "shaman_f"
   ]);
+  // Гілка без своєї картинки — картинка батьківської професії (Патріарх → Жрець)
   function heroSpriteId(classId, gender) {
-    const cls = HERO_SPRITE_FILES.has(classId) ? classId : DEFAULT_CLASS;
+    const cls = classLine(classId).find(c => HERO_SPRITE_FILES.has(c)) || DEFAULT_CLASS;
     return gender === "f" && HERO_SPRITE_FILES.has(cls + "_f") ? cls + "_f" : cls;
   }
   function heroBaseStyle(classId, gender) {
@@ -326,7 +363,8 @@
     warrior: ["damage"], knight: ["tank"], berserker: ["damage"], rogue: ["damage"], hunter: ["damage"],
     mage_fire: ["damage"], mage_water: ["healer"], mage_wind: ["damage"], mage_earth: ["damage"],
     paladin: ["tank", "healer"], priest: ["healer"], monk: ["damage", "healer"],
-    shaman: ["damage"]
+    shaman: ["damage"],
+    patriarch: ["healer", "damage"], bishop: ["healer"]
   };
   for (const [id, roles] of Object.entries(CLASS_ROLES)) if (CLASSES[id]) CLASSES[id].roles = roles;
   // Ролі професії: ["tank", ...] (Селянин — порожньо)
@@ -342,7 +380,7 @@
 
   // ---------- Древо професій (вікно «Древо професій», game-common.js → showClassTree) ----------
   // Напрямки — порядок кнопок і порядок гілок за годинниковою стрілкою на загальному древі.
-  // Під кожною «1 професією» — CLASS_TREE_NEXT закритих вузлів «2 професії» (таких професій у грі ще немає).
+  // Під кожною «1 професією» — CLASS_TREE_NEXT вузлів «2 професії»: гілки, що вже є в грі (childClasses), решта — закриті.
   // secret — напрямок прихованої професії: доки герой про неї не дізнався, замість значка — «?».
   const CLASS_TREE = [
     { id: "martial", name: "Ратники",   classes: ["warrior", "knight", "berserker", "paladin"] },
@@ -356,7 +394,7 @@
   // Приховану видно, якщо герой нею став або Відречений уже заговорив з ним (save.story.shaman.stage ≥ 1).
   function classTreeState(save) {
     const ch = save.character;
-    const had = new Set([ch.classId, ...(ch.classHistory || []).map(h => h.classId)]);
+    const had = new Set([...classLine(ch.classId), ...(ch.classHistory || []).map(h => h.classId)]);   // гілка — уже й Жрець
     const met = (save.story?.shaman?.stage || 0) >= 1;
     const secret = new Set(CLASS_TREE.filter(g => g.secret).flatMap(g => g.classes));
     // fits(id) — чи може цей герой відкрити професію: уже нею був, або з його нинішньої професії до неї є шлях
@@ -393,13 +431,15 @@
   const CLASS_COLORS = {
     peasant: "#b9a26a", warrior: "#d23b2e", knight: "#5b8fd6", berserker: "#8c1d2f", rogue: "#8b5fd0", hunter: "#3fa34d",
     mage_fire: "#ff7a1a", mage_water: "#22a7f0", mage_wind: "#9fe8dc", mage_earth: "#a8782f",
-    paladin: "#f2c230", priest: "#f3ecd2", monk: "#1fa68a", shaman: "#7bd934"
+    paladin: "#f2c230", priest: "#f3ecd2", monk: "#1fa68a", shaman: "#7bd934",
+    patriarch: "#ffd36b", bishop: "#b9a3ff"
   };
   for (const [id, color] of Object.entries(CLASS_COLORS)) if (CLASSES[id]) CLASSES[id].color = color;
-  // Адреса картинки значка (невідома професія — значок Селянина)
-  const classEmblemUrl = id => RPG.asset(`assets/images/ui/cls_${CLASSES[id] ? id : DEFAULT_CLASS}.webp`);
+  // Адреса картинки значка (невідома професія — значок Селянина; гілка без свого значка — emblem, значок батьківської)
+  const classEmblemUrl = id => RPG.asset(`assets/images/ui/cls_${CLASSES[id] ? CLASSES[id].emblem || id : DEFAULT_CLASS}.webp`);
 
   Object.assign(RPG, { DEFAULT_CLASS, CLASSES, ROLES, classRoles, classRankLabel, CLASS_TREE, CLASS_TREE_NEXT, classTreeState, classTreeOpen, profNeedText,classEmblemUrl, PROFESSION_LEVEL, getClass, heroDoll, heroFistStyle, heroSpriteStyle, heroSpriteId,
                        availableClassChanges, pickProfession,
-                       investedAttrPoints, professionLack, eligibleProfessions, classAllowsWeapon, classAllowsOffHand });
+                       investedAttrPoints, professionLack, eligibleProfessions, classAllowsWeapon, classAllowsOffHand,
+                       SECOND_LEVEL, classLine, classIs, classBase, childClasses, classPowerKind });
 })(window.RPG);

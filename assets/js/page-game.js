@@ -851,7 +851,7 @@
           const icon = el("img", "queue-icon");
           icon.alt = "";
           icon.onerror = () => { icon.remove(); cell.classList.remove("has-icon"); };
-          icon.src = RPG.asset(`assets/images/skills/${action}.webp`);
+          icon.src = RPG.skillIconUrl(action);
           cell.classList.add("has-icon");
           cell.append(icon);
         }

@@ -419,6 +419,30 @@ RPG.I18N.en = {
 "Молитва зцілення": "Healing Prayer",
 "Сильне лікування найпораненішого героя групи. Якщо всі здорові — жрець чекає, поки походять союзники, і лікує першого пораненого.": "Strong healing of the most wounded hero in the party. If everyone is healthy, the priest waits for the allies to act and heals the first one wounded.",
 "Благодать": "Grace",
+"Патріарх": "Patriarch",
+"Єпископ": "Bishop",
+"Хіл і атака: тримає групу живою, піднімає полеглих просто в бою і карає ворогів святою магією.": "Healer and attacker: keeps the party alive, raises the fallen right in battle and smites enemies with holy magic.",
+"Хіл і бафер: посилює й лікує всю групу та зменшує шкоду, що їй завдають.": "Healer and buffer: strengthens and heals the whole party and reduces the damage it takes.",
+"Відродження": "Resurrection",
+"Оберіг на 4 раунди на іншого героя групи (не на себе), якого б'є найбільше ворогів (порівну або нікого — на ведучого групи, далі — на найслабшого). Якщо він загине, поки оберіг висить, — одразу встане з 45% → 70% здоров'я й мани, і загибеллю це не вважається.": "A 4-round ward on another party member (not oneself) struck by the most enemies (on a tie or if no one is struck — on the party leader, then on the weakest). If they fall while the ward lasts, they rise at once with 45% → 70% health and mana, and it does not count as a death.",
+"Слово віри": "Word of Faith",
+"Свята хвиля від цілі накриває поле 5 × 5: однакова шкода кожному ворогові до 2 клітинок від цілі. Нежить отримує на 50% більше.": "A holy wave from the target covers a 5 × 5 field: equal damage to every enemy within 2 cells of the target. The undead take 50% more.",
+"Кара й милість": "Judgment and Mercy",
+"Святий удар по одному ворогу. Половина завданої шкоди лікує найпораненішого союзника.": "A holy strike on one enemy. Half of the damage dealt heals the most wounded ally.",
+"Мученицький вінець": "Martyr's Crown",
+"Раз за прохід локації чи данжу (хоч скільки там боїв), коли патріарх мав би загинути, він сам встає з 40% → 70% здоров'я. Діє окремо від «Відродження» і загибеллю не вважається.": "Once per location run or dungeon (however many fights it has), when the patriarch would fall, they rise on their own with 40% → 70% health. Works apart from \"Resurrection\" and does not count as a death.",
+"Піднесення": "Exaltation",
+"Уся група на 3 раунди: атака або сила магії +10% → 25% (за професією, паладину й шаману — обидві) і лікування 3% → 7% здоров'я в кінці кожного раунду. Два Піднесення не додаються — діє сильніше.": "The whole party for 3 rounds: attack or magic power +10% → 25% (by profession; paladin and shaman get both) and healing of 3% → 7% health at the end of each round. Two Exaltations do not stack — the stronger one applies.",
+"Покров": "Veil",
+"Уся шкода по групі — і фізична, і магічна — менша на 4% → 10%. Рахується після захисту, тож діє й на межі захисту.": "All damage to the party — physical and magic — is reduced by 4% → 10%. Applied after defense, so it works even at the defense cap.",
+"Благословення влучності": "Blessing of Precision",
+"Уся група на 3 раунди: шанс криту +5 → 12 пунктів і сила криту +5% → 12%.": "The whole party for 3 rounds: crit chance +5 → 12 points and crit power +5% → 12%.",
+"Ангел-хранитель": "Guardian Angel",
+"Раз за бій кожен союзник, у якого після удару лишилось менше 25% здоров'я, одразу лікується на 25% → 45%. Поки єпископ живий.": "Once per battle, each ally left below 25% health after a hit is instantly healed for 25% → 45%. While the bishop is alive.",
+"сила криту": "crit power",
+"собі": "self",
+"жрець": "priest",
+"2 професія (гілка нинішньої): рівень, речі й характеристики лишаються; навички професії скидаються — у Тренера їх можна вивчити знову разом із новими навичками гілки.": "2nd profession (a branch of the current one): level, items and stats stay; profession skills are reset — at the Trainer they can be learned again together with the branch's new skills.",
 "Мана й сила магії назавжди.": "Mana and magic power permanently.",
 "Удари посохом": "Staff Strikes",
 "Два стрімкі удари посохом (фізичні, ближній бій).": "Two swift staff strikes (physical, melee).",
@@ -4460,6 +4484,188 @@ RPG.I18N.en = {
 "Перебіг благословіння видно в панелі героя, під смужками здоров'я й мани.": "The blessing's remaining time is shown in the hero panel, under the health and mana bars."
 },
 "patterns": [
+[
+"^Як отримати: на (.*?) рівні професії «(.*?)» — квести другої професії й обмін знаків в Ульфа Сто Клинків \\(готуються\\)\\.$",
+"How to get: at level $1 of the \"$2\" profession — second-profession quests and trading signs with Ulf Hundred Blades (in preparation).",
+1,
+0,
+"квести другої професії"
+],
+[
+"^Вашому героєві підходить: відкривається з (.*?) рівня\\.$",
+"Fits your hero: opens at level $1.",
+1,
+0,
+"відкривається з"
+],
+[
+"^Вашому героєві недоступна: гілку другої професії обирають один раз — ваш герой уже «(.*?)»\\.$",
+"Not available to your hero: the second-profession branch is chosen only once — your hero is already \"$1\".",
+1,
+0,
+"гілку другої професії обирають один раз"
+],
+[
+"^Вашому героєві недоступна: цю професію обирає лише (.*?)\\.$",
+"Not available to your hero: only a $1 can choose this profession.",
+1,
+0,
+"цю професію обирає лише"
+],
+[
+"^Цю професію обирає лише (.*?)\\.$",
+"Only a $1 can choose this profession.",
+1,
+0,
+"Цю професію обирає лише"
+],
+[
+"^(.*?) \\(2 професія\\)$",
+"$1 (2nd profession)",
+1,
+0,
+" (2 професія)"
+],
+[
+" Навички професії скинуто \\((\\d+)\\) — їх треба вчити заново в Тренера\\.",
+" Profession skills reset ($1) — learn them again at the Trainer.",
+0,
+0,
+"Навички професії скинуто"
+],
+[
+"^(.*?) — «(.*?)» \\(−(.*?) MP\\): (.*?), (\\d+) (?:раундів|раунди|раунд)(.*?)$",
+"$1 — \"$2\" (−$3 MP): $4, $5 rounds$6",
+1,
+1,
+"MP):"
+],
+[
+"^(.*?) падає, але знову встає — (.*?): (.*?) HP(.*?)$",
+"$1 falls but rises again — $2: $3 HP$4",
+1,
+0,
+"падає, але знову встає"
+],
+[
+"^«(.*?)» \\((.*?)\\) береже (.*?): \\+(.*?) HP$",
+"\"$1\" ($2) guards $3: +$4 HP",
+1,
+0,
+") береже "
+],
+[
+"^«(.*?)» лікує: (.*?)$",
+"\"$1\" heals: $2",
+1,
+0,
+"» лікує: "
+],
+[
+"; милість: (.*?) \\+(\\d+) HP",
+"; mercy: $1 +$2 HP",
+0,
+0,
+"; милість: "
+],
+[
+" — на всіх уже діє сильніше",
+" — a stronger one is already on everyone",
+0,
+0,
+"на всіх уже діє сильніше"
+],
+[
+"оберіг: якщо загине — встане з ([\\d.]+)% HP і MP",
+"ward: if they fall, they rise with $1% HP and MP",
+0,
+0,
+"оберіг: якщо загине"
+],
+[
+"лікування ([\\d.]+)% HP щораунду",
+"healing $1% HP each round",
+0,
+0,
+"% HP щораунду"
+],
+[
+"([\\d.]+)% завданої шкоди лікує найпораненішого союзника",
+"$1% of the damage dealt heals the most wounded ally",
+0,
+0,
+"% завданої шкоди лікує найпораненішого союзника"
+],
+[
+"оберіг на іншого героя: якщо загине — встане з ([\\d.]+)% здоров'я й мани",
+"a ward on another hero: if they fall, they rise with $1% health and mana",
+0,
+0,
+"оберіг на іншого героя"
+],
+[
+"атака або сила магії \\+([\\d.]+)% \\(за професією\\)",
+"attack or magic power +$1% (by profession)",
+0,
+0,
+"% (за професією)"
+],
+[
+"атака або сила магії \\+([\\d.]+)%",
+"attack or magic power +$1%",
+0,
+0,
+"атака або сила магії +"
+],
+[
+"лікування ([\\d.]+)% здоров'я щораунду",
+"healing $1% health each round",
+0,
+0,
+"% здоров'я щораунду"
+],
+[
+"раз за прохід локації чи данжу замість загибелі встає з ([\\d.]+)% здоров'я",
+"once per location run or dungeon rises with $1% health instead of falling",
+0,
+0,
+"замість загибелі встає з"
+],
+[
+"уся шкода −([\\d.]+)% \\(після захисту\\)",
+"all damage −$1% (after defense)",
+0,
+0,
+"% (після захисту)"
+],
+[
+"раз за бій союзник, у якого лишилось менше 25% здоров'я, лікується на ([\\d.]+)%",
+"once per battle an ally left below 25% health is healed for $1%",
+0,
+0,
+"у якого лишилось менше 25% здоров'я"
+],
+[
+" · уся група",
+" · the whole party",
+0,
+0,
+" · уся група"
+],
+[
+"перезарядка (\\d+) (?:раундів|раунди|раунд)",
+"cooldown $1 rounds",
+0,
+0,
+"перезарядка "
+],
+[
+"(\\d+) (?:раундів|раунди|раунд)(?![(\\u0400-\\u04FF])",
+"$1 rounds",
+0,
+0,
+" раунд"
+],
 [
 "^«Шлях відреченого»: (.*?) (\\d+)/(\\d+)$",
 "\"Path of the Renouncer\": $1 $2/$3",

@@ -501,7 +501,7 @@
         const icon = el("img", "skill-icon");
         icon.alt = "";
         icon.onerror = () => icon.remove();
-        icon.src = RPG.asset(`assets/images/skills/${id}.webp`);
+        icon.src = RPG.skillIconUrl(id);
         const kind = KIND[sk.kind] || (sk.magic ? "Заклинання" : "Навичка");
         const info = el("span", "shop-name", `${kind}: ${sk.name} — ${lvl}/${RPG.SKILL_MAX}`);
         info.append(el("small", null, ` · ${sk.desc} ${RPG.describeSkill(id, Math.max(1, lvl))}` +

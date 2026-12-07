@@ -560,7 +560,8 @@
       frames = null;
       const Z = zones[z], liveH = alive();
       // копія героя з поточними HP / MP; прототип — сам герой (вигляд напарника — Object.create(save): інвентар, печатки тощо успадковані)
-      const members = liveH.map(h => Object.assign(Object.create(h.ms), { character: { ...h.ms.character, hp: h.hp, mp: h.mp } }));
+      // martyrUsed: «Мученицький вінець» — раз за весь прохід, не в кожній зоні (рішення 2026-12-07)
+      const members = liveH.map(h => Object.assign(Object.create(h.ms), { character: { ...h.ms.character, hp: h.hp, mp: h.mp }, martyrUsed: !!h.martyrUsed }));
       const away = liveH.map(h => !(zoneAt(h.pos) === z || h === shooter));
       let lastRound = -1, used = new Map();
       const afterSlot = api => {
@@ -590,6 +591,7 @@
       const last = r.events[r.events.length - 1];
       liveH.forEach((h, k) => {
         h.hp = r.heroes[k].hp; h.mp = r.heroes[k].mp; h.dead = r.heroes[k].dead;
+        if (r.heroes[k].martyrUsed) h.martyrUsed = true;
         if (last) h.pos = { ...last.heroes[k].pos };
       });
       if (r.hel) hel = true;

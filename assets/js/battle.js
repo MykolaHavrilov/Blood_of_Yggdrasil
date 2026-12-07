@@ -100,7 +100,8 @@
                         mage_fire: 4, mage_water: 4, mage_wind: 4, mage_earth: 4, priest: 4,
                         hunter: 5, rogue: 5, monk: 5 };
   const ENEMY_VISION = { melee: 3, tank: 3, caster: 4, healer: 4, ranged: 5 };
-  const visionOf = u => (u.side === "hero" ? HERO_VISION[u.classId] ?? 3 : ENEMY_VISION[u.enemy?.role] ?? 3);
+  const visionOf = u => (u.side === "hero" ? HERO_VISION[u.classId] ?? HERO_VISION[RPG.classBase?.(u.classId)] ?? 3   // друга професія — як перша
+    : ENEMY_VISION[u.enemy?.role] ?? 3);
 
   const inField = p => p && p.r >= 0 && p.r < FIELD.rows && p.c >= 0 && p.c < FIELD.cols;
   // Локальні координати зони 3 × 3 (розстановка): r 0…2, c 0…2 (c 2 — передній ряд)
@@ -316,8 +317,10 @@
     return Math.max(1, Math.round(dmg));
   }
 
-  // Чим б'є герой
-  const critMul = H => (H.base.critDmg || CRIT_MULT * 100) / 100;
+  // Сума одного ефекту всіх бафів героя (напр. critDmg)
+  const buffSum = (H, k) => { let v = 0; for (const b of Object.values(H.buffs || {})) v += b.effects?.[k] || 0; return v; };
+  // Чим б'є герой: сила криту з речей + бафи («Благословення влучності»), не вище межі
+  const critMul = H => Math.min((H.base.critDmg || CRIT_MULT * 100) + buffSum(H, "critDmg"), RPG.STAT_CAP?.critDmg || 500) / 100;
 
   function heroWeapon(save) {
     const ref = save.equipment.mainHand;
@@ -338,6 +341,8 @@
       skillLevels: { ...(ms.character.skills || {}) }, queue, qi: 0,
       hp: Math.floor(ms.character.hp), mp: Math.floor(ms.character.mp), buffs: {}, stun: 0,
       turnNo: 0, cdUntil: {},                              // перезарядка навичок: id → з якого ходу героя знову доступна
+      roundNo: 0, cdRound: {},                             // перезарядка в раундах (cdRounds): id → з якого раунду бою знову доступна
+      martyrUsed: !!ms.martyrUsed,                         // «Мученицький вінець» уже спрацював у цьому проході лабіринту (maze.js)
       dual: dualOf(ms),
       lifesteal: (RPG.godsOrb ? (RPG.godsOrb(ms)?.lifestealPct || 0) : 0) + (runeB(ms).lifesteal || 0)   // Сфера Богів + руна Треба
         + (RPG.perunLifesteal ? RPG.perunLifesteal(ms) : 0),                                             // + Благословіння Перуна
@@ -480,6 +485,7 @@
         mult *= 1 - Math.min(sk.bloodPower, lost) / 100;
       }
     }
+    if (H.dmgCut) mult *= 1 - H.dmgCut / 100;          // «Покров» Єпископа — уся група, після захисту
     return mult < 1 ? Math.max(1, Math.round(dmg * mult)) : dmg;
   }
   const atkDownOf = E => (E.atkDown.turns > 0 ? E.atkDown.pct : 0);
@@ -492,7 +498,8 @@
     if (sk) {
       const lvl = H.skillLevels[action] || 0;
       const weaponOk = RPG.skillWeaponOk ? RPG.skillWeaponOk(sk, H.weapon.type) : sk.weapon === H.weapon.type;
-      const ready = (H.cdUntil?.[action] || 0) <= H.turnNo;          // не на перезарядці
+      const ready = (H.cdUntil?.[action] || 0) <= H.turnNo &&        // не на перезарядці (у ходах героя
+        (H.cdRound?.[action] || 0) <= (H.roundNo || 0);              //  і в раундах бою — cdRounds)
       if (lvl >= 1 && sk.kind !== "passive" && weaponOk && H.weapon.type && H.mp >= sk.mp && ready) {
         return { type: "skill", id: action, sk, lvl };
       }
@@ -530,15 +537,15 @@
     E.hp = Math.max(0, E.hp - dmg);
     const lh = leech(H, dmg);
     const rt = sk.magic ? "" : runeOnHit(H, E, dmg);
-    return { text: dmg + (crit ? " (крит)" : "") + (lh ? ` (+${lh} HP)` : "") + rt, crit };
+    return { text: dmg + (crit ? " (крит)" : "") + (lh ? ` (+${lh} HP)` : "") + rt, crit, dmg };
   }
 
   // Атакувальна навичка. pool — вороги поруч (для spread / splash), уже без заморожених
   function skillAttack(H, E, sk, lvl, pool = [E]) {
     const hits = sk.hits || 1;
     const log = new Map();          // ворог → рядки шкоди
-    let anyCrit = false;
-    const note = (T, r) => { if (!log.has(T)) log.set(T, []); log.get(T).push(r.text); anyCrit = anyCrit || r.crit; };
+    let anyCrit = false, dealt = 0;
+    const note = (T, r) => { if (!log.has(T)) log.set(T, []); log.get(T).push(r.text); anyCrit = anyCrit || r.crit; dealt += r.dmg || 0; };
     if (sk.spread) {
       // Удари по колу: ціль, наступний ворог, … і знову по колу (мертвих пропускаємо)
       const order = [E, ...pool.filter(T => T !== E)];
@@ -576,21 +583,42 @@
       E.frozen = FREEZE_TURNS;
       text += `, «${E.name}» скутий кригою на ${FREEZE_TURNS} ходи!`;
     }
-    return { who: "hero", text, crit: anyCrit };
+    return { who: "hero", text, crit: anyCrit, dealt };
   }
 
   // targets — кому дається посилення (за замовчуванням собі)
+  // Навички другої професії Жреця: power — атака / сила магії за професією цілі (classes.js → classPowerKind),
+  // regen — лікування % HP у кінці раунду (з «Силою навичок» того, хто наклав), revive — оберіг «Відродження».
+  // Такий самий бафф вищого рівня (від іншого героя) не перебивається слабшим.
   function castBuff(H, id, sk, lvl, targets = [H]) {
+    /** @type {Record<string, number>} */
     const effects = {};
     for (const [k, pair] of Object.entries(sk.effects)) effects[k] = RPG.skillValue(pair, lvl);
     const turns = RPG.skillTurns(lvl, sk);
-    for (const T of targets) T.buffs[id] = { effects: { ...effects }, turns };
-    const eff = Object.entries(effects).map(([k, v]) => {
+    const power = sk.power ? RPG.skillValue(sk.power, lvl) : 0;
+    const extra = {};
+    if (sk.regen) extra.regen = RPG.skillValue(sk.regen, lvl) * skillMul(H);
+    if (sk.revive) extra.revive = RPG.skillValue(sk.revive, lvl);
+    const got = targets.filter(T => !((T.buffs[id]?.lvl || 0) > lvl));
+    for (const T of got) {
+      const own = { ...effects };
+      if (power) {
+        const kind = RPG.classPowerKind ? RPG.classPowerKind(T.classId) : "attack";
+        if (kind !== "attack") own.magicPct = (own.magicPct || 0) + power;
+        if (kind !== "magic") own.attackPct = (own.attackPct || 0) + power;
+      }
+      T.buffs[id] = { effects: own, turns, lvl, ...extra };
+    }
+    const parts = Object.entries(effects).map(([k, v]) => {
       const unit = ["crit", "dodge"].includes(k) ? " п." : "%";
       return `${RPG.EFFECT_NAMES?.[k] || k} ${v > 0 ? "+" : ""}${v}${unit}`;
-    }).join(", ");
-    const who = targets.length === 1 && targets[0] === H ? "" : ` (${targets.map(T => T.name).join(", ")})`;
-    return { who: "hero", text: `${H.name} — «${sk.name}» (−${sk.mp} MP): ${eff}, ${turns} ходи${who}`, crit: false, sound: "skill:" + id };
+    });
+    if (power) parts.push(`атака або сила магії +${power}%`);
+    if (sk.regen) parts.push(`лікування ${Math.round(extra.regen * 100) / 100}% HP щораунду`);
+    if (sk.revive) parts.push(`оберіг: якщо загине — встане з ${extra.revive}% HP і MP`);
+    const time = sk.cdRounds && RPG.roundsText ? RPG.roundsText(turns) : `${turns} ходи`;
+    const who = !got.length ? " — на всіх уже діє сильніше" : got.length === 1 && got[0] === H ? "" : ` (${got.map(T => T.name).join(", ")})`;
+    return { who: "hero", text: `${H.name} — «${sk.name}» (−${sk.mp} MP): ${parts.join(", ")}, ${time}${who}`, crit: false, sound: "skill:" + id };
   }
 
   // Лікування: targets — кого лікувати (за замовчуванням себе). Кожен отримує % від СВОГО макс. HP
@@ -776,6 +804,17 @@
     const foeSpread = givenOk ? (given.spread || null) : foePos.spread;
     heroes.forEach((h, i) => { h.pos = { ...heroPos[i] }; h.idx = i; });
     applyGroupPassives(heroes);
+    // «Покров» Єпископа (dmgCut): уся шкода по групі менша на %, кілька Покровів — діє найсильніший (heroTakes)
+    const bestPassive = (field, who = heroes) => {
+      let v = 0, from = null;
+      for (const H of who) for (const [id, lvl] of Object.entries(H.skillLevels)) {
+        const sk = RPG.SKILLS?.[id];
+        if (sk?.kind === "passive" && sk[field] && lvl >= 1 && RPG.skillValue(sk[field], lvl) > v) { v = RPG.skillValue(sk[field], lvl); from = H; }
+      }
+      return { v, from };
+    };
+    const cut = bestPassive("dmgCut").v;
+    if (cut) for (const H of heroes) H.dmgCut = cut;
     foes.forEach((f, i) => { f.pos = { ...foePos[i] }; f.idx = i; });
     // opts.asleep — true (усі) або [true/false] для кожного ворога: сплячий не ходить, доки герой не зайде в його зону
     //   або доки когось із зони не атакують (тоді прокидається вся зона — f.zone, клітинка карти)
@@ -981,10 +1020,18 @@
           .sort((x, y) => y.n - x.n || (x.a === H ? -1 : 0))[0];
         if (ally) { targets = [ally.a]; cur.target = ally.a; }
       }
+      else if (sk.area === "group") targets = groupOf(H);
+      else if (sk.area === "revive") {
+        const T = reviveTarget(H, act);
+        if (!T) return false;
+        targets = [T]; cur.target = T;
+      }
       H.mp -= sk.mp;
       H.qi++;
+      startCdRounds(H, act);
       push(castBuff(H, act.id, sk, act.lvl, targets));
       if (sk.shadow) shadowStrike(H, act);
+      return true;
     }
 
     // «Тінь» розбійника: за спину найслабшого ворога (до 3 кл.) і отруйний удар
@@ -1039,6 +1086,64 @@
       }
     }
 
+    // ---------- Друга професія Жреця: порятунок від загибелі ----------
+    // Герой H щойно впав (hp 0): спершу оберіг «Відродження» (бафф revive), далі «Мученицький вінець» (свій, раз за прохід:
+    // локації чи данжу, хоч скільки там боїв — рішення 2026-12-07; maze.js переносить martyrUsed між зонами).
+    // Встає на тій самій клітинці; загибеллю не вважається (у підсумку бою він живий). Хелла (finish) — не рятує.
+    function saveFromDeath(H) {
+      const rid = Object.keys(H.buffs).find(id => H.buffs[id].revive);
+      let pct = 0, why = "";
+      if (rid) {
+        pct = H.buffs[rid].revive;
+        why = `«${RPG.SKILLS[rid]?.name || rid}»`;
+        delete H.buffs[rid];
+      } else if (!H.martyrUsed) {
+        const m = Object.entries(H.skillLevels).find(([id, l]) => l >= 1 && RPG.SKILLS?.[id]?.martyr);
+        if (!m) return false;
+        H.martyrUsed = true;
+        pct = RPG.skillValue(RPG.SKILLS[m[0]].martyr, m[1]);
+        why = `«${RPG.SKILLS[m[0]].name}»`;
+      } else return false;
+      H.hp = Math.max(1, Math.round(H.base.hp * pct / 100));
+      if (rid) H.mp = Math.max(H.mp, Math.round(H.base.mp * pct / 100));
+      H.stun = 0;
+      push({ who: "info", text: `${H.name} падає, але знову встає — ${why}: ${H.hp} HP${rid ? `, ${Math.round(H.mp)} MP` : ""}`,
+             actor: null, target: ref(H), heal: true, sound: "heal" });
+      return true;
+    }
+    // «Ангел-хранитель» Єпископа: раз за бій кожен союзник, у якого після удару лишилось < 25% HP, одразу лікується.
+    // Лише поки живий хтось із цією навичкою (найсильніша з них; лікування — з його «Силою навичок»)
+    const ANGEL_BELOW = 0.25;
+    function guardianAngel(H) {
+      if (H.angelUsed || H.hp <= 0 || H.hp >= H.base.hp * ANGEL_BELOW) return;
+      const { v, from } = bestPassive("angel", heroes.filter(a => a.hp > 0));
+      if (!v) return;
+      H.angelUsed = true;
+      const before = H.hp;
+      H.hp = Math.min(H.base.hp, H.hp + Math.round(H.base.hp * v / 100 * skillMul(from)));
+      push({ who: "info", text: `«${RPG.SKILLS.bishop_angel?.name || "Ангел-хранитель"}» (${from.name}) береже ${H.name}: +${H.hp - before} HP`,
+             actor: null, target: ref(H), heal: true, sound: "heal" });
+    }
+    // «Відродження»: кому вішати оберіг — лише іншим героям, не собі (рішення 2026-12-07: соло Патріарх на собі
+    // перемагав 98% босів світів 8–9; себе він рятує «Мученицьким вінцем»). Кого б'є найбільше ворогів; якщо таких
+    // кілька або нікого не б'ють — ведучому групи (перший у групі), далі — найменше HP (частка). Лише ті, хто в бою,
+    // живий, у ланцюжку обзору (лабіринт) і ще без цього оберегу. null — нікому (соло — навичка пропускається)
+    function reviveTarget(H, act) {
+      const chain = chainOf(H);
+      const cand = aliveH().filter(T => T !== H && !T.buffs[act.id] && (!chain || chain.has(T)));
+      if (!cand.length) return null;
+      const n = new Map(cand.map(T => [T, attackersOf(T)]));
+      const top = Math.max(...n.values());
+      const most = cand.filter(T => n.get(T) === top);
+      if (top > 0 && most.length === 1) return most[0];
+      if (cand.includes(heroes[0])) return heroes[0];
+      return (top > 0 ? most : cand).sort(byWound)[0];
+    }
+    // Бафф на всю групу (area "group"): усі в бою, у лабіринті — ланцюжок обзору
+    const groupOf = H => { const chain = chainOf(H); return aliveH().filter(a => !chain || chain.has(a)); };
+    // Перезарядка в раундах (cdRounds) — від раунду застосування
+    const startCdRounds = (H, act) => { if (act.sk.cdRounds) H.cdRound[act.id] = H.roundNo + RPG.skillCdRounds(act.sk, act.lvl); };
+
     // --- Хід героя ---
     // Прокляття Шамана потойбіччя (kind: "curse"): кривавий ланцюг по площі / зелене полум'я на 3 ворогів
     function castCurse(H, act, target) {
@@ -1084,6 +1189,7 @@
           if (heroHeal(H, a) === "skip") { H.qi++; continue; }
           return;
         }
+        if (a.type === "skill" && a.sk.area === "revive" && !reviveTarget(H, a)) { H.qi++; continue; }   // оберіг уже на всіх
         act = a;
         break;
       }
@@ -1102,6 +1208,7 @@
       H.qi++;
       const before = new Set(aliveE());
       if (act.type === "skill" && act.sk.cooldown) H.cdUntil[act.id] = H.turnNo + act.sk.cooldown + 1;
+      if (act.type === "skill") startCdRounds(H, act);
       if (act.type === "skill" && act.sk.kind === "curse") {
         H.mp -= act.sk.mp;
         push(Object.assign(castCurse(H, act, target), { sound: "dark" }));
@@ -1113,7 +1220,18 @@
         const pool = sk.spread === "adjacent" ? targetE().filter(T => dist(H, T) <= 1)
           : (sk.spread === "target" || sk.splash) ? targetE().filter(T => dist(target, T) <= (sk.splash || 1))
           : [target];
-        push(Object.assign(skillAttack(H, target, sk, act.lvl, pool), { sound: "skill:" + act.id }));
+        const ev = skillAttack(H, target, sk, act.lvl, pool);
+        if (sk.healShare && ev.dealt > 0) {
+          // «Кара й милість»: частка завданої шкоди лікує найпораненішого союзника (у лабіринті — з ланцюжка обзору)
+          const W = groupOf(H).filter(hurt).sort(byWound)[0];
+          if (W) {
+            const before = W.hp;
+            W.hp = Math.min(W.base.hp, W.hp + Math.round(ev.dealt * sk.healShare / 100));
+            ev.text += `; милість: ${W === H ? "собі" : W.name} +${W.hp - before} HP`;
+          }
+        }
+        delete ev.dealt;
+        push(Object.assign(ev, { sound: "skill:" + act.id }));
       }
       else if (act.type === "spell") push(spellAttack(H, target));
       else push(basicAttack(H, target));
@@ -1153,7 +1271,8 @@
       const hit = (H, ev) => {
         cur.target = H;
         push(ev);
-        if (H.hp <= 0 && multi && aliveH().length) push({ who: "info", text: `${H.name} падає без сил…` });
+        if (H.hp <= 0) { if (!saveFromDeath(H) && multi && aliveH().length) push({ who: "info", text: `${H.name} падає без сил…` }); }
+        else guardianAngel(H);
       };
 
       // Хілер (data/enemies.js → role: "healer"): кожен 3-й свій хід лікує найпораненішого монстра групи (і себе)
@@ -1230,6 +1349,7 @@
     // Один раунд бою
     function runRound() {
       round++;
+      for (const h of heroes) h.roundNo = round;
       push({ who: "round", text: `Раунд ${round} · до найближчого ворога ${minDist()} кл.` });
       const acted = new Set();
       roundActed = acted;
@@ -1275,6 +1395,21 @@
         if (dh > 0) { E.hp = Math.min(st.hp, E.hp + dh); E.rgHp -= dh; }
         if (dm > 0) { E.mp = Math.min(st.mp || 0, E.mp + dm); E.rgMp -= dm; }
       }
+      // Лікування бафами (regen — «Піднесення» Єпископа): у кінці раунду, поки бафф висить
+      if (going()) {
+        const healed = new Map();                  // id бафа → ["Ім'я +N HP"]
+        for (const h of heroes) {
+          if (h.hp <= 0 || h.away) continue;
+          for (const [id, b] of Object.entries(h.buffs)) {
+            if (!b.regen || h.hp >= h.base.hp) continue;
+            const before = h.hp;
+            h.hp = Math.min(h.base.hp, h.hp + Math.round(h.base.hp * b.regen / 100));
+            if (!healed.has(id)) healed.set(id, []);
+            healed.get(id).push(`${h.name} +${h.hp - before} HP`);
+          }
+        }
+        for (const [id, list] of healed) push({ who: "info", text: `«${RPG.SKILLS[id]?.name || id}» лікує: ${list.join(", ")}`, actor: null, target: null, heal: true });
+      }
       // Кінець раунду — бафи й послаблення слабшають; лікар, що так і не дочекався, перестає чекати
       for (const h of heroes) {
         delete h.healWait;
@@ -1309,7 +1444,7 @@
 
       return {
         win, draw, hel, rounds: round, events,
-        heroes: heroes.map(h => ({ hp: h.hp, mp: h.mp, dead: h.hp <= 0 })),
+        heroes: heroes.map(h => ({ hp: h.hp, mp: h.mp, dead: h.hp <= 0, ...(h.martyrUsed ? { martyrUsed: true } : {}) })),
         enemies: foes.map(f => ({ id: f.id, champion: f.champion, name: f.enemy.name, exp: f.enemy.exp,
                                   maxHp: f.enemy.stats.hp, maxMp: f.enemy.stats.mp || 0 })),   // (bestiary.js — здоров'я й мана в боях)
         enemyIds: foes.map(f => f.id),

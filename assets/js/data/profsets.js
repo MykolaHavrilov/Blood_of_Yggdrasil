@@ -334,7 +334,7 @@
     return !!save.story?.blueprints?.[itemId];
   }
   // Чи є в групі герой цієї професії (для секретних креслень)
-  const partyHas = (save, cls) => (RPG.partyMembers ? RPG.partyMembers(save) : [save]).some(ms => ms.character?.classId === cls);
+  const partyHas = (save, cls) => (RPG.partyMembers ? RPG.partyMembers(save) : [save]).some(ms => ms.character && (RPG.classIs ? RPG.classIs(ms.character.classId, cls) : ms.character.classId === cls));   // друга професія — теж
   // Вивчити креслення з інвентаря
   function learnBlueprint(save, bpId) {
     const bp = RPG.ITEMS[bpId];

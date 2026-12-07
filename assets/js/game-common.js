@@ -1596,9 +1596,10 @@
       const at = g.secret ? A.ask : A.prof[p++];
       if (!at) return null;                                   // точок менше, ніж професій — показати схему без картинки
       nodes.push(Object.assign(node("prof", id, g, at), { ask: !!g.secret }));
+      const kids = RPG.childClasses(id);                     // друга професія, що вже є в грі, — на місці закритого вузла
       for (let k = 0; k < RPG.CLASS_TREE_NEXT; k++) {
         if (!A.next[n]) return null;
-        nodes.push(node("next", id, g, A.next[n++]));
+        nodes.push(kids[k] ? node("prof2", kids[k], g, A.next[n++]) : node("next", id, g, A.next[n++]));
       }
     }
     return { W: A.W, H: A.H, nodes, lines: [], labels: groupId !== "all", art: RPG.asset(`assets/images/ui/${A.img}.webp`) };
@@ -1629,9 +1630,10 @@
         const [x, y] = at(116, a), [fx, fy] = at(146, a);
         nodes.push({ kind: "prof", id: s.id, group: s.g, x, y, size: 32 });
         lines.push({ from: [C, C], to: [x, y], secret: s.g.secret }, { from: [x, y], to: [fx, fy], locked: true });
+        const kids = RPG.childClasses(s.id);
         for (let k = 0; k < N; k++) {
           const [cx, cy] = at(172, a + spread(k, deg1 * 0.5));
-          nodes.push({ kind: "next", id: s.id, x: cx, y: cy, size: 20 });
+          nodes.push(kids[k] ? { kind: "prof2", id: kids[k], group: s.g, x: cx, y: cy, size: 20 } : { kind: "next", id: s.id, x: cx, y: cy, size: 20 });
           lines.push({ from: [fx, fy], to: [cx, cy], locked: true });
         }
       }
@@ -1644,9 +1646,10 @@
       const x = (i + 0.5) * col;
       nodes.push({ kind: "prof", id, group: g, x, y: 196, size: 44 });
       lines.push({ from: [W / 2, 52], to: [x, 196], secret: g.secret }, { from: [x, 196], to: [x, 272], locked: true });
+      const kids = RPG.childClasses(id);
       for (let k = 0; k < N; k++) {
         const cx = x + spread(k, Math.min(72, col / 2));
-        nodes.push({ kind: "next", id, x: cx, y: 340, size: 28 });
+        nodes.push(kids[k] ? { kind: "prof2", id: kids[k], group: g, x: cx, y: 340, size: 28 } : { kind: "next", id, x: cx, y: 340, size: 28 });
         lines.push({ from: [x, 272], to: [cx, 340], locked: true });
       }
     });
@@ -1667,12 +1670,19 @@
       p.append(el("span", null, "Вкладені очки атрибутів:"));
       Object.entries(req.attrs || {}).forEach(([k, v], i) => p.append(i ? ", " : " ", el("span", null, RPG.ATTRS[k]), ` ${v}`));
       out.push(p);
+    } else if (req?.quest === "second") {
+      out.push(`Як отримати: на ${req.level} рівні професії «${RPG.getClass(req.from[0]).name}» — квести другої професії й обмін знаків в Ульфа Сто Клинків (готуються).`);
     } else if (req?.quest === "shaman") {
       out.push(`Як отримати: секретний квест «Шлях відреченого» — обряд на ${req.level} рівні Селянина.`);
     }
     if (req && node.id !== state.current && !state.had(node.id)) {
       // Чи підходить професія цьому героєві (сірий вузол на древі — не підходить)
-      if (!req.from.includes(state.classId)) out.push(el("p", "ct-fit is-no", "Вашому героєві недоступна: цю професію обирають із Селянина."));
+      if (req.quest === "second") out.push(state.fits(node.id)
+        ? el("p", "ct-fit is-yes", `Вашому героєві підходить: відкривається з ${req.level} рівня.`)
+        : RPG.classIs(state.classId, req.from[0])      // уже на сусідній гілці (Патріарх дивиться на Єпископа)
+          ? el("p", "ct-fit is-no", `Вашому героєві недоступна: гілку другої професії обирають один раз — ваш герой уже «${RPG.getClass(state.classId).name}».`)
+          : el("p", "ct-fit is-no", `Вашому героєві недоступна: цю професію обирає лише ${RPG.getClass(req.from[0]).name.toLowerCase()}.`));
+      else if (!req.from.includes(state.classId)) out.push(el("p", "ct-fit is-no", "Вашому героєві недоступна: цю професію обирають із Селянина."));
       else {
         const lack = RPG.professionLack(state.save, node.id);
         if (!Object.keys(lack).length) out.push(el("p", "ct-fit is-yes", "Вашому героєві підходить: вкладених очок атрибутів досить."));
@@ -1694,7 +1704,7 @@
   function showClassTree(save, groupId = "all") {
     const state = RPG.classTreeState(save);
     for (const A of Object.values(CLASS_TREE_ART)) new Image().src = RPG.asset(`assets/images/ui/${A.img}.webp`);   // щоб при перемиканні не блимало
-    const had =new Set((save.character.classHistory || []).map(h => h.classId));
+    const had = { has: id => id !== state.current && state.had(id) };   // пройдені професії (гілка — і батьківська)
     const { dlg, closeBtn } = noticeDialog("class-tree-dialog");
     const tabs = el("div", "class-tree-tabs");
     const field = el("div", "class-tree-field");
@@ -1740,7 +1750,8 @@
         if (node.kind !== "next" && known) b.style.setProperty("--ct-color", RPG.getClass(node.id).color || "#b9a26a");
         if (node.kind !== "next" && node.id === state.current) b.classList.add("is-current");
         else if (node.kind !== "next" && had.has(node.id)) b.classList.add("is-passed");
-        if (node.kind === "prof" && known && !state.fits(node.id)) { b.classList.add("is-unfit"); b.style.setProperty("--ct-color", "#6b6f78"); }   // героєві не підходить — сіра
+        if (node.kind === "prof2") b.classList.add("ct-prof");
+        if ((node.kind === "prof" || node.kind === "prof2") && known && !state.fits(node.id)) { b.classList.add("is-unfit"); b.style.setProperty("--ct-color", "#6b6f78"); }   // героєві не підходить — сіра
         // На картинці замки й «?» уже намальовані — поверх лише значок професії
         if (node.kind === "next") { if (!L.art) b.append(el("span", "ct-lock", "🔒")); }
         else if (!known) { b.classList.add("is-unknown"); if (!L.art) b.append(el("span", "ct-ask", "?")); }
@@ -1751,7 +1762,7 @@
         b.addEventListener("click", () => showInfo(node));
         field.append(b);
         if (L.labels && node.kind !== "next") {
-          const lab = el("span", "ct-label" + (node.kind === "prof" && known && !state.fits(node.id) ? " is-unfit" : ""), known ? RPG.getClass(node.id).name : "?");
+          const lab = el("span", "ct-label" + ((node.kind === "prof" || node.kind === "prof2") && known && !state.fits(node.id) ? " is-unfit" : ""), known ? RPG.getClass(node.id).name : "?");
           Object.assign(lab.style, { left: pct(node.x, L.W), top: pct(node.y + node.size / 2 + L.H * 0.012, L.H) });
           field.append(lab);
         }
