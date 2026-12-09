@@ -348,7 +348,7 @@
         + (RPG.perunLifesteal ? RPG.perunLifesteal(ms) : 0),                                             // + Благословіння Перуна
       rb: runeB(ms),                                     // бойові ефекти рун (data/runes.js → runeTotals().battle)
       weaponEl: weaponElementOf(ms),                     // стихія зброї (ref.el) — для фізичних ударів і «Іскри»
-      armorEl: armorElementsOf(ms),                      // частки стихій броні (етап 2) — захист від ударів ворогів стихій
+      resist: heroResists(ms),                           // опір стихіям у % (броня й щит зі стихією) — захист від ударів ворогів стихій
       pos: { r: 1, c: 2 }
     };
   }
@@ -358,26 +358,26 @@
   // Множник — по стихії цілі (стихія локації ворога). Шкода з часом: підпал — вогонь, кровотеча — темрява (рахується при накладенні),
   // отрута — без стихії. Удари ворогів по героях — без змін, доки броня не отримає стихій (етап 2).
   const weaponElementOf = ms => { const ref = ms.equipment?.mainHand; const el = ref && typeof ref === "object" ? ref.el : null; return RPG.ELEMENTS?.[el] ? el : null; };
-  const elemMul = (att, E) => (att && RPG.elementMult ? RPG.elementMult(att, E.element) : 1);
+  const elemMul = (att, E) => (att && RPG.elementVsFoe ? RPG.elementVsFoe(att, E.element) : 1);   // таблиця × опір ворога
   const elemNote = (att, m) => { const p = Math.round(Math.abs(m - 1) * 100); return !p || !att || !RPG.ELEMENTS?.[att] ? "" : ` (${RPG.ELEMENTS[att].name.toLowerCase()} ${m > 1 ? "+" : "−"}${p}%)`; };
   const skillEl = (H, sk) => (RPG.skillElementOf ? RPG.skillElementOf(sk) : null) || H.weaponEl || null;
-  // Етап 2: стихії броні. Частка стихії = речей броні цієї стихії / вдягнених речей броні (голова, тулуб, ноги, руки, взуття
-  // і щит у лівій руці), але ділиться щонайменше на 5 — без повного набору решта частки без стихії
+  // Опір героя стихіям (data/enemies.js → ELEMENT_RES): старт −50% кожній; кожна річ броні (голова, тулуб, ноги, руки, взуття)
+  // і щит у лівій руці зі стихією X — +50% до опору X; межа +200%. Повертає { стихія: опір у % } для всіх стихій
   const ARMOR_EL_SLOTS = ["head", "chest", "legs", "hands", "feet"];
-  function armorElementsOf(ms) {
+  function heroResists(ms) {
+    const RES = RPG.ELEMENT_RES || { start: -50, perPiece: 50, max: 200 };
+    const out = {};
+    for (const el of Object.keys(RPG.ELEMENTS || {})) out[el] = RES.start;
     const eq = ms.equipment || {};
-    const worn = ARMOR_EL_SLOTS.map(s => eq[s]).filter(Boolean);
+    const worn = ARMOR_EL_SLOTS.map(sl => eq[sl]).filter(Boolean);
     if (eq.offHand && RPG.ITEMS[RPG.refId(eq.offHand)]?.type === "shield") worn.push(eq.offHand);
-    const n = Math.max(ARMOR_EL_SLOTS.length, worn.length), out = {};
-    for (const r of worn) { const el = r && typeof r === "object" ? r.el : null; if (RPG.ELEMENTS?.[el]) out[el] = (out[el] || 0) + 1 / n; }
+    for (const r of worn) { const el = r && typeof r === "object" ? r.el : null; if (el in out) out[el] = Math.min(RES.max, out[el] + RES.perPiece); }
     return out;
   }
-  // Удар ворога стихії E.element по героєві: 1 + Σ частка стихії броні × (elementMult(стихія ворога, стихія броні) − 1)
+  // Удар ворога стихії E.element по героєві: лише опір героя цій стихії (таблиця стихій тут не діє); ворог без стихії — 1
   function heroElemTake(H, E) {
-    if (!E.element || !RPG.elementMult) return 1;
-    let m = 1;
-    for (const [el, share] of Object.entries(H.armorEl || {})) m += share * (RPG.elementMult(E.element, el) - 1);
-    return Math.max(0, m);
+    if (!E.element || !RPG.resistMult || !H.resist) return 1;
+    return RPG.resistMult(H.resist[E.element] ?? -50);
   }
   // ---------- Руни в бою ----------
   // Після влучання героя: оглушення (Турісаз), підпал (Кеназ), прокляття (Чорнобог). Повертає текст для журналу
@@ -1661,8 +1661,8 @@
     return specs;
   }
 
-  // Стихії героя для сторінки «Персонаж»: { weapon: стихія зброї | null, armor: { стихія: частка 0…1 } }
-  const heroElements = ms => ({ weapon: weaponElementOf(ms), armor: armorElementsOf(ms) });
+  // Стихії героя для сторінки «Персонаж»: { weapon: стихія зброї | null, resist: { стихія: опір у % } }
+  const heroElements = ms => ({ weapon: weaponElementOf(ms), resist: heroResists(ms) });
   Object.assign(RPG, { heroElements, simulateBattle, simulatePartyBattle, createBattle, HERO_VISION, ENEMY_VISION, visionOf, rollEnemyGroup, enemyGroupCap, enemyGroupRange, roundSchedule, speedBand, SPEED_BANDS, BATTLE_START_DISTANCE: START_DISTANCE, BATTLE_MAX_TURNS: MAX_TURNS, BATTLE_MAX_ROUNDS: MAX_ROUNDS,
     BATTLE_FIELD: FIELD, placeHeroes, placeFoes, placeFoesLocal, fieldPos, zoneCells, randomCorner, oppositeCorner,
     makeObstacles, hasSight, OBSTACLE_KINDS, placeFoesFree, cellDist, inHeroZone: inZone });

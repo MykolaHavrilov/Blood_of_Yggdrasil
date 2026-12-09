@@ -7283,6 +7283,20 @@ const ENEMIES = {
     if (!isFour(att) && !isFour(def)) return 1 + R.lightDark / 100;
     return 1 + (isFour(att) ? R.fourOver : R.overFour) / 100;
   }
+  // ---------- Опір стихіям (рішення користувача 2026-12-09, після етапу 2) ----------
+  // У кожного героя на старті −50% опору кожній стихії; кожна річ броні або щит стихії X — ще +50% до опору X; межа +200%.
+  // Вороги: своїй стихії +100%, решті −50% (ворог без стихії — −50% усім). Опір → множник шкоди від удару цієї стихії
+  // (resistMult): −50% → +50% шкоди, 0% → +33%, +100% → звичайна шкода, +200% → −50% (між точками — рівно).
+  // Удари ворогів по героях — лише опір героя (таблиця ELEMENT_RULES не діє); удари героїв по ворогах — таблиця × опір ворога.
+  const ELEMENT_RES = { start: -50, perPiece: 50, max: 200, foeOwn: 100, foeOther: -50 };
+  function resistMult(r) {
+    const R = Math.max(ELEMENT_RES.start, Math.min(ELEMENT_RES.max, r));
+    return R <= 100 ? 1 + (100 - R) / 300 : 1 - (R - 100) / 200;
+  }
+  // Опір ворога зі стихією foeEl до стихії удару att
+  const foeResist = (att, foeEl) => (att && att === foeEl ? ELEMENT_RES.foeOwn : ELEMENT_RES.foeOther);
+  // Повний множник удару героя стихії att по ворогу стихії foeEl: таблиця × опір ворога (удар без стихії — 1)
+  const elementVsFoe = (att, foeEl) => (att && ELEMENTS[att] ? elementMult(att, foeEl) * resistMult(foeResist(att, foeEl)) : 1);
   // Стихія світу (region) і бойові локації зі своєю стихією (таблиця, погоджена користувачем 2026-12-09)
   const REGION_ELEMENT = { start: null, dark: "dark", alf: "light", van: "water", svart: "earth", jot: "water", musp: "fire", asg: "dark", nifl: "dark" };
   const LOCATION_ELEMENT = {
@@ -7325,7 +7339,7 @@ const ENEMIES = {
   function elementHint(el) {
     if (!ELEMENTS[el]) return "";
     const pct = m => `${m > 1 ? "+" : "−"}${Math.round(Math.abs(m - 1) * 100)}%`;
-    const by = Object.keys(ELEMENTS).map(a => [a, elementMult(a, el)]).filter(([, m]) => m !== 1);
+    const by = Object.keys(ELEMENTS).map(a => [a, elementVsFoe(a, el)]).filter(([, m]) => Math.abs(m - 1) > 0.005);
     const name = a => ELEMENTS[a].name.toLowerCase();
     const strong = by.filter(([, m]) => m > 1).map(([a, m]) => `${name(a)} ${pct(m)}`);
     const weak = by.filter(([, m]) => m < 1).map(([a, m]) => `${name(a)} ${pct(m)}`);
@@ -7337,6 +7351,7 @@ const ENEMIES = {
     ENEMIES, LOCATIONS, DUNGEONS, DEFAULT_LOCATION, RESPAWN_LOCATION, GUILD_SHOP, isAlfheimOpen, isVanaheimOpen, isSvartalfheimOpen, isJotunheimOpen, isMuspelheimOpen, isAsgardOpen, isNiflheimOpen, HEL_ESCAPE_BOSS, HEL_ESCAPE_TEXT, GAME_END_BOSS, ENDING, DARK_LOC_MAT,
     CHAMPION, rollChampion, rollChampionDrop, championBounty,
     getEnemy, enemyExp, enemySpriteStyle, getLocation, isCombatLocation, canEnterLocation, pickEnemy, rollLoot, isCraftOnlyEnemy, enemyRegions,
-    ELEMENTS, ELEMENT_RULES, elementMult, REGION_ELEMENT, LOCATION_ELEMENT, locationElement, enemyElement, elementHint
+    ELEMENTS, ELEMENT_RULES, elementMult, REGION_ELEMENT, LOCATION_ELEMENT, locationElement, enemyElement, elementHint,
+    ELEMENT_RES, resistMult, foeResist, elementVsFoe
   });
 })(window.RPG);

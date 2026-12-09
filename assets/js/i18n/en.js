@@ -4513,7 +4513,8 @@ RPG.I18N.en = {
 "темрява": "darkness",
 "Стихія зброї": "Weapon element",
 "Стихії броні": "Armor elements",
-"Стихія: немає": "Element: none"
+"Стихія: немає": "Element: none",
+"Опір стихіям": "Elemental resistance"
 },
 "patterns": [
 [
@@ -4524,11 +4525,11 @@ RPG.I18N.en = {
 " — удари цієї стихії"
 ],
 [
-" — захист цієї стихії \\(частка броні\\)",
-" — defense of this element (share of the armor)",
+" — опір цій стихії \\+(\\d+)%",
+" — resistance to this element +$1%",
 0,
 0,
-" — захист цієї стихії"
+" — опір цій стихії"
 ],
 [
 "(🔥|⛰|💧|🌪|☀|🌑) (Вогонь|Земля|Вода|Вітер|Світло|Темрява)",

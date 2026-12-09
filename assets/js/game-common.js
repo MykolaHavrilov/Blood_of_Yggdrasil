@@ -2071,7 +2071,7 @@
     if (RPG.canHaveElement?.(id)) {
       const E = RPG.ELEMENTS?.[ref && typeof ref === "object" ? ref.el : null];
       box.append(el("div", "tip-element" + (E ? "" : " is-empty"), E
-        ? `${E.icon} Стихія: ${E.name} — ${item.type === "weapon" ? "удари цієї стихії" : "захист цієї стихії (частка броні)"}`
+        ? `${E.icon} Стихія: ${E.name} — ${item.type === "weapon" ? "удари цієї стихії" : `опір цій стихії +${RPG.ELEMENT_RES?.perPiece ?? 50}%`}`
         : "Стихія: немає"));
     }
     // Гнізда під руни (після прочитання книги рун)
