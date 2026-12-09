@@ -165,6 +165,11 @@
           if (book) row.append(button("Книга «Небесна кузня»", "wf wf-secondary", () => showForgeBook(save)));
           fg.append(row);
         }
+        // Зачарування стихією — у будь-якій збудованій кузні, без професії, книги й знарядь (craft.js → enchantItem)
+        const er = el("div", "row forge-open-row enchant-open-row");
+        er.append(button("Зачарувати стихією", "wf wf-button", () => showEnchant()),
+          el("small", "enchant-open-note", "Зброя б'є стихією, броня й щит дають опір їй. Ціна — золото й есенції стихії."));
+        fg.append(er);
       }
       box.append(fg);
       // Бібліотека: усі знайдені за сюжетом і куплені книги (data/books.js → LIBRARY)
@@ -479,7 +484,8 @@
       const drawDis = () => {
         const list = el("div", "stack forge-list");
         list.append(el("p", "forge-why", "Розбір повертає частину матеріалів рецепта: зламана річ — 25%, звичайна — 40%, магічна — 50% + 1 магічний матеріал, " +
-          "епічна — 60% + 1 епічний, легендарна — 70% + Небесна іскра. Досвід — за кожен матеріал: 1 / 3 / 8 / 25. Руни з гнізд коваль спершу виймає — вони тріскаються й повертаються зламаними. Розбираються лише речі з інвентаря — рецепт не потрібен; вдягнені спершу зніміть, зі скринь — заберіть в інвентар."));
+          "епічна — 60% + 1 епічний, легендарна — 70% + Небесна іскра. Досвід — за кожен матеріал: 1 / 3 / 8 / 25. Руни з гнізд коваль спершу виймає — вони тріскаються й повертаються зламаними. " +
+          "Річ зі стихією лишає ще й есенції цієї стихії: 1, епічна — 2, легендарна — 3. Розбираються лише речі з інвентаря — рецепт не потрібен; вдягнені спершу зніміть, зі скринь — заберіть в інвентар."));
         const ready = RPG.craftForgeReady(save);
         if (!ready.ok) list.append(el("small", "forge-why", ready.reason));
         // «Розібрати все» — усе з відкритим замком; що не влізло (немає місця для матеріалів) — лишається
@@ -519,6 +525,7 @@
           const runeN = {};                                        // руни з гнізд — зламаними, однакові разом
           for (const id of info.runes) runeN[id] = (runeN[id] || 0) + 1;
           for (const [id, q] of Object.entries(runeN)) mats.append(el("span", "forge-mat is-ok forge-rune", `${RPG.ITEMS[id].name} ×${q}`));
+          if (info.essence) mats.append(el("span", "forge-mat is-ok", `${RPG.ITEMS[info.essence[0]].name} ×${info.essence[1]}`));
           mats.append(el("span", "forge-mat", `+${info.exp} досвіду`));
           row.append(mats);
           const asking = disConfirm === index;
@@ -539,6 +546,111 @@
           list.append(row);
         });
         if (!any) list.append(el("p", "house-soon", "В інвентарі немає речей, які можна розібрати. Розбираються зброя, щити, броня й прикраси, що лежать в інвентарі (не в скринях)."));
+        dlg.append(list);
+      };
+      document.body.append(dlg);
+      draw();
+      dlg.showModal();
+    }
+
+    // ---------- Зачарування стихією (craft.js → enchantTargets / enchantInfo / enchantItem; стихії, етап 3 — v0.9.54) ----------
+    // Кузня власного дому або Кузня Гільдії ремісників. Угорі — шість стихій з кількістю есенцій (вибір стихії),
+    // нижче — речі: «Інвентар» і вдягнене на кожному герої групи. Порожнє поле — «Зачарувати»; інша стихія —
+    // «Перезаписати» (друге натискання підтверджує); та сама стихія — кнопка вимкнена.
+    let enchEl = null, enchWho = -1, enchResult = null, enchConfirm = null;
+    const elemLabel = e => `${RPG.ELEMENTS[e].icon} ${RPG.ELEMENTS[e].name}`;
+    const signPct = r => `${r > 0 ? "+" : r < 0 ? "−" : ""}${Math.abs(r)}%`;
+    function showEnchant() {
+      document.querySelector(".enchant-dialog")?.remove();
+      const { dlg, closeBtn } = noticeDialog("forge-dialog enchant-dialog", () => { enchResult = null; enchConfirm = null; renderAll(); });
+      const draw = () => {
+        const top = dlg.scrollTop;
+        queueMicrotask(() => { dlg.scrollTop = top; });
+        dlg.innerHTML = "";
+        const where = RPG.enchantPlace(save);
+        dlg.append(closeBtn("Закрити"), el("h3", null, where.guild ? "Зачарування стихією — Кузня Гільдії ремісників" : "Зачарування стихією"));
+        const G7 = RPG.ENCHANT.gold, N7 = RPG.ENCHANT.essences;
+        dlg.append(el("p", "enchant-about", `Одне поле стихії на зброї, щиті чи речі броні: зброя б'є цією стихією, броня й щит дають +${RPG.ELEMENT_RES?.perPiece ?? 50}% опору їй. ` +
+          "Порожнє поле — заповнити, зайняте — перезаписати: стара стихія зникне. " +
+          `Ціна — за тіром речі: ${fmtNum(G7[0])}–${fmtNum(G7.at(-1))} золота (тір 1–7) і ${N7[0]}–${N7.at(-1)} есенцій обраної стихії.`));
+        dlg.append(el("p", "enchant-about is-dim", `Есенції падають з ворогів своєї стихії (${Math.round(RPG.ESSENCE_DROP.normal.chance * 100)}%, боси — ${RPG.ESSENCE_DROP.boss.qty[0]}–${RPG.ESSENCE_DROP.boss.qty[1]} шт.) ` +
+          "і лишаються після розбору речі зі стихією."));
+        if (!where.ok) dlg.append(el("p", "forge-why", where.reason));
+        dlg.append(el("p", "forge-mastery", `Золото: ${fmtNum(save.character.gold)}`));
+        if (enchResult) dlg.append(el("p", "forge-result" + (enchResult.error ? " is-error" : ""), enchResult.text));
+        // Вибір стихії: значок, назва, скільки есенцій є (інвентар + скрині для матеріалів цього дому)
+        const have = e => RPG.craftCountMat(save, RPG.essenceOf(e));
+        const els = Object.keys(RPG.ELEMENTS);
+        if (!enchEl) enchEl = els.reduce((a, b) => (have(b) > have(a) ? b : a), els[0]);
+        const pick = el("div", "row forge-tabs enchant-els");
+        for (const e of els) {
+          const b = button(`${elemLabel(e)} · ${fmtNum(have(e))}`, "wf " + (enchEl === e ? "wf-button" : "wf-link"), () => { enchEl = e; enchConfirm = null; enchResult = null; draw(); });
+          b.title = RPG.ITEMS[RPG.essenceOf(e)]?.name || "";
+          pick.append(b);
+        }
+        dlg.append(pick);
+        // Чиї речі: інвентар або вдягнене на герої групи
+        const targets = RPG.enchantTargets(save);
+        const members = RPG.partyMembers(save);
+        if (enchWho >= 0 && (!members[enchWho] || RPG.isAway?.(members[enchWho]))) enchWho = -1;   // напарника звільнено або він в експедиції
+        const who = el("div", "row npc-tabs forge-tabs enchant-who");
+        const tab = (i, label) => who.append(button(label, "wf " + (enchWho === i ? "wf-button" : "wf-link"), () => { enchWho = i; enchConfirm = null; enchResult = null; draw(); }));
+        tab(-1, `Інвентар (${targets.filter(t => t.inv != null).length})`);
+        members.forEach((ms, i) => { if (!RPG.isAway?.(ms)) tab(i, `${ms.character.name} (${targets.filter(t => t.member === i).length})`); });
+        dlg.append(who);
+        const list = el("div", "stack forge-list");
+        if (enchWho >= 0 && members[enchWho] && RPG.heroElements) {
+          const he = RPG.heroElements(members[enchWho]);
+          const res = el("p", "enchant-resist");
+          res.append(el("strong", null, "Опір стихіям"), " " + Object.entries(he.resist).map(([e, r]) => `${RPG.ELEMENTS[e].icon} ${signPct(r)}`).join("  "));
+          list.append(res);
+        }
+        const shown = targets.filter(t => (enchWho < 0 ? t.inv != null : t.member === enchWho));
+        if (!shown.length) list.append(el("p", "house-soon", enchWho < 0
+          ? "В інвентарі немає речей, які можна зачарувати: зброї, щитів чи броні — розпізнаних і не зламаних."
+          : "На цьому героєві немає вдягненої зброї, щита чи броні, яку можна зачарувати."));
+        for (const t of shown) {
+          const key = t.inv != null ? `i${t.inv}` : `m${t.member}:${t.slot}`;
+          const info = RPG.enchantInfo(save, t, enchEl);
+          const row = el("div", "forge-row");
+          const head = el("div", "forge-head");
+          head.append(smallIcon(t.ref), el("strong", "forge-dis-name" + rarityTextClass(t.ref), RPG.itemFullName(t.ref)),
+            el("small", "forge-tier", `Тір ${info.cost?.tier ?? 1}`));
+          row.append(head);
+          const mats = el("div", "forge-mats");
+          mats.append(el("span", "forge-mat enchant-now", info.from ? `Зараз: ${elemLabel(info.from)}` : "Зараз: без стихії"));
+          if (info.cost) {
+            mats.append(el("span", "forge-mat" + (save.character.gold >= info.cost.gold ? " is-ok" : " is-short"), `${fmtNum(info.cost.gold)} золота`));
+            mats.append(el("span", "forge-mat" + (info.have >= info.cost.essences ? " is-ok" : " is-short"),
+              `${RPG.ITEMS[info.ess].name} ×${info.cost.essences}: є ${fmtNum(info.have)}`));
+          }
+          row.append(mats);
+          const same = info.from === enchEl;
+          const asking = enchConfirm === key;
+          const label = same ? `Уже ${RPG.ELEMENTS[enchEl].icon}` : asking ? "Так, перезаписати" : info.from ? "Перезаписати" : "Зачарувати";
+          const b = button(label, "wf " + (asking ? "wf-danger" : "wf-button") + " forge-btn", async () => {
+            if (info.from && !asking) {
+              enchConfirm = key;
+              enchResult = { text: `${RPG.itemFullName(t.ref)}: стихія ${elemLabel(info.from)} зникне, буде ${elemLabel(enchEl)}. Натисніть ще раз, щоб перезаписати.`, error: true };
+              draw(); return;
+            }
+            enchConfirm = null;
+            const r = RPG.enchantItem(save, t, enchEl);
+            if (!r.ok) { enchResult = { text: r.reason, error: true }; draw(); return; }
+            await RPG.saveGame(save);
+            const spent = `Витрачено: ${fmtNum(r.cost.gold)} золота й ${RPG.ITEMS[r.ess].name} ×${r.cost.essences}.`;
+            enchResult = { text: r.from
+              ? `Перезаписано: ${r.name}. Стихія: ${elemLabel(r.from)} → ${elemLabel(r.to)}. ${spent}`
+              : `Зачаровано: ${r.name}. Стихія: ${elemLabel(r.to)}. ${spent}` };
+            draw();
+          });
+          b.disabled = same || (!info.ok && !asking);
+          if (!same && !info.ok) b.title = info.reason;
+          row.append(b);
+          if (asking) row.append(button("Скасувати", "wf wf-link", () => { enchConfirm = null; enchResult = null; draw(); }));
+          else if (!same && !info.ok && info.reason) row.append(el("small", "forge-why", info.reason));
+          list.append(row);
+        }
         dlg.append(list);
       };
       document.body.append(dlg);
@@ -739,6 +851,6 @@
       box.append(card);
     }
 
-    return { renderHome, renderRestDistrict, renderArtisansDistrict, showForge };
+    return { renderHome, renderRestDistrict, renderArtisansDistrict, showForge, showEnchant };
   };
 })(window.RPG);

@@ -21,6 +21,7 @@
 // (GUILD_FORGE.fee за видом і тіром: зброя 250 … 50 000, броня 150 … 45 000, біжутерія 300 … 55 000 золота) і +5% кожного матеріалу понад рецепт (вгору, мінімум +5 шт.;
 // для матеріалів, що падають лише з босів, — мінімум +1). Переплавка й розбір у гільдії — без плати.
 // Комплекти професій (profSet: броня prof_* і зброя profw_*) Кузьма не кує — лише власна кузня або Горно Сварога (guildBans).
+// Зачарування стихією (v0.9.54) — у кузні дому й у гільдії: золото + есенції стихії (ENCHANT, enchantItem).
 // Підключається ПІСЛЯ character.js, data/items.js, data/recipes.js, rarity.js.
 // ============================================================
 
@@ -191,6 +192,70 @@
       return guildHouse;
     }
     return RPG.houseHere(save);
+  }
+
+  // ---------- Зачарування стихією (стихії, етап 3 — v0.9.54; рішення користувача 2026-12-09) ----------
+  // Де: кузня власного дому (будь-якого, де збудовано кузню) і Кузня Гільдії ремісників (Торговий район Дубової Застави).
+  // Професія, книга й знаряддя не потрібні — лише гроші й есенції. Що: зброя, щит або річ броні (rarity.js → canHaveElement),
+  // розпізнана й не зламана; з інвентаря головного героя або вдягнена на героях групи (крім тих, хто в експедиції).
+  // Поле стихії одне (ref.el): порожнє — заповнюється, зайняте іншою стихією — перезаписується (стара зникає).
+  // Ціна за тіром речі 1…7: золото ENCHANT.gold і есенції обраної стихії ENCHANT.essences (data/items.js → ess_*;
+  // беруться з інвентаря і скринь для матеріалів цього дому). Однакова в домі й у гільдії.
+  const ENCHANT = { gold: [100, 250, 500, 1000, 2500, 5000, 10000], essences: [2, 2, 3, 3, 4, 4, 5] };
+  // Розбір речі зі стихією повертає ще й есенції її стихії — за рідкістю речі
+  const ESSENCE_SALVAGE = { broken: 1, common: 1, magic: 1, epic: 2, legendary: 3 };
+  const essenceOf = el => (RPG.ELEMENTS?.[el] ? "ess_" + el : null);
+  function enchantPlace(save) {
+    if (atGuildForge(save)) return { ok: true, guild: true };
+    const h = RPG.houseHere?.(save);
+    if (h?.forge) return { ok: true, house: h };
+    return { ok: false, reason: "Зачаровують у кузні власного дому або в Кузні Гільдії ремісників (Торговий район Дубової Застави)." };
+  }
+  const enchantable = ref => !!ref && typeof ref === "object" && RPG.canHaveElement(ref.id) && !RPG.isUnid(ref) && RPG.rarityOf(ref) !== "broken";
+  function enchantCost(ref) {
+    const t = Math.max(1, Math.min(7, Math.floor(RPG.ITEMS[RPG.refId(ref)]?.tier || 1)));
+    return { tier: t, gold: ENCHANT.gold[t - 1], essences: ENCHANT.essences[t - 1] };
+  }
+  // Речі, які можна зачарувати: [{ ref, inv }] — з інвентаря (inv — індекс), [{ ref, member, slot }] — вдягнені (member — номер героя)
+  function enchantTargets(save) {
+    const root = RPG.rootSave(save), out = [];
+    (root.inventory || []).forEach((ref, inv) => { if (enchantable(ref)) out.push({ ref, inv }); });
+    RPG.partyMembers(root).forEach((ms, member) => {
+      if (RPG.isAway?.(ms)) return;
+      for (const [slot, ref] of Object.entries(ms.equipment || {})) if (enchantable(ref)) out.push({ ref, member, slot });
+    });
+    return out;
+  }
+  function enchantRef(save, target) {
+    const root = RPG.rootSave(save);
+    if (!target) return null;
+    if (Number.isInteger(target.inv)) return root.inventory?.[target.inv] || null;
+    const ms = RPG.partyMembers(root)[target.member];
+    return ms && !RPG.isAway?.(ms) ? ms.equipment?.[target.slot] || null : null;
+  }
+  // Чи можна зачарувати річ стихією el тут і зараз: { ok, reason, ref, cost, ess, have, from }
+  function enchantInfo(save, target, el) {
+    const ref = enchantRef(save, target);
+    if (!enchantable(ref)) return { ok: false, reason: "Цю річ не зачарувати: лише розпізнані зброя, щити й броня, не зламані." };
+    const ess = essenceOf(el);
+    if (!ess) return { ok: false, reason: "Невідома стихія.", ref };
+    const place = enchantPlace(save), cost = enchantCost(ref), have = countMat(save, ess), from = ref.el || null;
+    let reason = "";
+    if (!place.ok) reason = place.reason;
+    else if (from === el) reason = "Річ уже має цю стихію.";
+    else if (RPG.rootSave(save).character.gold < cost.gold) reason = "Не вистачає золота.";
+    else if (have < cost.essences) reason = `Бракує есенцій: треба ${cost.essences}, є ${have}.`;
+    return { ok: !reason, reason, ref, cost, ess, have, from };
+  }
+  // Зачарувати: { ok, ref, from, to, cost, ess, name } або { ok: false, reason }
+  function enchantItem(save, target, el) {
+    const info = enchantInfo(save, target, el);
+    if (!info.ok) return { ok: false, reason: info.reason };
+    const { ref, cost, ess, from } = info;
+    RPG.rootSave(save).character.gold -= cost.gold;
+    takeMat(save, ess, cost.essences);
+    ref.el = el;
+    return { ok: true, ref, from, to: el, cost, ess, name: RPG.itemFullName(ref) };
   }
 
   // ---------- Гартування: +1…+25, невдача знищує річ (v0.9.24; до того — +1…+10) ----------
@@ -557,7 +622,9 @@
     const ready = forgeReady(save);
     const locked = !!RPG.isItemLocked?.(ref);   // замок закрито — не розбирається
     const runes = RPG.crackedRunes ? RPG.crackedRunes(ref) : [];   // руни з гнізд: коваль виймає їх перед розбором — вони тріскаються
-    return { ref, recipe, rarity, share, mats, bonus, exp, ready, locked, runes, confirm: rarity === "epic" || rarity === "legendary" };
+    const essId = essenceOf(ref.el);                                // річ зі стихією лишає есенції цієї стихії
+    const essence = essId ? [essId, ESSENCE_SALVAGE[rarity] || 1] : null;
+    return { ref, recipe, rarity, share, mats, bonus, exp, ready, locked, runes, essence, confirm: rarity === "epic" || rarity === "legendary" };
   }
 
   // Розібрати річ з інвентаря. Повертає { ok, reason } або { ok, got: [[id, qty]], exp, levelUps, name }
@@ -574,6 +641,7 @@
       const [baseId] = info.recipe.mats[Math.floor(Math.random() * info.recipe.mats.length)];
       got.push([RPG.materialOfGrade(baseId, info.bonus), 1]);
     }
+    if (info.essence) got.push([...info.essence]);
     // перевірка місця: річ звільняє клітинку, матеріали мають влізти
     const limit = save.inventory.length + RPG.invFree(save);
     const tmp = { inventory: JSON.parse(JSON.stringify(save.inventory)), runePouch: save.runePouch, runes: JSON.parse(JSON.stringify(save.runes || {})) };
@@ -627,6 +695,7 @@
     DISASSEMBLE_SHARE, DISASSEMBLE_EXP, disassembleInfo, disassemble, salvageRecipe,
     craftCountMat: countMat, craftHouse,
     GUILD_FORGE, atGuildForge, guildBans, guildFee, guildExtra, isBossMaterial, craftMats, craftFee,
+    ENCHANT, ESSENCE_SALVAGE, essenceOf, enchantPlace, enchantCost, enchantTargets, enchantRef, enchantInfo, enchantItem,
     SVAROG, atSvarogForge, svarogLit, lightSvarog, TEMPER_CHANCE, TEMPER_GOLD, temperCost, temperInfo, temperItem,
     craftCat: catState, craftCatMaxLevel: catMaxLevel, craftCatOpenTier: catOpenTier, addCraftCatExp: addCatExp
   });

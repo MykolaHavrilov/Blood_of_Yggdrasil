@@ -127,6 +127,17 @@
         fr.append(info, b);
         box.append(fr);
       }
+      // Зачарування стихією в Кузні гільдії: Кузьма зачаровує будь-кому — без професії й книги (craft.js → ENCHANT, page-game-home.js → showEnchant)
+      {
+        const fr = el("div", "shop-row tool-row fbook-row enchant-row");
+        const info = el("div", "tool-info");
+        const g = RPG.ENCHANT.gold, n = RPG.ENCHANT.essences;
+        info.append(el("strong", null, "Зачарування стихією"),
+          el("small", null, `Кузьма вплітає стихію в зброю, щит чи броню: зброя б'є нею, броня й щит дають +${RPG.ELEMENT_RES?.perPiece ?? 50}% опору їй. ` +
+            `Ціна — за тіром речі: ${fmtNum(g[0])}–${fmtNum(g.at(-1))} золота і ${n[0]}–${n.at(-1)} есенцій стихії.`));
+        fr.append(info, button("Зачарувати", "wf wf-button", () => G.showEnchant()));
+        box.append(fr);
+      }
       // Алхімічний станок — у Гільдії ремісників (alchemy.js, page-game-alchemy.js)
       G.renderAlchemyRow(box, "guild");
       // Рунне горно — всередині Гільдії ремісників (data/runes.js → RUNE_FORGE); з'являється лише після знахідки

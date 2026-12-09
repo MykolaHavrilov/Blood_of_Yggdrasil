@@ -7345,6 +7345,18 @@ const ENEMIES = {
     const weak = by.filter(([, m]) => m < 1).map(([a, m]) => `${name(a)} ${pct(m)}`);
     return [strong.length ? `Сильніше б'ють: ${strong.join(", ")}.` : "", weak.length ? `Слабше б'ють: ${weak.join(", ")}.` : ""].filter(Boolean).join(" ");
   }
+  // ---------- Есенції стихій (етап 3 — зачарування в кузні; рішення користувача 2026-12-09) ----------
+  // Ворог зі стихією (світи 2–9) може лишити есенцію своєї стихії (data/items.js → ess_*): звичайний (і чемпіон) — 20%, 1 шт.;
+  // бос — завжди, 3–5 шт. Запис дописується в таблицю здобичі ворога (loot), тож діє всюди, де rollLoot: локації, данжі,
+  // експедиції, «Спритні руки», Сфера Богів; видно й у Книзі ворогів. У завдання гільдії «принести» есенції не потрапляють (quests.js).
+  const ESSENCE_DROP = { normal: { chance: 0.2, qty: [1, 1] }, boss: { chance: 1, qty: [3, 5] } };
+  const essenceId = el => (ELEMENTS[el] ? "ess_" + el : null);
+  for (const [id, e] of Object.entries(ENEMIES)) {
+    const ess = essenceId(enemyElement(id));
+    if (!ess || !Array.isArray(e.loot) || e.loot.some(d => d.id === ess)) continue;
+    const d = e.boss ? ESSENCE_DROP.boss : ESSENCE_DROP.normal;
+    e.loot.push({ id: ess, chance: d.chance, qty: [...d.qty] });
+  }
 
   Object.assign(RPG, { ENEMY_SPEED, enemySpeed, enemyWorld, PROF_LOSS, profLossPct,
     MONSTER_MOVES, RANGE_NAMES, enemyRange, enemyMove,
@@ -7352,6 +7364,6 @@ const ENEMIES = {
     CHAMPION, rollChampion, rollChampionDrop, championBounty,
     getEnemy, enemyExp, enemySpriteStyle, getLocation, isCombatLocation, canEnterLocation, pickEnemy, rollLoot, isCraftOnlyEnemy, enemyRegions,
     ELEMENTS, ELEMENT_RULES, elementMult, REGION_ELEMENT, LOCATION_ELEMENT, locationElement, enemyElement, elementHint,
-    ELEMENT_RES, resistMult, foeResist, elementVsFoe
+    ELEMENT_RES, resistMult, foeResist, elementVsFoe, ESSENCE_DROP, essenceId
   });
 })(window.RPG);

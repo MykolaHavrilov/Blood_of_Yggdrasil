@@ -133,7 +133,7 @@
       out.push({ kind: "kill", target: "loc:" + loc, amounts: KILL_AMOUNTS, exp, gold, world: w });
       const per = {};   // скільки матеріалу в середньому за одну перемогу на цій локації
       for (const id of foes) for (const d of RPG.ENEMIES[id].loot || []) {
-        if (RPG.ITEMS[d.id]?.type !== "material") continue;
+        if (RPG.ITEMS[d.id]?.type !== "material" || RPG.ITEMS[d.id].essence) continue;   // есенції стихій — для зачарування, не для завдань
         per[d.id] = (per[d.id] || 0) + (d.chance ?? 1) * (((d.qty?.[0] ?? 1) + (d.qty?.[1] ?? 1)) / 2) / foes.length;
       }
       for (const [id, p] of Object.entries(per)) if (!mats[id] || mats[id].p < p) mats[id] = { p, loc, exp, gold };
