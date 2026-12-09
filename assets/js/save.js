@@ -193,9 +193,11 @@
   const needArr = (o, k) => dropIf(o, k, v => !Array.isArray(v));
   const needNum = (o, k, min = 0) => dropIf(o, k, v => !Number.isFinite(v) || v < min);
   // Річ: слоти характеристик ref.sl — пари [ключ, число]; зіпсовані пари прибираються
+  const ELEMENT_IDS = ["fire", "earth", "water", "wind", "light", "dark"];   // data/enemies.js → ELEMENTS
   function repairRef(ref) {
     if (!isObj(ref)) return ref;
     needObj(ref, "aff");
+    if ("el" in ref && !ELEMENT_IDS.includes(ref.el)) delete ref.el;          // стихія речі (rarity.js → rollDropElement)
     if ("sl" in ref) {
       if (!Array.isArray(ref.sl)) delete ref.sl;
       else ref.sl = ref.sl.filter(p => Array.isArray(p) && typeof p[0] === "string" && Number.isFinite(p[1]));

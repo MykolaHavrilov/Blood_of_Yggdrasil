@@ -2067,6 +2067,13 @@
 
     const eff = describeEffect(item);
     if (eff) box.append(el("div", "tip-effect", eff));
+    // Стихія речі (етап 2 стихій; rarity.js → rollDropElement): зброя — стихія ударів, броня й щит — захист (частка броні)
+    if (RPG.canHaveElement?.(id)) {
+      const E = RPG.ELEMENTS?.[ref && typeof ref === "object" ? ref.el : null];
+      box.append(el("div", "tip-element" + (E ? "" : " is-empty"), E
+        ? `${E.icon} Стихія: ${E.name} — ${item.type === "weapon" ? "удари цієї стихії" : "захист цієї стихії (частка броні)"}`
+        : "Стихія: немає"));
+    }
     // Гнізда під руни (після прочитання книги рун)
     if (RPG.uiRunesSeen && ref && typeof ref === "object" && ref.sockets > 0) {
       const sb = el("div", "tip-sockets");

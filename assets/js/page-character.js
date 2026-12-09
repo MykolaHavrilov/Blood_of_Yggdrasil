@@ -318,6 +318,11 @@
         ["Переможено ворогів", fmtNum(ch.kills || 0)],
         ["Загибелей", fmtNum(ch.deaths || 0)]
       ];
+      // Стихії (етап 2): стихія зброї і частки стихій броні (battle.js → heroElements)
+      const he = RPG.heroElements ? RPG.heroElements(ms) : null;
+      if (he?.weapon) infoRows.push(["Стихія зброї", `${RPG.ELEMENTS[he.weapon].icon} ${RPG.ELEMENTS[he.weapon].name}`]);
+      const armorEl = Object.entries(he?.armor || {}).sort((a, b) => b[1] - a[1]);
+      if (armorEl.length) infoRows.push(["Стихії броні", armorEl.map(([e, sh]) => `${RPG.ELEMENTS[e].icon} ${RPG.ELEMENTS[e].name} ${Math.round(sh * 100)}%`).join(", ")]);
       // Смертельний режим: скільки життів лишилось у цього героя
       if (ms.hardcore) infoRows.push(["Режим", "Смертельний"], ["Життів лишилось", `${RPG.livesOf(ms)} / ${RPG.HC_LIVES}`]);
       if (ms.hardcore && !memberIndex) infoRows.push(["Рахунок гри", fmtNum(RPG.hardcoreScore(save).total)]);

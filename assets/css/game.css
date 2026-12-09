@@ -1766,3 +1766,6 @@ main > a.location { display: flex; margin-bottom: 10px; }
 
 /* Стихія ворога під портретом (page-game.js → renderEnemy; data/enemies.js → ELEMENTS) */
 .enemy-element { margin: 4px 0 0; text-align: center; font-size: .9em; opacity: .9; cursor: help; }
+/* Стихія речі в підказці (game-common.js → itemInfo) */
+.tip-element { margin-top: 4px; font-size: .92em; }
+.tip-element.is-empty { opacity: .6; }

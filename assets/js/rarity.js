@@ -555,6 +555,23 @@
     if (rng() * 100 < unidChance(world)) ref.unid = true;
     return ref;
   }
+  // ---------- Стихія речі (етап 2 стихій, рішення користувача 2026-12-09; data/enemies.js → ELEMENTS) ----------
+  // Одне поле ref.el на зброї, щиті й броні (поле може бути й порожнім). Річ зі здобичі випадає вже зі стихією з шансом
+  // за рідкістю (зламана — ніколи); стихія — локації, де річ випала (світ без стихії — випадкова з чотирьох).
+  // Порожнє поле можна буде заповнити в кузні (етап 3). Зброя — стихія ударів, броня й щит — захист (battle.js).
+  const ELEMENT_DROP = { broken: 0, common: 5, magic: 10, epic: 20, legendary: 40 };
+  const ELEMENT_ITEM_TYPES = ["weapon", "shield", "armor"];
+  const FOUR_ELEMENTS = ["fire", "earth", "water", "wind"];
+  function canHaveElement(id) {
+    const it = RPG.ITEMS[refId(id)];
+    return !!it && ELEMENT_ITEM_TYPES.includes(it.type) && !it.rarityFixed;
+  }
+  function rollDropElement(ref, locId, rng = Math.random) {
+    if (!ref || typeof ref !== "object" || ref.el || !canHaveElement(ref.id)) return ref;
+    if (rng() * 100 >= (ELEMENT_DROP[rarityOf(ref)] || 0)) return ref;
+    ref.el = (RPG.locationElement ? RPG.locationElement(locId) : null) || FOUR_ELEMENTS[Math.floor(rng() * FOUR_ELEMENTS.length)];
+    return ref;
+  }
   // «Нерозпізнаний меч» — лише вид речі
   const UNID_WEAPON = { sword: "Нерозпізнаний меч", axe: "Нерозпізнана сокира", dagger: "Нерозпізнаний кинджал",
     bow: "Нерозпізнаний лук", staff: "Нерозпізнаний посох" };
@@ -585,7 +602,8 @@
   function itemFullName(ref) {
     const id = refId(ref);
     if (!hasRarity(id)) return itemName(ref);
-    return `${itemName(ref)} [${RARITIES[rarityOf(ref)].name}]`;
+    const el = ref && typeof ref === "object" && !ref.unid ? RPG.ELEMENTS?.[ref.el] : null;   // стихія речі — значок у кінці
+    return `${itemName(ref)} [${RARITIES[rarityOf(ref)].name}]${el ? " " + el.icon : ""}`;
   }
 
   // Іконка: одна й та сама клітинка спрайт-листа для всіх рідкостей.
@@ -651,6 +669,7 @@
 
   Object.assign(RPG, {
     UNID, isUnid, unidChance, rollUnid, unidName, unidTier, identifyFee,
+    ELEMENT_DROP, ELEMENT_ITEM_TYPES, canHaveElement, rollDropElement,
     lootFilter, isFilteredOut, lootFilterActive,
     RARITY_ORDER, RARITIES, DROP_WEIGHTS, LUCK, LEGEND_OVERCAP, CORE_KEYS,
     refId, hasRarity, rarityOf, makeItem, rollRarity, newLuck,

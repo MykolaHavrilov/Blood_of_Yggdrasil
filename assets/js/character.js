@@ -2347,6 +2347,7 @@ function sleightLoot(team, enemyIds) {
 function applyReward(save, exp, loot) {
   save.character.gold += loot?.gold || 0;
   const world = loot?.world || worldOfLoc(save.location?.map);   // світ бою — шанс нерозпізнаної речі (rarity.js → UNID)
+  const loc = loot?.loc || save.location?.map;                   // локація бою — стихія речі (rarity.js → rollDropElement)
   for (const it of loot?.items || []) {
     if (RPG.hasRarity(it.id)) {
       // зброя/броня: рідкість кожної речі визначається окремо (з лічильником удачі)
@@ -2363,7 +2364,7 @@ function applyReward(save, exp, loot) {
         if (loot.rarityUp && r !== "legendary" && Math.random() * 100 < loot.rarityUp) r = RPG.RARITY_ORDER[RPG.RARITY_ORDER.indexOf(r) + 1];
         if (filterOn && RPG.isFilteredOut(save, r)) { it.filtered.push(RPG.makeItem(it.id, r)); continue; }
         if (!invFree(save)) continue;                  // не викинута, але й не влізла — пропала
-        const ref = RPG.rollUnid(RPG.makeItem(it.id, r), world);
+        const ref = RPG.rollDropElement(RPG.rollUnid(RPG.makeItem(it.id, r), world), loc);
         save.inventory.push(ref);
         it.refs.push(ref);
       }

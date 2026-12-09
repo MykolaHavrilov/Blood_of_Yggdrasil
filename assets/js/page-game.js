@@ -1324,7 +1324,7 @@
               lost[n] = (lost[n] || 0) + 1;
               summary.push(`Трофей чемпіона: ${n} — пропав, інвентар повний!`);
             } else if (drop) {
-              const ref = RPG.rollUnid(RPG.makeItem(drop.id, drop.r), RPG.worldOfLoc(save.location?.map));
+              const ref = RPG.rollDropElement(RPG.rollUnid(RPG.makeItem(drop.id, drop.r), RPG.worldOfLoc(save.location?.map)), save.location?.map);
               save.inventory.push(ref);
               summary.push(`Трофей чемпіона: ${RPG.itemFullName(ref)}`);
               got[RPG.itemFullName(ref)] = (got[RPG.itemFullName(ref)] || 0) + 1;

@@ -347,7 +347,8 @@
       lifesteal: (RPG.godsOrb ? (RPG.godsOrb(ms)?.lifestealPct || 0) : 0) + (runeB(ms).lifesteal || 0)   // Сфера Богів + руна Треба
         + (RPG.perunLifesteal ? RPG.perunLifesteal(ms) : 0),                                             // + Благословіння Перуна
       rb: runeB(ms),                                     // бойові ефекти рун (data/runes.js → runeTotals().battle)
-      weaponEl: weaponElementOf(ms),                     // стихія зброї (зачарування, ref.el) — для фізичних ударів і «Іскри»
+      weaponEl: weaponElementOf(ms),                     // стихія зброї (ref.el) — для фізичних ударів і «Іскри»
+      armorEl: armorElementsOf(ms),                      // частки стихій броні (етап 2) — захист від ударів ворогів стихій
       pos: { r: 1, c: 2 }
     };
   }
@@ -358,8 +359,26 @@
   // отрута — без стихії. Удари ворогів по героях — без змін, доки броня не отримає стихій (етап 2).
   const weaponElementOf = ms => { const ref = ms.equipment?.mainHand; const el = ref && typeof ref === "object" ? ref.el : null; return RPG.ELEMENTS?.[el] ? el : null; };
   const elemMul = (att, E) => (att && RPG.elementMult ? RPG.elementMult(att, E.element) : 1);
-  const elemNote = (att, m) => (m === 1 || !att ? "" : ` (${RPG.ELEMENTS[att].name.toLowerCase()} ${m > 1 ? "+" : "−"}${Math.round(Math.abs(m - 1) * 100)}%)`);
+  const elemNote = (att, m) => { const p = Math.round(Math.abs(m - 1) * 100); return !p || !att || !RPG.ELEMENTS?.[att] ? "" : ` (${RPG.ELEMENTS[att].name.toLowerCase()} ${m > 1 ? "+" : "−"}${p}%)`; };
   const skillEl = (H, sk) => (RPG.skillElementOf ? RPG.skillElementOf(sk) : null) || H.weaponEl || null;
+  // Етап 2: стихії броні. Частка стихії = речей броні цієї стихії / вдягнених речей броні (голова, тулуб, ноги, руки, взуття
+  // і щит у лівій руці), але ділиться щонайменше на 5 — без повного набору решта частки без стихії
+  const ARMOR_EL_SLOTS = ["head", "chest", "legs", "hands", "feet"];
+  function armorElementsOf(ms) {
+    const eq = ms.equipment || {};
+    const worn = ARMOR_EL_SLOTS.map(s => eq[s]).filter(Boolean);
+    if (eq.offHand && RPG.ITEMS[RPG.refId(eq.offHand)]?.type === "shield") worn.push(eq.offHand);
+    const n = Math.max(ARMOR_EL_SLOTS.length, worn.length), out = {};
+    for (const r of worn) { const el = r && typeof r === "object" ? r.el : null; if (RPG.ELEMENTS?.[el]) out[el] = (out[el] || 0) + 1 / n; }
+    return out;
+  }
+  // Удар ворога стихії E.element по героєві: 1 + Σ частка стихії броні × (elementMult(стихія ворога, стихія броні) − 1)
+  function heroElemTake(H, E) {
+    if (!E.element || !RPG.elementMult) return 1;
+    let m = 1;
+    for (const [el, share] of Object.entries(H.armorEl || {})) m += share * (RPG.elementMult(E.element, el) - 1);
+    return Math.max(0, m);
+  }
   // ---------- Руни в бою ----------
   // Після влучання героя: оглушення (Турісаз), підпал (Кеназ), прокляття (Чорнобог). Повертає текст для журналу
   function runeOnHit(H, E, dmg) {
@@ -776,9 +795,10 @@
     E.mp -= mp;
     const crit = roll(E.enemy.stats.crit);
     const blocked = roll(hero.blockMag);
-    const dmg = heroTakes(H, runeUndead(H, E, finishHit(mitigate((E.enemy.stats.magic || 0) * mult * foeDmgMul(E) * variance(), hero.magicDefense), crit, blocked)), true);
+    const em = heroElemTake(H, E);
+    const dmg = heroTakes(H, runeUndead(H, E, finishHit(mitigate((E.enemy.stats.magic || 0) * mult * foeDmgMul(E) * em * variance(), hero.magicDefense), crit, blocked)), true);
     H.hp = Math.max(0, H.hp - dmg);
-    let text = `${E.name} — «${name}» (−${mp} MP) по ${H.name}: ${dmg} магічної шкоди`;
+    let text = `${E.name} — «${name}» (−${mp} MP) по ${H.name}: ${dmg} магічної шкоди${elemNote(E.element, em)}`;
     if (blocked) text += ` (${H.name} частково блокує)`;
     if (crit) text += " — КРИТ!";
     if (H.hp > 0) text += runeOnStruck(H, E, dmg);
@@ -792,12 +812,14 @@
     }
     const crit = roll(E.enemy.stats.crit);
     const blocked = roll(hero.blockPhys);
-    const dmg = heroTakes(H, runeUndead(H, E, finishHit(mitigate(E.enemy.stats.attack * (mult || 1) * foeDmgMul(E) * variance(), hero.defense), crit, blocked)), false);
+    const em = heroElemTake(H, E);
+    const dmg = heroTakes(H, runeUndead(H, E, finishHit(mitigate(E.enemy.stats.attack * (mult || 1) * foeDmgMul(E) * em * variance(), hero.defense), crit, blocked)), false);
     H.hp = Math.max(0, H.hp - dmg);
     const verb = E.enemy.verb || "кусає";
     let text = moveName
       ? `${E.name} — «${moveName}» по ${H.name}: ${dmg} шкоди`
       : `${E.name} ${verb} ${H.name}: ${dmg} шкоди`;
+    text += elemNote(E.element, em);
     if (blocked) text += ` (${H.name} блокує частину удару)`;
     if (crit) text += " — КРИТ!";
     if (H.hp > 0) text += runeOnStruck(H, E, dmg);
@@ -1639,7 +1661,9 @@
     return specs;
   }
 
-  Object.assign(RPG, { simulateBattle, simulatePartyBattle, createBattle, HERO_VISION, ENEMY_VISION, visionOf, rollEnemyGroup, enemyGroupCap, enemyGroupRange, roundSchedule, speedBand, SPEED_BANDS, BATTLE_START_DISTANCE: START_DISTANCE, BATTLE_MAX_TURNS: MAX_TURNS, BATTLE_MAX_ROUNDS: MAX_ROUNDS,
+  // Стихії героя для сторінки «Персонаж»: { weapon: стихія зброї | null, armor: { стихія: частка 0…1 } }
+  const heroElements = ms => ({ weapon: weaponElementOf(ms), armor: armorElementsOf(ms) });
+  Object.assign(RPG, { heroElements, simulateBattle, simulatePartyBattle, createBattle, HERO_VISION, ENEMY_VISION, visionOf, rollEnemyGroup, enemyGroupCap, enemyGroupRange, roundSchedule, speedBand, SPEED_BANDS, BATTLE_START_DISTANCE: START_DISTANCE, BATTLE_MAX_TURNS: MAX_TURNS, BATTLE_MAX_ROUNDS: MAX_ROUNDS,
     BATTLE_FIELD: FIELD, placeHeroes, placeFoes, placeFoesLocal, fieldPos, zoneCells, randomCorner, oppositeCorner,
     makeObstacles, hasSight, OBSTACLE_KINDS, placeFoesFree, cellDist, inHeroZone: inZone });
 })(window.RPG);
