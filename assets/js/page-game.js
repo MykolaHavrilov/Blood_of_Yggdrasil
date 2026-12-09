@@ -1357,6 +1357,19 @@
             }
           }
         }
+        // «Спритні руки» (друга професія Розбійника): з кожного переможеного ворога — шанс поцупити ще здобич
+        for (const st of RPG.sleightLoot?.(team.filter((ms, k) => !result.heroes[k].dead), result.enemies.map(e => e.id)) || []) {
+          RPG.applyReward(save, 0, st.loot);
+          gold += st.loot.gold || 0;
+          const who = group ? `${st.ms.character.name}: ` : "";
+          if (st.loot.gold) summary.push(`🦊 ${who}спритні руки — ще ${st.loot.gold} золота`);
+          for (const it of st.loot.items) {
+            if (it.refs) it.refs.forEach(ref => { const n = RPG.itemFullName(ref); summary.push(`🦊 ${who}спритні руки — ${n}`); got[n] = (got[n] || 0) + 1; });
+            else if (it.got) { const n = RPG.ITEMS[it.id].name; summary.push(`🦊 ${who}спритні руки — ${n} ×${it.got}`); got[n] = (got[n] || 0) + it.got; }
+            if (it.lost) { const n = RPG.ITEMS[it.id].name; lost[n] = (lost[n] || 0) + it.lost; }
+            if (it.filtered) it.filtered.forEach(ref => { const n = RPG.itemFullName(ref); filtered[n] = (filtered[n] || 0) + 1; });
+          }
+        }
         // Досвід (рішення 2б): +PARTY_EXP_BONUS% (25%) за кожного героя групи понад першого (party.js),
         // і вся сума ділиться порівну між тими, хто вижив
         const survivors = team.filter((ms, k) => !result.heroes[k].dead);

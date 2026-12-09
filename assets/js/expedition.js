@@ -222,6 +222,14 @@
     }
   }
 
+  // «Спритні руки» (друга професія Розбійника, character.js → sleightLoot): ще здобич у мішок експедиції
+  function stealToBag(save, bag, survivors, enemies, loc, runeEco) {
+    for (const st of RPG.sleightLoot?.(survivors, enemies.map(en => en.id)) || []) {
+      bag.gold += st.loot.gold || 0;
+      for (const it of st.loot.items) bagAddLootItem(save, bag, it.id, it.qty, runeEco?.lootRarity || 0, RPG.worldOfLoc(loc));
+    }
+  }
+
   function fightOne(save, e) {
     const loc = RPG.LOCATIONS[e.loc];
     const team = expMembers(save, e).filter(ms => !isDown(ms));
@@ -300,6 +308,7 @@
           RPG.addChampionBounty?.(save, en.id);
         }
       }
+      stealToBag(save, bag, survivors, result.enemies, e.loc, runeEco);   // «Спритні руки»
       // ключі данжу (якщо локація з данжем) — одразу в кишеню для ключів
       RPG.rollKeyDrops?.(save, e.loc, result.enemyIds);
       RPG.noteVictory?.(save, e.loc, result.enemyIds);   // загальний лічильник ворогів і найскладніша локація
@@ -380,6 +389,7 @@
       for (const ms of team) ms.character.kills = (ms.character.kills || 0) + 1;
       RPG.questOnKill?.(save, en.id, team);                         // квести героїв — лише учасникам експедиції
     }
+    stealToBag(save, bag, survivors, enemies, e.loc, runeEco);       // «Спритні руки»
     RPG.noteVictory?.(save, e.loc, zb.flatMap(p => p.result.enemyIds || []), d.name);
     if (RPG.masteryGainFor && RPG.addMasteryExp) {
       team.forEach((ms, k) => {

@@ -153,7 +153,10 @@
   }
   Object.assign(CLASSES, {
     patriarch: second("priest", "Патріарх", "Хіл і атака: тримає групу живою, піднімає полеглих просто в бою і карає ворогів святою магією."),
-    bishop:    second("priest", "Єпископ", "Хіл і бафер: посилює й лікує всю групу та зменшує шкоду, що їй завдають.")
+    bishop:    second("priest", "Єпископ", "Хіл і бафер: посилює й лікує всю групу та зменшує шкоду, що їй завдають."),
+    // Друга професія Розбійника (рішення користувача 2026-12-09: гілки 1 і 2, у кожній ще й «Спритні руки»)
+    assassin:  second("rogue", "Убивця", "Шкода по одній цілі: знаходить найслабшого, з'являється з тіні й добиває."),
+    poisoner:  second("rogue", "Отруйник", "Шкода в часі по кількох ворогах: отрути, що складаються, і вороги, які від них слабшають.")
   });
 
   // Шлях професії вгору від гілки: classLine("patriarch") → ["patriarch", "priest"]; першої професії — [id]
@@ -364,7 +367,8 @@
     mage_fire: ["damage"], mage_water: ["healer"], mage_wind: ["damage"], mage_earth: ["damage"],
     paladin: ["tank", "healer"], priest: ["healer"], monk: ["damage", "healer"],
     shaman: ["damage"],
-    patriarch: ["healer", "damage"], bishop: ["healer"]
+    patriarch: ["healer", "damage"], bishop: ["healer"],
+    assassin: ["damage"], poisoner: ["damage"]
   };
   for (const [id, roles] of Object.entries(CLASS_ROLES)) if (CLASSES[id]) CLASSES[id].roles = roles;
   // Ролі професії: ["tank", ...] (Селянин — порожньо)
@@ -432,7 +436,8 @@
     peasant: "#b9a26a", warrior: "#d23b2e", knight: "#5b8fd6", berserker: "#8c1d2f", rogue: "#8b5fd0", hunter: "#3fa34d",
     mage_fire: "#ff7a1a", mage_water: "#22a7f0", mage_wind: "#9fe8dc", mage_earth: "#a8782f",
     paladin: "#f2c230", priest: "#f3ecd2", monk: "#1fa68a", shaman: "#7bd934",
-    patriarch: "#ffd36b", bishop: "#b9a3ff"
+    patriarch: "#ffd36b", bishop: "#b9a3ff",
+    assassin: "#c23a5a", poisoner: "#8fbf2f"
   };
   for (const [id, color] of Object.entries(CLASS_COLORS)) if (CLASSES[id]) CLASSES[id].color = color;
   // Адреса картинки значка (невідома професія — значок Селянина; гілка без свого значка — emblem, значок батьківської)

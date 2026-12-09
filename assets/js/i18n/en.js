@@ -4481,9 +4481,213 @@ RPG.I18N.en = {
 "Благословіння Перуна": "Perun's Blessing",
 "Громовержець Перун, що привів тебе на ці землі, кладе важку руку тобі на плече: «Ти ще слабкий, та я пильную за тобою».": "Perun the Thunderer, who brought you to these lands, lays a heavy hand on your shoulder: \"You are still weak, but I am watching over you.\"",
 "Під благословінням на Фермі не трапляються чемпіони й щури, сильніші за тебе більш ніж на рівень. А між боями проходу локацій Гардарики ти перепочиваєш і відновлюєш чверть здоров'я й мани.": "Under the blessing, no champions and no rats more than one level above you appear on the Farm. And between the fights of a run through the locations of Gardarika you rest and recover a quarter of your health and mana.",
-"Перебіг благословіння видно в панелі героя, під смужками здоров'я й мани.": "The blessing's remaining time is shown in the hero panel, under the health and mana bars."
+"Перебіг благословіння видно в панелі героя, під смужками здоров'я й мани.": "The blessing's remaining time is shown in the hero panel, under the health and mana bars.",
+"Убивця": "Assassin",
+"Отруйник": "Poisoner",
+"Шкода по одній цілі: знаходить найслабшого, з'являється з тіні й добиває.": "Single-target damage: finds the weakest, emerges from the shadows and finishes them off.",
+"Шкода в часі по кількох ворогах: отрути, що складаються, і вороги, які від них слабшають.": "Damage over time to several enemies: stacking poisons and enemies that grow weaker from them.",
+"Удар у серце": "Strike to the Heart",
+"Удар кинджалом просто в серце. Якщо в цілі лишилось менше 30% здоров'я — шкода подвійна.": "A dagger strike straight to the heart. If the target has less than 30% health left, the damage is doubled.",
+"Крок крізь тінь": "Shadow Step",
+"Убивця зникає в тіні й з'являється за спиною найпораненішого ворога (до 4 клітинок). Наступний його удар — точно критичний.": "The assassin vanishes into the shadows and appears behind the most wounded enemy (up to 4 cells). Their next hit is a sure critical.",
+"Холодна кров": "Cold Blood",
+"Сила криту назавжди.": "Crit power permanently.",
+"Смак крові": "Taste of Blood",
+"Щойно Убивця сам добиває ворога, його атака зростає на 2 раунди.": "As soon as the assassin finishes off an enemy, their attack rises for 2 rounds.",
+"Спритні руки": "Nimble Hands",
+"Після перемоги з кожного переможеного ворога можна поцупити ще трохи золота або ще один трофей.": "After a victory, you can steal a little more gold or one more trophy from each defeated enemy.",
+"Отруйна фляга": "Poison Flask",
+"Фляга з отрутою розбивається об ціль: удар і отрута — їй і всім ворогам поруч з нею.": "A flask of poison shatters on the target: a hit and poison for it and for every enemy next to it.",
+"Зміїний укус": "Snake Bite",
+"Удар отруєним клинком. Отрута складається — до 3 разів на одному ворогові, і кожен укус оновлює її строк.": "A strike with a poisoned blade. The poison stacks — up to 3 times on one enemy, and every bite renews its duration.",
+"Чаша Сігюн": "Sigyn's Bowl",
+"Отрути Отруйника сильніші, а отруєний ним ворог лікується вдвічі слабше.": "The poisoner's poisons are stronger, and an enemy they poisoned heals half as well.",
+"Розкладання": "Decay",
+"Поки ворог отруєний, він б'є слабше й має менший захист.": "While an enemy is poisoned, it hits weaker and has less defense."
 },
 "patterns": [
+[
+"ціль нижче ([\\d.]+)% здоров'я — шкода ×([\\d.]+)",
+"target below $1% health — damage ×$2",
+0,
+0,
+"% здоров'я — шкода ×"
+],
+[
+"отрута ([^\\s%]+)% атаки щоходу ворога × ([^\\s,;·]+) ходи(?![\\u0400-\\u04FF])",
+"poison $1% of attack every enemy turn × $2 turns",
+0,
+0,
+"% атаки щоходу ворога"
+],
+[
+" — і цілі, і ворогам поруч",
+" — to the target and to the enemies next to it",
+0,
+0,
+" — і цілі, і ворогам поруч"
+],
+[
+", складається до (\\d+) разів",
+", stacks up to $1 times",
+0,
+0,
+", складається до "
+],
+[
+"перехід за спину найпораненішого ворога \\(до (\\d+) кл\\.\\), наступний удар — точно крит",
+"steps behind the most wounded enemy (up to $1 cells), the next hit is a sure crit",
+0,
+0,
+"перехід за спину найпораненішого ворога"
+],
+[
+"після кожного свого вбивства — атака \\+([\\d.]+)% на (\\d+ (?:раундів|раунди|раунд))",
+"after each of their own kills — attack +$1% for $2",
+0,
+0,
+"після кожного свого вбивства"
+],
+[
+"після перемоги з кожного переможеного ворога шанс ([\\d.]+)% поцупити ще золото або ще один трофей",
+"after a victory, a $1% chance per defeated enemy to steal more gold or one more trophy",
+0,
+0,
+"поцупити ще золото або ще один трофей"
+],
+[
+"отрути сильніші на ([\\d.]+)%, отруєний ворог лікується на (\\d+)% слабше",
+"poisons are $1% stronger, a poisoned enemy heals $2% less",
+0,
+0,
+"отруєний ворог лікується на"
+],
+[
+"отруєний ворог б'є на ([\\d.]+)% слабше й має на ([\\d.]+)% менший захист",
+"a poisoned enemy hits $1% weaker and has $2% less defense",
+0,
+0,
+"% менший захист"
+],
+[
+"^(.*?) — «(.*?)» \\(−(.*?) MP\\): зникає в тіні й з'являється за спиною «(.*?)» — наступний удар точно критичний$",
+"$1 — «$2» (−$3 MP): vanishes into the shadows and appears behind «$4» — the next hit is a sure crit",
+1,
+0,
+"зникає в тіні й з'являється за спиною"
+],
+[
+" \\(добивання ×([^\\s)]+)\\)",
+" (execute ×$1)",
+0,
+0,
+"(добивання ×"
+],
+[
+", отрута ([^\\s,;·]+) × ([^\\s,;·]+) ходи \\(([^\\s)]+) з ([^\\s)]+)\\)",
+", poison $1 × $2 turns ($3 of $4)",
+0,
+0,
+" з "
+],
+[
+", отрута ([^\\s,;·]+) × ([^\\s,;·]+) ходи(?![\\u0400-\\u04FF])",
+", poison $1 × $2 turns",
+0,
+0,
+" ходи"
+],
+[
+", отруєно ворогів: ([^\\s,;·]+)",
+", enemies poisoned: $1",
+0,
+0,
+", отруєно ворогів: "
+],
+[
+"^Отрута \\((.*?)\\): (.*?) шкоди «(.*?)»$",
+"Poison ($1): $2 damage to «$3»",
+1,
+0,
+"Отрута ("
+],
+[
+"^(.*?) — «(.*?)»: атака \\+(.*?)% на (.*?) (?:раундів|раунди|раунд)$",
+"$1 — «$2»: attack +$3% for $4 rounds",
+1,
+0,
+"»: атака +"
+],
+[
+" \\(отрута заважає\\)",
+" (the poison hinders it)",
+0,
+0,
+" (отрута заважає)"
+],
+[
+"спритні руки — ще ([^\\s·]+) (?:золота|gold)",
+"nimble hands — $1 more gold",
+0,
+0,
+"спритні руки — ще "
+],
+[
+"спритні руки — ",
+"nimble hands — ",
+0,
+0,
+"спритні руки — "
+],
+[
+"([\\d.]+)% атаки(?![\\u0400-\\u04FF])",
+"$1% of attack",
+0,
+0,
+"% атаки"
+],
+[
+"([\\d.]+)% сили магії",
+"$1% of magic power",
+0,
+0,
+"% сили магії"
+],
+[
+"^(Навичка|Баф|Пасивне|Заклинання|Лікування|Прокляття): (.*?) — (\\d+)/(\\d+)$",
+"$1: $2 — $3/$4",
+1,
+0,
+": "
+],
+[
+"^(Покращити|Вивчити) \\((.*?) зол\\.\\)$",
+"$1 ($2 gold)",
+1,
+0,
+" зол.)"
+],
+[
+"^Лабіринт: боїв (.*?), зачищено зон (.*?) — кімнату боса пройдено\\.$",
+"Maze: battles $1, zones cleared $2 — the boss room is passed.",
+1,
+0,
+"Лабіринт: боїв "
+],
+[
+"^Лабіринт: боїв (.*?), зачищено зон (.*?) — кімнату пройдено\\.$",
+"Maze: battles $1, zones cleared $2 — the room is passed.",
+1,
+0,
+"Лабіринт: боїв "
+],
+[
+"^Лабіринт: боїв (.*?), зачищено зон (.*?)\\.$",
+"Maze: battles $1, zones cleared $2.",
+1,
+0,
+"Лабіринт: боїв "
+],
 [
 "^Як отримати: на (.*?) рівні професії «(.*?)» — квести другої професії й обмін знаків в Ульфа Сто Клинків \\(готуються\\)\\.$",
 "How to get: at level $1 of the \"$2\" profession — second-profession quests and trading signs with Ulf Hundred Blades (in preparation).",

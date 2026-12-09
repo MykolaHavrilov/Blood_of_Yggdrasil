@@ -223,6 +223,7 @@ function calcStats(save, trace = null) {
   for (const [k, stat] of Object.entries(PCT)) if (pas[k]) change(stat, "Пасивні навички", v => v * (1 + pas[k] / 100));
   if (pas.crit) change("crit", "Пасивні навички", v => v + pas.crit);
   if (pas.dodge) change("dodge", "Пасивні навички", v => v + pas.dodge);
+  if (pas.critDmg) change("critDmg", "Пасивні навички", v => v + pas.critDmg);   // «Холодна кров» Убивці — у % сили криту
 
   // Руни: % до атаки, захисту, магічного захисту, здоров'я й відновлення
   if (runes) for (const [key, v] of Object.entries(runes.pct)) change(key, "Руни в гніздах", x => x * (1 + v / 100));
@@ -2316,6 +2317,31 @@ function sellAll(save) {
 
 // ---------- Нагорода за бій ----------
 
+// «Спритні руки» (друга професія Розбійника, data/skills.js → steal): після перемоги з кожного переможеного ворога —
+// шанс поцупити ще здобич: одну річ з нового кидка його здобичі (rollLoot), а якщо речей не випало — його золото.
+// team — герої, що бились і вижили; шанс — найкращий серед них (у групі не складається).
+// Повертає [{ ms, enemyId, loot: { gold, items } }] — лише вдалі кидки (порожній масив — нічого)
+function sleightLoot(team, enemyIds) {
+  let best = 0, who = null;
+  for (const ms of team || []) {
+    for (const [id, lvl] of Object.entries(ms?.character?.skills || {})) {
+      const sk = RPG.SKILLS?.[id];
+      if (!sk?.steal || lvl < 1) continue;
+      const v = RPG.skillValue(sk.steal, lvl);
+      if (v > best) { best = v; who = ms; }
+    }
+  }
+  const out = [];
+  if (!best) return out;
+  for (const enemyId of enemyIds || []) {
+    if (Math.random() * 100 >= best) continue;
+    const l = RPG.rollLoot(enemyId);
+    const loot = l.items.length ? { gold: 0, items: [{ ...RPG.pick(l.items) }] } : { gold: l.gold || 0, items: [] };
+    if (loot.gold || loot.items.length) out.push({ ms: who, enemyId, loot });
+  }
+  return out;
+}
+
 // Для кожної речі луту: it.got — скільки підібрано, it.lost — скільки пропало (не було місця)
 // it.filtered — речі, які викинув фільтр здобичі (rarity.js → lootFilter), вони не займають місця
 function applyReward(save, exp, loot) {
@@ -2381,6 +2407,6 @@ Object.assign(RPG, {
   isAtHome, moveToChest, takeFromChest,
   CHEST_DEFAULTS, CHEST_STORAGES, DEFAULT_CHEST, chestConf, chestStackMax, chestList, chestHere, chestPlaces, chestFree,
   canEquip, fixHands, offTypeOf, offHandProblem, canDualWield, dualWieldInfo, equipSlotFor, equipItem, unequipItem, previewEquip, useItem,
-  currentShop, buyItem, sellItem, applyReward
+  currentShop, buyItem, sellItem, applyReward, sleightLoot
 });
 })(window.RPG);

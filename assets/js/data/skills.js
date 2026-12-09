@@ -63,6 +63,20 @@
 //   dmgCut: [%, +за рівень] (passive, group) — уся шкода по групі менша на % (після захисту); кілька — найсильніший
 //   angel: [%, +за рівень] (passive, group) — раз за бій кожен союзник, у якого після удару лишилось < 25% HP, лікується на %
 //   «Раз за бій» у лабіринті — кожна зона (кожна зона — окремий бій).
+//   ДРУГА ПРОФЕСІЯ РОЗБІЙНИКА (Убивця, Отруйник; battle.js, рішення користувача 2026-12-09):
+//   execute: { below, mult } (attack) — якщо в цілі до удару менше below% здоров'я, шкода × mult
+//   blink: n (buff) — перехід за спину найпораненішого ворога (частка HP) до n клітинок; наступний удар героя — точно крит.
+//            Немає ворога в межах n або вільної клітинки — навичка пропускається (наступна дія з черги)
+//   venom: { atk: [%, +за рівень], turns, stack? } (attack) — отрута: atk% атаки героя (з бафами, «Силою навичок» і «Чашею Сігюн»)
+//            щоходу ворога, turns ходів; із splash — і ворогам поруч з ціллю. Кожна навичка — своя отрута (E.venoms[id]);
+//            stack — складається до stack разів, кожне влучання оновлює строк. Не зважає на захист (як і отрута / вогонь dot).
+//            Від атаки, а не від здоров'я ворога (рішення 2026-12-09): % здоров'я з'їдав боса за кілька раундів
+//   venomPct: [%, +за рівень] (passive) — отрути героя (venom, «Тінь», «Отруйний клинок») сильніші на %;
+//   healCut: pct — отруєний ним ворог лікується (хілер, навички боса, відновлення) на pct% слабше
+//   weaken: [%, +за рівень] (passive) — поки ворог отруєний героєм, його шкода й захист менші на %
+//   onKill: { attackPct: [%, +за рівень], turns } (passive) — коли герой сам добиває ворога: атака +% на turns раундів
+//   steal: [%, +за рівень] (passive) — після перемоги з кожного переможеного ворога шанс % на ще трохи золота або ще один трофей
+//            (character.js → sleightLoot; у групі — найкращий шанс серед живих)
 //
 // ДИСТАНЦІЯ В БОЮ (battle.js): відстань до ворога 1 (0–1), 2 (1–2), 3 (2–3).
 //   Ближній бій (меч, кинджал, сокира, посох без магії, кулаки) — дістає на 1.
@@ -451,6 +465,40 @@
     bishop_angel:  { cls: "bishop", weapon: null, kind: "passive", name: "Ангел-хранитель", req: 0, group: true,
                      icon: "priest_prayer", angel: [25, 20 / 9], effects: {},
                      desc: "Раз за бій кожен союзник, у якого після удару лишилось менше 25% здоров'я, одразу лікується на 25% → 45%. Поки єпископ живий." },
+    // ---------- Друга професія Розбійника (data/classes.js → assassin, poisoner) ----------
+    // Навички Розбійника гілкам лишаються, але після переходу їх треба вчити заново (character.js → promoteClass).
+    // «Спритні руки» — у кожній гілці своя (однакова) навичка: поле cls — одна професія.
+    // Убивця — шкода по одній цілі
+    assassin_heart: { cls: "assassin", weapon: "dagger", kind: "attack", name: "Удар у серце", mp: 15, req: 20,
+                     icon: "rogue_deadly", mult: [2.4, 0.8 / 9], execute: { below: 30, mult: 2 }, cooldown: 2,
+                     desc: "Удар кинджалом просто в серце. Якщо в цілі лишилось менше 30% здоров'я — шкода подвійна." },
+    assassin_step: { cls: "assassin", weapon: "dagger", kind: "buff", name: "Крок крізь тінь", mp: 12, req: 20,
+                     icon: "rogue_shadow", blink: 4, cdRounds: [4, 0], effects: {},
+                     desc: "Убивця зникає в тіні й з'являється за спиною найпораненішого ворога (до 4 клітинок). Наступний його удар — точно критичний." },
+    assassin_cold: { cls: "assassin", weapon: null, kind: "passive", name: "Холодна кров", req: 0,
+                     icon: "dagger_backstab", effects: { critDmg: [10, 15 / 9] }, desc: "Сила криту назавжди." },
+    assassin_thirst: { cls: "assassin", weapon: null, kind: "passive", name: "Смак крові", req: 0,
+                     icon: "berserker_thirst", onKill: { attackPct: [15, 15 / 9], turns: 2 }, effects: {},
+                     desc: "Щойно Убивця сам добиває ворога, його атака зростає на 2 раунди." },
+    assassin_hands: { cls: "assassin", weapon: null, kind: "passive", name: "Спритні руки", req: 0,
+                     icon: "rogue_fingers", steal: [10, 10 / 9], effects: {},
+                     desc: "Після перемоги з кожного переможеного ворога можна поцупити ще трохи золота або ще один трофей." },
+    // Отруйник — отрути по кількох ворогах і послаблення
+    poisoner_flask: { cls: "poisoner", weapon: "dagger", kind: "attack", name: "Отруйна фляга", mp: 18, req: 20,
+                     icon: "dagger_poison", range: 2, mult: [0.6, 0.2 / 9], splash: 1, venom: { atk: [30, 15 / 9], turns: 4 }, cooldown: 3,
+                     desc: "Фляга з отрутою розбивається об ціль: удар і отрута — їй і всім ворогам поруч з нею." },
+    poisoner_bite: { cls: "poisoner", weapon: "dagger", kind: "attack", name: "Зміїний укус", mp: 10, req: 20,
+                     icon: "dagger_flurry", mult: [1.3, 0.3 / 9], venom: { atk: [12, 6 / 9], turns: 4, stack: 3 },
+                     desc: "Удар отруєним клинком. Отрута складається — до 3 разів на одному ворогові, і кожен укус оновлює її строк." },
+    poisoner_chalice: { cls: "poisoner", weapon: null, kind: "passive", name: "Чаша Сігюн", req: 0,
+                     icon: "rogue_shadow", venomPct: [10, 15 / 9], healCut: 50, effects: {},
+                     desc: "Отрути Отруйника сильніші, а отруєний ним ворог лікується вдвічі слабше." },
+    poisoner_decay: { cls: "poisoner", weapon: null, kind: "passive", name: "Розкладання", req: 0,
+                     icon: "dagger_evasion", weaken: [5, 7 / 9], effects: {},
+                     desc: "Поки ворог отруєний, він б'є слабше й має менший захист." },
+    poisoner_hands: { cls: "poisoner", weapon: null, kind: "passive", name: "Спритні руки", req: 0,
+                     icon: "rogue_fingers", steal: [10, 10 / 9], effects: {},
+                     desc: "Після перемоги з кожного переможеного ворога можна поцупити ще трохи золота або ще один трофей." },
     // Монах
     monk_strikes:  { cls: "monk", weapon: "staff", kind: "attack", name: "Удари посохом", mp: 6, req: 1,
                      hits: 2, mult: [0.9, 0.04], desc: "Два стрімкі удари посохом (фізичні, ближній бій)." },
@@ -604,6 +652,9 @@
       if (sk.vsUndead) parts.push(`+${sk.vsUndead}% по нежиті`);
       if (sk.freeze) parts.push(`${skillValue(sk.freeze, s)}% шанс заморозки на 2 ходи`);
       if (sk.healShare) parts.push(`${sk.healShare}% завданої шкоди лікує найпораненішого союзника`);
+      if (sk.execute) parts.push(`ціль нижче ${sk.execute.below}% здоров'я — шкода ×${sk.execute.mult}`);
+      if (sk.venom) parts.push(`отрута ${skillValue(sk.venom.atk, s)}% атаки щоходу ворога × ${sk.venom.turns} ходи` +
+        (sk.splash ? " — і цілі, і ворогам поруч" : "") + (sk.venom.stack ? `, складається до ${sk.venom.stack} разів` : ""));
     } else if (sk.kind === "curse") {
       if (sk.bleed) parts.push(`усім ворогам у радіусі ${sk.area} від цілі: ${sk.root} хід без руху, −${sk.bleed.pct}% макс. здоров'я × ${sk.bleed.turns} ходи`);
       if (sk.magDown) parts.push(`маг. захист −${sk.magDown.pct}% цілі й ще ${sk.magDown.count - 1} випадковим ворогам на ${sk.magDown.turns} ходи`);
@@ -626,11 +677,16 @@
       if (sk.martyr) parts.push(`раз за прохід локації чи данжу замість загибелі встає з ${skillValue(sk.martyr, s)}% здоров'я`);
       if (sk.dmgCut) parts.push(`уся шкода −${skillValue(sk.dmgCut, s)}% (після захисту)`);
       if (sk.angel) parts.push(`раз за бій союзник, у якого лишилось менше 25% здоров'я, лікується на ${skillValue(sk.angel, s)}%`);
-      if (sk.kind === "buff") parts.push(sk.cdRounds ? roundsText(skillTurns(s, sk)) + (sk.area === "group" ? ", уся група" : "")
+      if (sk.blink) parts.push(`перехід за спину найпораненішого ворога (до ${sk.blink} кл.), наступний удар — точно крит`);
+      if (sk.onKill) parts.push(`після кожного свого вбивства — атака +${skillValue(sk.onKill.attackPct, s)}% на ${roundsText(sk.onKill.turns)}`);
+      if (sk.steal) parts.push(`після перемоги з кожного переможеного ворога шанс ${skillValue(sk.steal, s)}% поцупити ще золото або ще один трофей`);
+      if (sk.venomPct) parts.push(`отрути сильніші на ${skillValue(sk.venomPct, s)}%, отруєний ворог лікується на ${sk.healCut}% слабше`);
+      if (sk.weaken) parts.push(`отруєний ворог б'є на ${skillValue(sk.weaken, s)}% слабше й має на ${skillValue(sk.weaken, s)}% менший захист`);
+      if (sk.kind === "buff" && !sk.blink) parts.push(sk.cdRounds ? roundsText(skillTurns(s, sk)) + (sk.area === "group" ? ", уся група" : "")
         : `${skillTurns(s, sk)} ходи` + (sk.area === "near" ? ", собі й союзникам поруч" : sk.area === "guard" ? ", на союзника під ударами 2+ ворогів або на себе" : ""));
     }
     if (sk.kind === "passive") {
-      const always = !(sk.martyr || sk.angel);       // «раз за прохід» / «раз за бій» — не «постійно»
+      const always = !(sk.martyr || sk.angel || sk.onKill || sk.steal);   // «раз за прохід» / «раз за бій» / «після…» — не «постійно»
       return parts.join(", ") + (always ? " · постійно" : "") + (sk.group ? (always ? ", " : " · ") + "уся група" : "");
     }
     const range = sk.range ? ` · дальність ${sk.range}` : sk.kind === "attack"

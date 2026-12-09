@@ -441,6 +441,7 @@
       hp: enemy.stats.hp, mp: enemy.stats.mp || 0, turn: 0,
       dot: null, defDown: 0, atkDown: { pct: 0, turns: 0 }, frozen: 0,
       bleed: null, rooted: 0, magDown: { pct: 0, turns: 0 },   // прокляття Шамана потойбіччя
+      venoms: {},                                              // отрути навичок Отруйника: id навички → { name, per, stacks, turns, weaken, healCut }
       undead: !!enemy.undead,
       range: RPG.enemyRange ? RPG.enemyRange(enemy) : 1,
       move: RPG.enemyMove ? RPG.enemyMove(enemy) : null,
@@ -468,7 +469,7 @@
   const speedOf = u => Math.max(0.5, u.side === "hero" ? heroNow(u).speed : (u.enemy.stats.speed || 1));
   const dist = (A, B) => cellDist(A.pos, B.pos);
   const CURSE_PCT = 10;
-  const enemyDefense = E => E.enemy.stats.defense * (1 - Math.min(90, E.defDown + (E.curse > 0 ? CURSE_PCT : 0)) / 100);
+  const enemyDefense = E => E.enemy.stats.defense * (1 - Math.min(90, E.defDown + (E.curse > 0 ? CURSE_PCT : 0) + weakenOf(E)) / 100);
   const enemyMagDef = E => (E.enemy.stats.magicDefense ?? Math.floor(E.enemy.stats.defense / 2)) *
     (E.magDown?.turns > 0 ? 1 - E.magDown.pct / 100 : 1);                    // «Зелене полум'я»
 
@@ -489,6 +490,41 @@
     return mult < 1 ? Math.max(1, Math.round(dmg * mult)) : dmg;
   }
   const atkDownOf = E => (E.atkDown.turns > 0 ? E.atkDown.pct : 0);
+  // Множник шкоди ворога: послаблення атаки (Крижаний спис…) і «Розкладання» Отруйника, поки ворог отруєний
+  const foeDmgMul = E => (1 - atkDownOf(E) / 100) * (1 - weakenOf(E) / 100);
+
+  // ---------- Друга професія Розбійника (data/skills.js: venom, venomPct, weaken, execute, blink, onKill) ----------
+  // Найсильніша пасивка героя з полем field: { v, sk } (рівень навички вже враховано)
+  function heroPassive(H, field) {
+    let v = 0, sk = null;
+    for (const [id, lvl] of Object.entries(H.skillLevels || {})) {
+      const s = RPG.SKILLS?.[id];
+      if (s?.kind === "passive" && s[field] && lvl >= 1 && RPG.skillValue(s[field], lvl) > v) { v = RPG.skillValue(s[field], lvl); sk = s; }
+    }
+    return { v, sk };
+  }
+  // «Чаша Сігюн»: отрути героя сильніші на %
+  const poisonMul = H => 1 + heroPassive(H, "venomPct").v / 100;
+  // Що отрута героя несе на ворога: «Розкладання» (weaken, %) і гірше лікування від «Чаші Сігюн» (healCut, %)
+  function poisonTags(H) {
+    const ch = heroPassive(H, "venomPct");
+    return { weaken: heroPassive(H, "weaken").v, healCut: ch.v ? ch.sk.healCut || 0 : 0 };
+  }
+  // Діючі отрути ворога (отрути навичок і отруйний dot): найсильніші weaken / healCut
+  function poisonOf(E) {
+    let weaken = 0, healCut = 0, on = false;
+    for (const p of [...Object.values(E.venoms || {}), ...(E.dot?.poison ? [E.dot] : [])]) {
+      if (!(p.turns > 0)) continue;
+      on = true;
+      weaken = Math.max(weaken, p.weaken || 0);
+      healCut = Math.max(healCut, p.healCut || 0);
+    }
+    return { on, weaken, healCut };
+  }
+  const weakenOf = E => poisonOf(E).weaken;
+  const healMulOf = E => 1 - poisonOf(E).healCut / 100;          // лікування й відновлення ворога під «Чашею Сігюн»
+  // Крит: «Крок крізь тінь» робить наступний удар героя точно критичним (прапорець знімає перше влучання)
+  const critRoll = (H, chance) => { if (H.sureCrit) { H.sureCrit = false; return true; } return roll(chance); };
 
   // ---------- Дії героя ----------
   // Що герой робить зараз: { type: "skill" | "spell" | "attack", id?, sk?, lvl? }
@@ -530,22 +566,30 @@
     let mult = RPG.skillValue(sk.mult, lvl);
     if (sk.vsDefDown && E.defDown > 0) mult *= sk.vsDefDown;
     if (sk.vsUndead && E.undead) mult *= 1 + sk.vsUndead / 100;
-    const crit = roll(h.crit + RPG.skillValue(sk.critBonus, lvl));
+    const exec = !!sk.execute && E.hp < E.enemy.stats.hp * sk.execute.below / 100;   // «Удар у серце»: добивання
+    if (exec) mult *= sk.execute.mult;
+    const crit = critRoll(H, h.crit + RPG.skillValue(sk.critBonus, lvl));
     const blocked = roll(sk.magic ? es.blockMag : es.blockPhys);
     const raw = (sk.magic ? h.magic : h.attack) * mult * skillMul(H) * variance() * runeEliteMult(H, E);
     const dmg = finishHit(mitigate(raw, sk.magic ? enemyMagDef(E) : penDef(H, E)), crit, blocked, critMul(H));
     E.hp = Math.max(0, E.hp - dmg);
     const lh = leech(H, dmg);
     const rt = sk.magic ? "" : runeOnHit(H, E, dmg);
-    return { text: dmg + (crit ? " (крит)" : "") + (lh ? ` (+${lh} HP)` : "") + rt, crit, dmg };
+    return { text: dmg + (crit ? " (крит)" : "") + (exec ? ` (добивання ×${sk.execute.mult})` : "") + (lh ? ` (+${lh} HP)` : "") + rt, crit, dmg };
   }
 
   // Атакувальна навичка. pool — вороги поруч (для spread / splash), уже без заморожених
-  function skillAttack(H, E, sk, lvl, pool = [E]) {
+  // id — навичка (для отрути venom: у кожної навички своя отрута на ворогові)
+  function skillAttack(H, E, sk, lvl, pool = [E], id = sk.name) {
     const hits = sk.hits || 1;
     const log = new Map();          // ворог → рядки шкоди
+    const got = new Map();          // ворог → завдана шкода (кому влучило — тому й отрута)
     let anyCrit = false, dealt = 0;
-    const note = (T, r) => { if (!log.has(T)) log.set(T, []); log.get(T).push(r.text); anyCrit = anyCrit || r.crit; dealt += r.dmg || 0; };
+    const note = (T, r) => {
+      if (!log.has(T)) log.set(T, []);
+      log.get(T).push(r.text); anyCrit = anyCrit || r.crit; dealt += r.dmg || 0;
+      got.set(T, (got.get(T) || 0) + (r.dmg || 0));
+    };
     if (sk.spread) {
       // Удари по колу: ціль, наступний ворог, … і знову по колу (мертвих пропускаємо)
       const order = [E, ...pool.filter(T => T !== E)];
@@ -568,8 +612,26 @@
     if (sk.vsUndead && E.undead) text += " (нежить!)";
     if (sk.vsDefDown && E.defDown > 0) text += " (захист ворога пробито — подвійна сила)";
     if (sk.dot && E.hp > 0) {
-      E.dot = { dmg: Math.round(RPG.skillValue(sk.dot, lvl) * skillMul(H)), turns: 3 };
-      text += `, ${sk.school === "fire" ? "ворог горить" : "ворог отруєний"}`;
+      const fire = sk.school === "fire";                  // вогонь — не отрута: «Чаша Сігюн» і «Розкладання» на нього не діють
+      E.dot = fire ? { dmg: Math.round(RPG.skillValue(sk.dot, lvl) * skillMul(H)), turns: 3 }
+        : { dmg: Math.round(RPG.skillValue(sk.dot, lvl) * skillMul(H) * poisonMul(H)), turns: 3, poison: true, ...poisonTags(H) };
+      text += `, ${fire ? "ворог горить" : "ворог отруєний"}`;
+    }
+    if (sk.venom) {
+      // Отрута Отруйника: % атаки героя кожному, по кому влучило (зі splash — і ворогам поруч); stack — складається
+      const each = Math.max(1, Math.round(heroNow(H).attack * RPG.skillValue(sk.venom.atk, lvl) / 100 * skillMul(H) * poisonMul(H)));
+      const tags = poisonTags(H), cap = sk.venom.stack || 1;
+      const hit = [...got].filter(([T, d]) => d > 0 && T.hp > 0).map(([T]) => T);
+      for (const T of hit) {
+        const old = T.venoms[id]?.turns > 0 ? T.venoms[id] : null;
+        const per = Math.max(each, old?.per || 0);
+        T.venoms[id] = { name: sk.name, per, stacks: old ? Math.min(cap, old.stacks + (cap > 1 ? 1 : 0)) : 1, turns: sk.venom.turns,
+                         weaken: Math.max(tags.weaken, old?.weaken || 0), healCut: Math.max(tags.healCut, old?.healCut || 0) };
+      }
+      if (hit.length === 1) {
+        const v = hit[0].venoms[id];
+        text += `, отрута ${v.per * v.stacks} × ${v.turns} ходи${cap > 1 ? ` (${v.stacks} з ${cap})` : ""}`;   // не «2/3»: «/» ламає шаблон перекладу ««…»: … …/…»
+      } else if (hit.length > 1) text += `, отруєно ворогів: ${hit.length}`;
     }
     if (sk.debuff?.defensePct) {
       E.defDown = Math.max(E.defDown, RPG.skillValue(sk.debuff.defensePct, lvl));
@@ -642,7 +704,7 @@
     if (roll(es.dodge)) {
       return { who: "hero", text: `${H.name} б'є «${E.name}», але той ухиляється`, crit: false, sound: "miss" };
     }
-    const crit = roll(h.crit);
+    const crit = critRoll(H, h.crit);
     const blocked = roll(es.blockPhys);
     const dmg = finishHit(mitigate(h.attack * variance() * runeEliteMult(H, E), penDef(H, E)), crit, blocked, critMul(H));
     E.hp = Math.max(0, E.hp - dmg);
@@ -667,7 +729,7 @@
     for (const [atk, name] of [[h.attack, H.weapon.name], [Math.max(1, h.attack + H.dual.delta), H.dual.name]]) {
       if (E.hp <= 0) break;
       if (roll(es.dodge)) { parts.push(`${name} — промах`); continue; }
-      const crit = roll(h.crit);
+      const crit = critRoll(H, h.crit);
       anyCrit = anyCrit || crit;
       const blocked = roll(es.blockPhys);
       const dmg = finishHit(mitigate(atk * DUAL_MULT * variance() * runeEliteMult(H, E), penDef(H, E)), crit, blocked, critMul(H));
@@ -682,7 +744,7 @@
   function spellAttack(H, E) {
     const h = heroNow(H);
     H.mp -= SPELL_COST;
-    const crit = roll(h.crit);
+    const crit = critRoll(H, h.crit);
     const blocked = roll(E.enemy.stats.blockMag);
     const dmg = finishHit(mitigate(h.magic * SPELL_MULT * variance() * runeEliteMult(H, E), enemyMagDef(E)), crit, blocked, critMul(H));
     E.hp = Math.max(0, E.hp - dmg);
@@ -699,7 +761,7 @@
     E.mp -= mp;
     const crit = roll(E.enemy.stats.crit);
     const blocked = roll(hero.blockMag);
-    const dmg = heroTakes(H, runeUndead(H, E, finishHit(mitigate((E.enemy.stats.magic || 0) * mult * (1 - atkDownOf(E) / 100) * variance(), hero.magicDefense), crit, blocked)), true);
+    const dmg = heroTakes(H, runeUndead(H, E, finishHit(mitigate((E.enemy.stats.magic || 0) * mult * foeDmgMul(E) * variance(), hero.magicDefense), crit, blocked)), true);
     H.hp = Math.max(0, H.hp - dmg);
     let text = `${E.name} — «${name}» (−${mp} MP) по ${H.name}: ${dmg} магічної шкоди`;
     if (blocked) text += ` (${H.name} частково блокує)`;
@@ -715,7 +777,7 @@
     }
     const crit = roll(E.enemy.stats.crit);
     const blocked = roll(hero.blockPhys);
-    const dmg = heroTakes(H, runeUndead(H, E, finishHit(mitigate(E.enemy.stats.attack * (mult || 1) * (1 - atkDownOf(E) / 100) * variance(), hero.defense), crit, blocked)), false);
+    const dmg = heroTakes(H, runeUndead(H, E, finishHit(mitigate(E.enemy.stats.attack * (mult || 1) * foeDmgMul(E) * variance(), hero.defense), crit, blocked)), false);
     H.hp = Math.max(0, H.hp - dmg);
     const verb = E.enemy.verb || "кусає";
     let text = moveName
@@ -1013,6 +1075,20 @@
     // Посилення: на себе, на союзників поруч (near) або на союзника під ударами (guard)
     function heroBuff(H, act) {
       const sk = act.sk;
+      if (sk.blink) {
+        // «Крок крізь тінь» Убивці: за спину найпораненішого ворога, наступний удар — точно крит
+        const plan = blinkPlan(H, act);
+        if (!plan) return false;
+        H.mp -= sk.mp;
+        H.qi++;
+        startCdRounds(H, act);
+        H.pos = plan.spot;
+        H.sureCrit = true;
+        cur.target = plan.E;
+        push({ who: "hero", text: `${H.name} — «${sk.name}» (−${sk.mp} MP): зникає в тіні й з'являється за спиною «${plan.E.name}» — наступний удар точно критичний`,
+               crit: false, sound: "skill:" + act.id });
+        return true;
+      }
       let targets = [H];
       if (sk.area === "near") targets = aliveH().filter(a => dist(a, H) <= 1);
       else if (sk.area === "guard") {
@@ -1034,10 +1110,8 @@
       return true;
     }
 
-    // «Тінь» розбійника: за спину найслабшого ворога (до 3 кл.) і отруйний удар
-    function shadowStrike(H, act) {
-      const E = targetE().filter(T => dist(H, T) <= 3).sort((a, b) => a.hp - b.hp)[0];
-      if (!E) return;
+    // Вільна клітинка за спиною ворога E відносно героя H (для «Тіні» і «Кроку крізь тінь»); null — немає
+    function behindSpot(H, E) {
       const busy = new Set(bodies().filter(x => x !== H).map(x => keyOf(x.pos)));
       // «Спина» — клітинки з боку ворога, протилежного розбійнику (поле велике, кути різні)
       const sr = Math.sign(E.pos.r - H.pos.r), sc = Math.sign(E.pos.c - H.pos.c);
@@ -1046,7 +1120,20 @@
       if (sc) behind.push({ r: E.pos.r, c: E.pos.c + sc }, { r: E.pos.r - 1, c: E.pos.c + sc }, { r: E.pos.r + 1, c: E.pos.c + sc });
       if (sr) behind.push({ r: E.pos.r + sr, c: E.pos.c }, { r: E.pos.r + sr, c: E.pos.c - 1 }, { r: E.pos.r + sr, c: E.pos.c + 1 });
       for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) if (dr || dc) behind.push({ r: E.pos.r + dr, c: E.pos.c + dc });
-      const spot = behind.find(p => inField(p) && !busy.has(keyOf(p)) && !walls.has(keyOf(p)));
+      return behind.find(p => inField(p) && !busy.has(keyOf(p)) && !walls.has(keyOf(p))) || null;
+    }
+    // «Крок крізь тінь»: найпораненіший ворог (частка HP) до blink клітинок, за спиною якого є вільна клітинка
+    function blinkPlan(H, act) {
+      const near = targetE().filter(T => dist(H, T) <= act.sk.blink)
+        .sort((a, b) => a.hp / a.enemy.stats.hp - b.hp / b.enemy.stats.hp || a.hp - b.hp);
+      for (const E of near) { const spot = behindSpot(H, E); if (spot) return { E, spot }; }
+      return null;
+    }
+    // «Тінь» розбійника: за спину найслабшого ворога (до 3 кл.) і отруйний удар
+    function shadowStrike(H, act) {
+      const E = targetE().filter(T => dist(H, T) <= 3).sort((a, b) => a.hp - b.hp)[0];
+      if (!E) return;
+      const spot = behindSpot(H, E);
       if (!spot) return;
       H.pos = spot;
       cur.target = E;
@@ -1056,17 +1143,28 @@
       let text;
       if (roll(es.dodge)) text = `${H.name} виринає з тіні за спиною «${E.name}», але той ухиляється`;
       else {
-        const crit = roll(h.crit);
+        const crit = critRoll(H, h.crit);
         const dmg = finishHit(mitigate(h.attack * skillMul(H) * variance(), enemyDefense(E)), crit, roll(es.blockPhys), critMul(H));
         E.hp = Math.max(0, E.hp - dmg);
         text = `${H.name} виринає з тіні за спиною «${E.name}»: ${dmg} шкоди${crit ? " (крит)" : ""}${leechTxt(leech(H, dmg))}`;
         if (E.hp > 0) {
-          E.dot = { dmg: Math.max(1, Math.round(es.hp * sh.pct / 100)), turns: sh.turns };
+          E.dot = { dmg: Math.max(1, Math.round(es.hp * sh.pct / 100 * poisonMul(H))), turns: sh.turns, poison: true, ...poisonTags(H) };
           text += `, отрута ${E.dot.dmg} × ${sh.turns} ходів`;
         }
       }
       push({ who: "hero", text, crit: false, sound: "weapon:dagger" });
       if (E.hp <= 0 && foes.length > 1) push({ who: "info", text: `«${E.name}» переможений.`, sound: "death" });
+      if (E.hp <= 0) bloodTaste(H);
+    }
+    // «Смак крові» Убивці: герой сам добив ворога — атака +% на кілька раундів (оновлюється з кожним вбивством)
+    function bloodTaste(H) {
+      for (const [id, lvl] of Object.entries(H.skillLevels)) {
+        const sk = RPG.SKILLS?.[id];
+        if (sk?.kind !== "passive" || !sk.onKill || lvl < 1 || H.hp <= 0) continue;
+        const pct = RPG.skillValue(sk.onKill.attackPct, lvl);
+        H.buffs[id] = { effects: { attackPct: pct }, turns: sk.onKill.turns, lvl };
+        push({ who: "info", text: `${H.name} — «${sk.name}»: атака +${pct}% на ${RPG.roundsText ? RPG.roundsText(sk.onKill.turns) : sk.onKill.turns}`, actor: null, target: null });
+      }
     }
 
     // Після кожної дії в раунді: лікар, що чекав, перевіряє знову. Хтось поранений — одразу лікує;
@@ -1190,6 +1288,7 @@
           return;
         }
         if (a.type === "skill" && a.sk.area === "revive" && !reviveTarget(H, a)) { H.qi++; continue; }   // оберіг уже на всіх
+        if (a.type === "skill" && a.sk.blink && !blinkPlan(H, a)) { H.qi++; continue; }                  // нікого поруч — далі з черги
         act = a;
         break;
       }
@@ -1220,7 +1319,7 @@
         const pool = sk.spread === "adjacent" ? targetE().filter(T => dist(H, T) <= 1)
           : (sk.spread === "target" || sk.splash) ? targetE().filter(T => dist(target, T) <= (sk.splash || 1))
           : [target];
-        const ev = skillAttack(H, target, sk, act.lvl, pool);
+        const ev = skillAttack(H, target, sk, act.lvl, pool, act.id);
         if (sk.healShare && ev.dealt > 0) {
           // «Кара й милість»: частка завданої шкоди лікує найпораненішого союзника (у лабіринті — з ланцюжка обзору)
           const W = groupOf(H).filter(hurt).sort(byWound)[0];
@@ -1236,6 +1335,7 @@
       else if (act.type === "spell") push(spellAttack(H, target));
       else push(basicAttack(H, target));
       if (foes.length > 1) for (const T of before) if (T.hp <= 0) push({ who: "info", text: `«${T.name}» переможений.`, sound: "death" });
+      if ([...before].some(T => T.hp <= 0)) bloodTaste(H);
     }
 
     // --- Хід ворога ---
@@ -1264,6 +1364,22 @@
         push({ who: "hero", text: `Кривавий ланцюг: ${E.bleed.dmg} шкоди «${E.name}»`, crit: false, sound: "hit" });
         if (E.hp <= 0) { if (foes.length > 1) push({ who: "info", text: `«${E.name}» переможений.`, sound: "death" }); return; }
       }
+      if (firstInRound) {
+        // Отрути навичок Отруйника (venom): кожна — свій рядок шкоди, складені — × кількість
+        let sum = 0;
+        const names = [];
+        for (const [id, v] of Object.entries(E.venoms)) {
+          if (!(v.turns > 0)) { delete E.venoms[id]; continue; }
+          sum += v.per * v.stacks;
+          names.push(v.stacks > 1 ? `${v.name} ×${v.stacks}` : v.name);
+          if (--v.turns <= 0) delete E.venoms[id];
+        }
+        if (sum > 0) {
+          E.hp = Math.max(0, E.hp - sum);
+          push({ who: "hero", text: `Отрута (${names.join(", ")}): ${sum} шкоди «${E.name}»`, crit: false, sound: "hit" });
+          if (E.hp <= 0) { if (foes.length > 1) push({ who: "info", text: `«${E.name}» переможений.`, sound: "death" }); return; }
+        }
+      }
       const rootedNow = E.rooted > 0;                    // «Зв'язані кров'ю»: цей хід без руху
       if (rootedNow) E.rooted--;
       E.turn++;
@@ -1283,8 +1399,9 @@
         if (ally && E.mp >= cost) {
           E.mp -= cost;
           const before = ally.hp;
-          ally.hp = Math.min(ally.enemy.stats.hp, ally.hp + Math.round(ally.enemy.stats.hp * ENEMY_HEAL.pct));
-          push({ who: "enemy", text: `${E.name} лікує ${ally === E ? "себе" : `«${ally.name}»`} (−${cost} MP): +${ally.hp - before} HP`, crit: false, sound: "heal" });
+          const cut = healMulOf(ally) < 1;
+          ally.hp = Math.min(ally.enemy.stats.hp, ally.hp + Math.round(ally.enemy.stats.hp * ENEMY_HEAL.pct * healMulOf(ally)));
+          push({ who: "enemy", text: `${E.name} лікує ${ally === E ? "себе" : `«${ally.name}»`} (−${cost} MP): +${ally.hp - before} HP${cut ? " (отрута заважає)" : ""}`, crit: false, sound: "heal" });
           return;
         }
       }
@@ -1297,8 +1414,9 @@
           if (sk.kind === "heal") {
             E.mp -= sk.mp;
             const before = E.hp;
-            E.hp = Math.min(E.enemy.stats.hp, E.hp + Math.round(E.enemy.stats.hp * sk.healPct));
-            push({ who: "enemy", text: `${E.name} — «${sk.name}» (−${sk.mp} MP): відновлює ${E.hp - before} HP`, crit: false, sound: "heal" });
+            const cut = healMulOf(E) < 1;
+            E.hp = Math.min(E.enemy.stats.hp, E.hp + Math.round(E.enemy.stats.hp * sk.healPct * healMulOf(E)));
+            push({ who: "enemy", text: `${E.name} — «${sk.name}» (−${sk.mp} MP): відновлює ${E.hp - before} HP${cut ? " (отрута заважає)" : ""}`, crit: false, sound: "heal" });
             return;
           }
           const H = inReach();
@@ -1389,7 +1507,7 @@
       if (going()) for (const E of foes) {
         if (E.hp <= 0) continue;
         const st = E.enemy.stats;
-        E.rgHp = (E.rgHp || 0) + (st.hpRegen || 0) + st.hp * (st.hpRegenPct || 0) / 100;
+        E.rgHp = (E.rgHp || 0) + ((st.hpRegen || 0) + st.hp * (st.hpRegenPct || 0) / 100) * healMulOf(E);   // «Чаша Сігюн» — слабше
         E.rgMp = (E.rgMp || 0) + (st.mpRegen || 0) + (st.mp || 0) * (st.mpRegenPct || 0) / 100;
         const dh = Math.floor(E.rgHp), dm = Math.floor(E.rgMp);
         if (dh > 0) { E.hp = Math.min(st.hp, E.hp + dh); E.rgHp -= dh; }
