@@ -7260,10 +7260,83 @@ const ENEMIES = {
     return { gold: RPG.randInt(enemy.gold[0], enemy.gold[1]), items };
   }
 
+  // ---------- Стихії (рішення користувача 2026-12-09, варіант Б; етап 1 — бій) ----------
+  // Вогонь → земля → вода → вітер → вогонь: +25% по слабшій, навпаки −50%; вогонь↔вода, земля↔вітер — без змін.
+  // Світло ↔ темрява: +25% в обидва боки. Світло / темрява по 4 стихіях: +25%; 4 стихії по світлу / темряві: без змін.
+  // Однакові стихії або хтось без стихії — без змін. Числа — у ELEMENT_RULES (у %).
+  const ELEMENTS = {
+    fire:  { name: "Вогонь",  icon: "🔥" },
+    earth: { name: "Земля",   icon: "⛰" },
+    water: { name: "Вода",    icon: "💧" },
+    wind:  { name: "Вітер",   icon: "🌪" },
+    light: { name: "Світло",  icon: "☀" },
+    dark:  { name: "Темрява", icon: "🌑" }
+  };
+  const ELEMENT_RULES = { beats: { fire: "earth", earth: "water", water: "wind", wind: "fire" },
+                          win: 25, lose: -50, lightDark: 25, overFour: 25, fourOver: 0 };
+  const isFour = e => !!ELEMENT_RULES.beats[e];
+  // Множник шкоди: стихія удару att по стихії цілі def (null — без стихії)
+  function elementMult(att, def) {
+    const R = ELEMENT_RULES;
+    if (!att || !def || att === def || !ELEMENTS[att] || !ELEMENTS[def]) return 1;
+    if (isFour(att) && isFour(def)) return R.beats[att] === def ? 1 + R.win / 100 : R.beats[def] === att ? 1 + R.lose / 100 : 1;
+    if (!isFour(att) && !isFour(def)) return 1 + R.lightDark / 100;
+    return 1 + (isFour(att) ? R.fourOver : R.overFour) / 100;
+  }
+  // Стихія світу (region) і бойові локації зі своєю стихією (таблиця, погоджена користувачем 2026-12-09)
+  const REGION_ELEMENT = { start: null, dark: "dark", alf: "light", van: "water", svart: "earth", jot: "water", musp: "fire", asg: "dark", nifl: "dark" };
+  const LOCATION_ELEMENT = {
+    dk_marsh: "water", dk_heart: "earth",
+    alf_lake: "water", alf_gardens: "earth", alf_beli: "dark",
+    van_kvasir: "earth", van_temple: "earth", van_barrow: "fire",
+    svart_falls: "water", svart_quarters: "dark", svart_forges: "fire", svart_mokkur: "fire",
+    jot_thrymheim: "wind", jot_thrym: "wind", jot_ironwood: "dark", jot_waste: "earth", jot_utgard: "fire",
+    musp_ginnungagap: "wind",
+    asg_bilskirnir: "wind",
+    nifl_border: "water", nifl_elivagar: "water", nifl_hvergelmir: "water", nifl_roots: "earth"
+  };
+  function locationElement(locId) {
+    const L = LOCATIONS[locId];
+    if (!L) return null;
+    return locId in LOCATION_ELEMENT ? LOCATION_ELEMENT[locId] : (REGION_ELEMENT[L.region || "start"] ?? null);
+  }
+  // Стихія ворога: своя (ENEMIES[id].element) → Темна душа — темрява → стихія першої бойової локації, де він живе
+  // (або локації його данжу). Ворог без локації — без стихії
+  let enemyElementCache = null;
+  function enemyElement(id) {
+    const e = ENEMIES[id];
+    if (!e) return null;
+    if (e.element !== undefined) return e.element;
+    if (e.darkSoul) return "dark";
+    if (!enemyElementCache) {
+      enemyElementCache = {};
+      for (const [locId, L] of Object.entries(LOCATIONS)) {
+        if (L.type !== "combat") continue;
+        for (const eid of L.enemies || []) if (!(eid in enemyElementCache)) enemyElementCache[eid] = locationElement(locId);
+      }
+      for (const d of Object.values(DUNGEONS)) {
+        const el = locationElement(d.location);
+        for (const eid of [d.boss, ...(d.pool || [])]) if (eid && !(eid in enemyElementCache)) enemyElementCache[eid] = el;
+      }
+    }
+    return enemyElementCache[id] ?? null;
+  }
+  // Підказка: хто б'є цю стихію сильніше / слабше (для панелі ворога)
+  function elementHint(el) {
+    if (!ELEMENTS[el]) return "";
+    const pct = m => `${m > 1 ? "+" : "−"}${Math.round(Math.abs(m - 1) * 100)}%`;
+    const by = Object.keys(ELEMENTS).map(a => [a, elementMult(a, el)]).filter(([, m]) => m !== 1);
+    const name = a => ELEMENTS[a].name.toLowerCase();
+    const strong = by.filter(([, m]) => m > 1).map(([a, m]) => `${name(a)} ${pct(m)}`);
+    const weak = by.filter(([, m]) => m < 1).map(([a, m]) => `${name(a)} ${pct(m)}`);
+    return [strong.length ? `Сильніше б'ють: ${strong.join(", ")}.` : "", weak.length ? `Слабше б'ють: ${weak.join(", ")}.` : ""].filter(Boolean).join(" ");
+  }
+
   Object.assign(RPG, { ENEMY_SPEED, enemySpeed, enemyWorld, PROF_LOSS, profLossPct,
     MONSTER_MOVES, RANGE_NAMES, enemyRange, enemyMove,
     ENEMIES, LOCATIONS, DUNGEONS, DEFAULT_LOCATION, RESPAWN_LOCATION, GUILD_SHOP, isAlfheimOpen, isVanaheimOpen, isSvartalfheimOpen, isJotunheimOpen, isMuspelheimOpen, isAsgardOpen, isNiflheimOpen, HEL_ESCAPE_BOSS, HEL_ESCAPE_TEXT, GAME_END_BOSS, ENDING, DARK_LOC_MAT,
     CHAMPION, rollChampion, rollChampionDrop, championBounty,
-    getEnemy, enemyExp, enemySpriteStyle, getLocation, isCombatLocation, canEnterLocation, pickEnemy, rollLoot, isCraftOnlyEnemy, enemyRegions
+    getEnemy, enemyExp, enemySpriteStyle, getLocation, isCombatLocation, canEnterLocation, pickEnemy, rollLoot, isCraftOnlyEnemy, enemyRegions,
+    ELEMENTS, ELEMENT_RULES, elementMult, REGION_ELEMENT, LOCATION_ELEMENT, locationElement, enemyElement, elementHint
   });
 })(window.RPG);

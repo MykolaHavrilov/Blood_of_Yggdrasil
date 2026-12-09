@@ -347,10 +347,19 @@
       lifesteal: (RPG.godsOrb ? (RPG.godsOrb(ms)?.lifestealPct || 0) : 0) + (runeB(ms).lifesteal || 0)   // Сфера Богів + руна Треба
         + (RPG.perunLifesteal ? RPG.perunLifesteal(ms) : 0),                                             // + Благословіння Перуна
       rb: runeB(ms),                                     // бойові ефекти рун (data/runes.js → runeTotals().battle)
+      weaponEl: weaponElementOf(ms),                     // стихія зброї (зачарування, ref.el) — для фізичних ударів і «Іскри»
       pos: { r: 1, c: 2 }
     };
   }
   const runeB = ms => (RPG.runeTotals ? RPG.runeTotals(ms).battle : {});
+  // ---------- Стихії (data/enemies.js → ELEMENTS, elementMult; рішення користувача 2026-12-09, етап 1 — бій) ----------
+  // Удар героя: навичка зі стихією (школа магії, світло Жреця й Паладина, темрява Шамана) — її стихія, інакше — стихія зброї.
+  // Множник — по стихії цілі (стихія локації ворога). Шкода з часом: підпал — вогонь, кровотеча — темрява (рахується при накладенні),
+  // отрута — без стихії. Удари ворогів по героях — без змін, доки броня не отримає стихій (етап 2).
+  const weaponElementOf = ms => { const ref = ms.equipment?.mainHand; const el = ref && typeof ref === "object" ? ref.el : null; return RPG.ELEMENTS?.[el] ? el : null; };
+  const elemMul = (att, E) => (att && RPG.elementMult ? RPG.elementMult(att, E.element) : 1);
+  const elemNote = (att, m) => (m === 1 || !att ? "" : ` (${RPG.ELEMENTS[att].name.toLowerCase()} ${m > 1 ? "+" : "−"}${Math.round(Math.abs(m - 1) * 100)}%)`);
+  const skillEl = (H, sk) => (RPG.skillElementOf ? RPG.skillElementOf(sk) : null) || H.weaponEl || null;
   // ---------- Руни в бою ----------
   // Після влучання героя: оглушення (Турісаз), підпал (Кеназ), прокляття (Чорнобог). Повертає текст для журналу
   function runeOnHit(H, E, dmg) {
@@ -359,7 +368,7 @@
     if (dmg <= 0 || E.hp <= 0) return t;
     if (rb.stun && !E.stunned && roll(rb.stun)) { E.stunned = 1; t += `, «${E.name}» оглушений (Турісаз)`; }
     if (rb.burn) {
-      const burn = Math.max(1, Math.round(heroNow(H).attack * rb.burn / 100));
+      const burn = Math.max(1, Math.round(heroNow(H).attack * rb.burn / 100 * elemMul("fire", E)));
       const fresh = !E.dot || E.dot.turns <= 0;
       if (fresh || E.dot.dmg * E.dot.turns < burn * 3) { E.dot = { dmg: burn, turns: 3 }; if (fresh) t += `, підпал ${burn} × 3 ходи (Кеназ)`; }
     }
@@ -374,7 +383,7 @@
   function runeFire(H, E) {
     const pct = H.rb?.fire;
     if (!pct || E.hp <= 0) return 0;
-    const f = Math.max(1, Math.round(mitigate(heroNow(H).attack * pct / 100, enemyMagDef(E) * 0.5)));
+    const f = Math.max(1, Math.round(mitigate(heroNow(H).attack * pct / 100 * elemMul("fire", E), enemyMagDef(E) * 0.5)));
     E.hp = Math.max(0, E.hp - f);
     return f;
   }
@@ -443,6 +452,7 @@
       bleed: null, rooted: 0, magDown: { pct: 0, turns: 0 },   // прокляття Шамана потойбіччя
       vstacks: [],                                             // стаки отрути Отруйника (data/skills.js → VENOM): [{ turns, mul, weaken, healCut }]
       undead: !!enemy.undead,
+      element: spec.element !== undefined ? spec.element : (RPG.enemyElement ? RPG.enemyElement(spec.id) : null),   // стихія (етап 1)
       range: RPG.enemyRange ? RPG.enemyRange(enemy) : 1,
       move: RPG.enemyMove ? RPG.enemyMove(enemy) : null,
       pos: { r: 1, c: 5 }
@@ -570,12 +580,13 @@
     if (exec) mult *= sk.execute.mult;
     const crit = critRoll(H, h.crit + RPG.skillValue(sk.critBonus, lvl));
     const blocked = roll(sk.magic ? es.blockMag : es.blockPhys);
-    const raw = (sk.magic ? h.magic : h.attack) * mult * skillMul(H) * variance() * runeEliteMult(H, E);
+    const el = skillEl(H, sk), em = elemMul(el, E);
+    const raw = (sk.magic ? h.magic : h.attack) * mult * skillMul(H) * variance() * runeEliteMult(H, E) * em;
     const dmg = finishHit(mitigate(raw, sk.magic ? enemyMagDef(E) : penDef(H, E)), crit, blocked, critMul(H));
     E.hp = Math.max(0, E.hp - dmg);
     const lh = leech(H, dmg);
     const rt = sk.magic ? "" : runeOnHit(H, E, dmg);
-    return { text: dmg + (crit ? " (крит)" : "") + (exec ? ` (добивання ×${sk.execute.mult})` : "") + (lh ? ` (+${lh} HP)` : "") + rt, crit, dmg };
+    return { text: dmg + (crit ? " (крит)" : "") + (exec ? ` (добивання ×${sk.execute.mult})` : "") + (lh ? ` (+${lh} HP)` : "") + rt, crit, dmg, note: elemNote(el, em) };
   }
 
   // Атакувальна навичка. pool — вороги поруч (для spread / splash), уже без заморожених
@@ -584,7 +595,9 @@
     const log = new Map();          // ворог → рядки шкоди
     const got = new Map();          // ворог → завдана шкода (кому влучило — тому й стак отрути)
     let anyCrit = false, dealt = 0;
+    const notes = new Set();        // поправки стихій — раз на рядок журналу, а не біля кожного удару
     const note = (T, r) => {
+      if (r.note) notes.add(r.note);
       if (!log.has(T)) log.set(T, []);
       log.get(T).push(r.text); anyCrit = anyCrit || r.crit; dealt += r.dmg || 0;
       got.set(T, (got.get(T) || 0) + (r.dmg || 0));
@@ -608,11 +621,12 @@
     let text = log.size > 1
       ? `${H.name} — «${sk.name}» (−${sk.mp} MP): ${parts.join("; ")} шкоди`
       : `${H.name} — «${sk.name}» (−${sk.mp} MP) по «${E.name}»: ${parts[0] || "промах"} шкоди`;
+    text += [...notes].join("");
     if (sk.vsUndead && E.undead) text += " (нежить!)";
     if (sk.vsDefDown && E.defDown > 0) text += " (захист ворога пробито — подвійна сила)";
     if (sk.dot && E.hp > 0) {
       const fire = sk.school === "fire";                  // вогонь — не отрута: «Чаша Сігюн» і «Розкладання» на нього не діють
-      E.dot = fire ? { dmg: Math.round(RPG.skillValue(sk.dot, lvl) * skillMul(H)), turns: 3 }
+      E.dot = fire ? { dmg: Math.round(RPG.skillValue(sk.dot, lvl) * skillMul(H) * elemMul("fire", E)), turns: 3 }
         : { dmg: Math.round(RPG.skillValue(sk.dot, lvl) * skillMul(H) * poisonMul(H)), turns: 3, poison: true, ...poisonTags(H) };
       text += `, ${fire ? "ворог горить" : "ворог отруєний"}`;
     }
@@ -704,13 +718,15 @@
     }
     const crit = critRoll(H, h.crit);
     const blocked = roll(es.blockPhys);
-    const dmg = finishHit(mitigate(h.attack * variance() * runeEliteMult(H, E), penDef(H, E)), crit, blocked, critMul(H));
+    const em = elemMul(H.weaponEl, E);
+    const dmg = finishHit(mitigate(h.attack * variance() * runeEliteMult(H, E) * em, penDef(H, E)), crit, blocked, critMul(H));
     E.hp = Math.max(0, E.hp - dmg);
     const fire = runeFire(H, E);
     const lh = leech(H, dmg + fire);
     let text = H.weapon.type
       ? `${H.name} б'є (${H.weapon.name}) «${E.name}»: ${dmg} шкоди`
       : `${H.name} б'є кулаками «${E.name}»: ${dmg} шкоди`;
+    text += elemNote(H.weaponEl, em);
     if (fire) text += ` + ${fire} вогнем (Крада)`;
     if (blocked) text += " (ворог частково заблокував)";
     if (crit) text += " — КРИТ!";
@@ -730,7 +746,7 @@
       const crit = critRoll(H, h.crit);
       anyCrit = anyCrit || crit;
       const blocked = roll(es.blockPhys);
-      const dmg = finishHit(mitigate(atk * DUAL_MULT * variance() * runeEliteMult(H, E), penDef(H, E)), crit, blocked, critMul(H));
+      const dmg = finishHit(mitigate(atk * DUAL_MULT * variance() * runeEliteMult(H, E) * elemMul(H.weaponEl, E), penDef(H, E)), crit, blocked, critMul(H));
       E.hp = Math.max(0, E.hp - dmg);
       const fire = runeFire(H, E);
       healed += leech(H, dmg + fire);
@@ -744,10 +760,11 @@
     H.mp -= SPELL_COST;
     const crit = critRoll(H, h.crit);
     const blocked = roll(E.enemy.stats.blockMag);
-    const dmg = finishHit(mitigate(h.magic * SPELL_MULT * variance() * runeEliteMult(H, E), enemyMagDef(E)), crit, blocked, critMul(H));
+    const em = elemMul(H.weaponEl, E);
+    const dmg = finishHit(mitigate(h.magic * SPELL_MULT * variance() * runeEliteMult(H, E) * em, enemyMagDef(E)), crit, blocked, critMul(H));
     E.hp = Math.max(0, E.hp - dmg);
     const lh = leech(H, dmg);
-    let text = `${H.name} кидає «Іскру» (−${SPELL_COST} MP) в «${E.name}»: ${dmg} шкоди${leechTxt(lh)}`;
+    let text = `${H.name} кидає «Іскру» (−${SPELL_COST} MP) в «${E.name}»: ${dmg} шкоди${elemNote(H.weaponEl, em)}${leechTxt(lh)}`;
     if (blocked) text += " (ворог частково заблокував)";
     if (crit) text += " — КРИТ!";
     return { who: "hero", text, crit, sound: "fire" };
@@ -1142,7 +1159,7 @@
       if (roll(es.dodge)) text = `${H.name} виринає з тіні за спиною «${E.name}», але той ухиляється`;
       else {
         const crit = critRoll(H, h.crit);
-        const dmg = finishHit(mitigate(h.attack * skillMul(H) * variance(), enemyDefense(E)), crit, roll(es.blockPhys), critMul(H));
+        const dmg = finishHit(mitigate(h.attack * skillMul(H) * variance() * elemMul(H.weaponEl, E), enemyDefense(E)), crit, roll(es.blockPhys), critMul(H));
         E.hp = Math.max(0, E.hp - dmg);
         text = `${H.name} виринає з тіні за спиною «${E.name}»: ${dmg} шкоди${crit ? " (крит)" : ""}${leechTxt(leech(H, dmg))}`;
         if (E.hp > 0) {
@@ -1248,7 +1265,7 @@
       if (sk.bleed) {
         for (const T of targetE().filter(T => dist(target, T) <= sk.area)) {
           T.rooted = Math.max(T.rooted, sk.root || 0);
-          T.bleed = { dmg: Math.max(1, Math.round(T.enemy.stats.hp * sk.bleed.pct / 100)), turns: sk.bleed.turns };
+          T.bleed = { dmg: Math.max(1, Math.round(T.enemy.stats.hp * sk.bleed.pct / 100 * elemMul(skillEl(H, sk) || "dark", T))), turns: sk.bleed.turns };
           hit.push(`«${T.name}»`);
         }
         return { who: "hero", text: `${H.name} — «${sk.name}» (−${sk.mp} MP): кривавий ланцюг сковує ${hit.join(", ")} — ` +

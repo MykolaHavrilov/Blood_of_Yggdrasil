@@ -352,6 +352,15 @@
       Object.assign($("enemy-img").style, RPG.enemySpriteStyle(foes[0].id));
       $("enemy-img").setAttribute("aria-label", enemy.name);
       $("enemy-name").textContent = `${enemy.name} (рівень ${enemy.level}${gsText(enemy)})` + (foes.length > 1 ? ` + ще ${foes.length - 1}` : "");
+      // Стихія ворога (стихія локації, data/enemies.js → enemyElement): значок під портретом, підказка — хто б'є сильніше / слабше
+      let elTag = $("enemy-element");
+      if (!elTag) { elTag = el("p", "enemy-element"); elTag.id = "enemy-element"; $("enemy-img").closest("figure").after(elTag); }
+      const foeEl = RPG.enemyElement ? RPG.enemyElement(foes[0].id) : null;
+      elTag.hidden = !foeEl;
+      if (foeEl) {
+        elTag.textContent = `${RPG.ELEMENTS[foeEl].icon} Стихія: ${RPG.ELEMENTS[foeEl].name}`;
+        elTag.title = RPG.elementHint(foeEl);
+      }
       setBar($("enemy-hp"), enemy.stats.hp, enemy.stats.hp);
       const mpBar = $("enemy-mp");
       mpBar.hidden = !enemy.stats.mp;

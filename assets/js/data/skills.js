@@ -529,6 +529,15 @@
     return 1;
   }
   const SKILL_MAX = 10;
+  // Стихія навички (data/enemies.js → ELEMENTS, battle.js): школа магії — її стихія; магічні навички Жреця й Паладина (і їхніх
+  // гілок) — світло, Шамана — темрява. Інші навички — без своєї стихії (у бою — стихія зброї, коли її зачарують у кузні)
+  const CLASS_ELEMENT = { priest: "light", paladin: "light", shaman: "dark" };
+  function skillElementOf(sk) {
+    if (!sk) return null;
+    if (sk.school) return sk.school;
+    if (sk.magic && sk.cls) return CLASS_ELEMENT[RPG.classBase ? RPG.classBase(sk.cls) : sk.cls] || null;
+    return null;
+  }
   // Стаки отрути Отруйника (venom; battle.js): до cap на ворогові, кожен — turns ходів від накладення,
   // щоходу normal% макс. здоров'я звичайного ворога (і чемпіона), boss% — боса (і чемпіона боса). Рішення користувача 2026-12-09
   const VENOM = { cap: 5, turns: 4, normal: 3, boss: 1 };
@@ -646,7 +655,7 @@
       const m = Math.round(skillValue(sk.mult, s) * 100);
       parts.push(`${sk.hits ? sk.hits + " × " : ""}${m}% ${sk.magic ? "сили магії" : "атаки"}`);
       if (sk.critBonus) parts.push(`+${skillValue(sk.critBonus, s)}% до криту`);
-      if (sk.dot) parts.push(`отрута ${skillValue(sk.dot, s)} шкоди × 3 ходи`);
+      if (sk.dot) parts.push(`${sk.school === "fire" ? "підпал" : "отрута"} ${skillValue(sk.dot, s)} шкоди × 3 ходи`);
       if (sk.debuff?.defensePct) parts.push(`захист ворога −${skillValue(sk.debuff.defensePct, s)}%`);
       if (sk.debuff?.attackPct) parts.push(`атака ворога −${skillValue(sk.debuff.attackPct, s)}% на ${skillTurns(s)} ходи`);
       if (sk.spread === "adjacent") parts.push("по колу між ворогами поруч");
@@ -693,6 +702,8 @@
       const always = !(sk.martyr || sk.angel || sk.onKill || sk.steal);   // «раз за прохід» / «раз за бій» / «після…» — не «постійно»
       return parts.join(", ") + (always ? " · постійно" : "") + (sk.group ? (always ? ", " : " · ") + "уся група" : "");
     }
+    const el = (sk.kind === "attack" || sk.kind === "curse") ? skillElementOf(sk) : null;
+    if (el && RPG.ELEMENTS?.[el]) parts.push(`стихія: ${RPG.ELEMENTS[el].name.toLowerCase()}`);
     const range = sk.range ? ` · дальність ${sk.range}` : sk.kind === "attack"
       ? ` · дальність ${actionRange(Array.isArray(sk.weapon) ? sk.weapon[0] : sk.weapon, sk.magic)}` : "";
     const cd = sk.cdRounds ? ` · перезарядка ${roundsText(skillCdRounds(sk, s))}` : sk.cooldown ? ` · перезарядка ${sk.cooldown} ходи` : "";
@@ -705,6 +716,6 @@
     peakLevel, masteryExpNeed, masteryProgress, TRAINER_BOOST, trainerBoostLeft, trainerBoostCost, buyTrainerBoost, masteryGainFor, addMasteryExp,
     skillValue, skillTurns, skillCost, skillLevel, skillsForWeapon, skillCap, learnSkill, describeSkill,
     SCHOOLS, skillWeaponOk, actionRange, trainerSkills, skillMastery, passiveBonus, EFFECT_NAMES,
-    skillCdRounds, roundsText, skillIconUrl, VENOM
+    skillCdRounds, roundsText, skillIconUrl, VENOM, CLASS_ELEMENT, skillElementOf
   });
 })(window.RPG);
