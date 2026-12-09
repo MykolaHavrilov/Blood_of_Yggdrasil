@@ -67,10 +67,11 @@
 //   execute: { below, mult } (attack) — якщо в цілі до удару менше below% здоров'я, шкода × mult
 //   blink: n (buff) — перехід за спину найпораненішого ворога (частка HP) до n клітинок; наступний удар героя — точно крит.
 //            Немає ворога в межах n або вільної клітинки — навичка пропускається (наступна дія з черги)
-//   venom: { atk: [%, +за рівень], turns, stack? } (attack) — отрута: atk% атаки героя (з бафами, «Силою навичок» і «Чашею Сігюн»)
-//            щоходу ворога, turns ходів; із splash — і ворогам поруч з ціллю. Кожна навичка — своя отрута (E.venoms[id]);
-//            stack — складається до stack разів, кожне влучання оновлює строк. Не зважає на захист (як і отрута / вогонь dot).
-//            Від атаки, а не від здоров'я ворога (рішення 2026-12-09): % здоров'я з'їдав боса за кілька раундів
+//   venom: true (attack) — вішає 1 стак отрути (VENOM нижче) цілі, а зі splash — і кожному ворогові поруч, по кому влучило.
+//            Стаки спільні на ворогові (від усіх навичок і героїв), до VENOM.cap; кожен діє VENOM.turns ходів ворога від накладення
+//            і щоходу знімає VENOM.normal% макс. здоров'я (бос і чемпіон боса — VENOM.boss%; звичайний чемпіон — як звичайний).
+//            Поки діють усі VENOM.cap стаків, новий не вішається; щойно один спаде — можна знову. Не зважає на захист.
+//            «Чаша Сігюн» (venomPct) посилює стаки, накладені її власником (рішення користувача 2026-12-09)
 //   venomPct: [%, +за рівень] (passive) — отрути героя (venom, «Тінь», «Отруйний клинок») сильніші на %;
 //   healCut: pct — отруєний ним ворог лікується (хілер, навички боса, відновлення) на pct% слабше
 //   weaken: [%, +за рівень] (passive) — поки ворог отруєний героєм, його шкода й захист менші на %
@@ -485,13 +486,13 @@
                      desc: "Після перемоги з кожного переможеного ворога можна поцупити ще трохи золота або ще один трофей." },
     // Отруйник — отрути по кількох ворогах і послаблення
     poisoner_flask: { cls: "poisoner", weapon: "dagger", kind: "attack", name: "Отруйна фляга", mp: 18, req: 20,
-                     icon: "dagger_poison", range: 2, mult: [0.6, 0.2 / 9], splash: 1, venom: { atk: [30, 15 / 9], turns: 4 }, cooldown: 3,
-                     desc: "Фляга з отрутою розбивається об ціль: удар і отрута — їй і всім ворогам поруч з нею." },
+                     icon: "dagger_poison", range: 2, mult: [0.6, 0.2 / 9], splash: 1, venom: true, cooldown: 3,
+                     desc: "Фляга з отрутою розбивається об ціль: удар і стак отрути — їй і кожному ворогові поруч з нею." },
     poisoner_bite: { cls: "poisoner", weapon: "dagger", kind: "attack", name: "Зміїний укус", mp: 10, req: 20,
-                     icon: "dagger_flurry", mult: [1.3, 0.3 / 9], venom: { atk: [12, 6 / 9], turns: 4, stack: 3 },
-                     desc: "Удар отруєним клинком. Отрута складається — до 3 разів на одному ворогові, і кожен укус оновлює її строк." },
+                     icon: "dagger_flurry", mult: [1.3, 0.3 / 9], venom: true,
+                     desc: "Удар отруєним клинком: кожен укус вішає на ворога ще один стак отрути." },
     poisoner_chalice: { cls: "poisoner", weapon: null, kind: "passive", name: "Чаша Сігюн", req: 0,
-                     icon: "rogue_shadow", venomPct: [10, 15 / 9], healCut: 50, effects: {},
+                     icon: "rogue_shadow", venomPct: [20, 20 / 9], healCut: 50, effects: {},
                      desc: "Отрути Отруйника сильніші, а отруєний ним ворог лікується вдвічі слабше." },
     poisoner_decay: { cls: "poisoner", weapon: null, kind: "passive", name: "Розкладання", req: 0,
                      icon: "dagger_evasion", weaken: [5, 7 / 9], effects: {},
@@ -528,6 +529,9 @@
     return 1;
   }
   const SKILL_MAX = 10;
+  // Стаки отрути Отруйника (venom; battle.js): до cap на ворогові, кожен — turns ходів від накладення,
+  // щоходу normal% макс. здоров'я звичайного ворога (і чемпіона), boss% — боса (і чемпіона боса). Рішення користувача 2026-12-09
+  const VENOM = { cap: 5, turns: 4, normal: 3, boss: 1 };
 
   // Значення ефекту на рівні s
   function skillValue(pair, s) {
@@ -653,8 +657,8 @@
       if (sk.freeze) parts.push(`${skillValue(sk.freeze, s)}% шанс заморозки на 2 ходи`);
       if (sk.healShare) parts.push(`${sk.healShare}% завданої шкоди лікує найпораненішого союзника`);
       if (sk.execute) parts.push(`ціль нижче ${sk.execute.below}% здоров'я — шкода ×${sk.execute.mult}`);
-      if (sk.venom) parts.push(`отрута ${skillValue(sk.venom.atk, s)}% атаки щоходу ворога × ${sk.venom.turns} ходи` +
-        (sk.splash ? " — і цілі, і ворогам поруч" : "") + (sk.venom.stack ? `, складається до ${sk.venom.stack} разів` : ""));
+      if (sk.venom) parts.push(`+1 стак отрути${sk.splash ? " цілі й кожному ворогові поруч" : ""}: ` +
+        `щоходу ${VENOM.normal}% здоров'я ворога (боса — ${VENOM.boss}%), ${VENOM.turns} ходи; до ${VENOM.cap} стаків`);
     } else if (sk.kind === "curse") {
       if (sk.bleed) parts.push(`усім ворогам у радіусі ${sk.area} від цілі: ${sk.root} хід без руху, −${sk.bleed.pct}% макс. здоров'я × ${sk.bleed.turns} ходи`);
       if (sk.magDown) parts.push(`маг. захист −${sk.magDown.pct}% цілі й ще ${sk.magDown.count - 1} випадковим ворогам на ${sk.magDown.turns} ходи`);
@@ -701,6 +705,6 @@
     peakLevel, masteryExpNeed, masteryProgress, TRAINER_BOOST, trainerBoostLeft, trainerBoostCost, buyTrainerBoost, masteryGainFor, addMasteryExp,
     skillValue, skillTurns, skillCost, skillLevel, skillsForWeapon, skillCap, learnSkill, describeSkill,
     SCHOOLS, skillWeaponOk, actionRange, trainerSkills, skillMastery, passiveBonus, EFFECT_NAMES,
-    skillCdRounds, roundsText, skillIconUrl
+    skillCdRounds, roundsText, skillIconUrl, VENOM
   });
 })(window.RPG);

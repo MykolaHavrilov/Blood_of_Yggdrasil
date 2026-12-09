@@ -3,7 +3,7 @@
 // а без інтернету — з кешу. Картинки: спершу кеш.
 // Оновлення гри (новий CACHE) НЕ качає все заново: при встановленні файли, вміст яких не змінився
 // (звірка з HASHES — відбитком SHA-1), копіюються зі старого кешу; з сервера беруться лише нові й змінені.
-const CACHE = "rpg-game-v289";
+const CACHE = "rpg-game-v290";
 const PRECACHE = [
   "./",
   "./assets/css/game.css",
@@ -2360,11 +2360,11 @@ const HASHES = {
   "./assets/img/items/weapon_offHand.webp": "07d266e9b5",
   "./assets/js/alchemy.js": "973fdf80a7",
   "./assets/js/audio.js": "4a45f3c965",
-  "./assets/js/battle.js": "b2deefc375",
+  "./assets/js/battle.js": "4c38b76ad4",
   "./assets/js/bestiary.js": "a0b1c48b85",
   "./assets/js/character.js": "6d24cff54e",
   "./assets/js/commissions.js": "04090b4abd",
-  "./assets/js/core.js": "4f7220c6c4",
+  "./assets/js/core.js": "fe5af434ed",
   "./assets/js/craft.js": "57a7d73495",
   "./assets/js/data/artifacts.js": "5a5f901236",
   "./assets/js/data/books.js": "eab67a2c5d",
@@ -2380,7 +2380,7 @@ const HASHES = {
   "./assets/js/data/recipes.js": "539a8080be",
   "./assets/js/data/routes.js": "70035011eb",
   "./assets/js/data/runes.js": "25727ca1cd",
-  "./assets/js/data/skills.js": "b4f65468eb",
+  "./assets/js/data/skills.js": "93f9ffe061",
   "./assets/js/data/worlds.js": "1c1c651c4d",
   "./assets/js/dungeon.js": "89edef8fab",
   "./assets/js/expedition.js": "7e32fe7d89",
@@ -2389,7 +2389,7 @@ const HASHES = {
   "./assets/js/gearscore.js": "18627ca936",
   "./assets/js/i18n.js": "3765660c22",
   "./assets/js/i18n/en-chronicle.js": "4cacb52024",
-  "./assets/js/i18n/en.js": "d4e6de6566",
+  "./assets/js/i18n/en.js": "740e864b79",
   "./assets/js/journal.js": "53946483a4",
   "./assets/js/lang.js": "5a987e42a1",
   "./assets/js/map_layout.js": "c211351402",

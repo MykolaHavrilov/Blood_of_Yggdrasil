@@ -4497,9 +4497,9 @@ RPG.I18N.en = {
 "Спритні руки": "Nimble Hands",
 "Після перемоги з кожного переможеного ворога можна поцупити ще трохи золота або ще один трофей.": "After a victory, you can steal a little more gold or one more trophy from each defeated enemy.",
 "Отруйна фляга": "Poison Flask",
-"Фляга з отрутою розбивається об ціль: удар і отрута — їй і всім ворогам поруч з нею.": "A flask of poison shatters on the target: a hit and poison for it and for every enemy next to it.",
+"Фляга з отрутою розбивається об ціль: удар і стак отрути — їй і кожному ворогові поруч з нею.": "A flask of poison shatters on the target: a hit and a poison stack for it and for every enemy next to it.",
 "Зміїний укус": "Snake Bite",
-"Удар отруєним клинком. Отрута складається — до 3 разів на одному ворогові, і кожен укус оновлює її строк.": "A strike with a poisoned blade. The poison stacks — up to 3 times on one enemy, and every bite renews its duration.",
+"Удар отруєним клинком: кожен укус вішає на ворога ще один стак отрути.": "A strike with a poisoned blade: every bite puts one more poison stack on the enemy.",
 "Чаша Сігюн": "Sigyn's Bowl",
 "Отрути Отруйника сильніші, а отруєний ним ворог лікується вдвічі слабше.": "The poisoner's poisons are stronger, and an enemy they poisoned heals half as well.",
 "Розкладання": "Decay",
@@ -4514,25 +4514,25 @@ RPG.I18N.en = {
 "% здоров'я — шкода ×"
 ],
 [
-"отрута ([^\\s%]+)% атаки щоходу ворога × ([^\\s,;·]+) ходи(?![\\u0400-\\u04FF])",
-"poison $1% of attack every enemy turn × $2 turns",
+"\\+1 стак отрути цілі й кожному ворогові поруч: щоходу ([^\\s%]+)% здоров'я ворога \\(боса — ([^\\s%]+)%\\), ([^\\s,;·]+) ходи; до ([^\\s,;·]+) стаків",
+"+1 poison stack on the target and every enemy next to it: $1% of the enemy's health each turn (a boss — $2%), $3 turns; up to $4 stacks",
 0,
 0,
-"% атаки щоходу ворога"
+"стак отрути цілі й кожному ворогові поруч"
 ],
 [
-" — і цілі, і ворогам поруч",
-" — to the target and to the enemies next to it",
+"\\+1 стак отрути: щоходу ([^\\s%]+)% здоров'я ворога \\(боса — ([^\\s%]+)%\\), ([^\\s,;·]+) ходи; до ([^\\s,;·]+) стаків",
+"+1 poison stack: $1% of the enemy's health each turn (a boss — $2%), $3 turns; up to $4 stacks",
 0,
 0,
-" — і цілі, і ворогам поруч"
+"+1 стак отрути: "
 ],
 [
-", складається до (\\d+) разів",
-", stacks up to $1 times",
+", стаків отрути: ([^\\s,;·]+) з ([^\\s,;·]+)",
+", poison stacks: $1 of $2",
 0,
 0,
-", складається до "
+", стаків отрути: "
 ],
 [
 "перехід за спину найпораненішого ворога \\(до (\\d+) кл\\.\\), наступний удар — точно крит",
@@ -4584,25 +4584,25 @@ RPG.I18N.en = {
 "(добивання ×"
 ],
 [
-", отрута ([^\\s,;·]+) × ([^\\s,;·]+) ходи \\(([^\\s)]+) з ([^\\s)]+)\\)",
-", poison $1 × $2 turns ($3 of $4)",
+" — новий не вліз",
+" — a new one didn't fit",
 0,
 0,
-" з "
+" — новий не вліз"
 ],
 [
-", отрута ([^\\s,;·]+) × ([^\\s,;·]+) ходи(?![\\u0400-\\u04FF])",
-", poison $1 × $2 turns",
+", стак отрути — ворогам: ([^\\s,;·]+)",
+", a poison stack — to enemies: $1",
 0,
 0,
-" ходи"
+", стак отрути — ворогам: "
 ],
 [
-", отруєно ворогів: ([^\\s,;·]+)",
-", enemies poisoned: $1",
+"^Отрута \\(×(.*?)\\): (.*?) шкоди «(.*?)»$",
+"Poison (×$1): $2 damage to «$3»",
+1,
 0,
-0,
-", отруєно ворогів: "
+"Отрута (×"
 ],
 [
 "^Отрута \\((.*?)\\): (.*?) шкоди «(.*?)»$",

@@ -441,7 +441,7 @@
       hp: enemy.stats.hp, mp: enemy.stats.mp || 0, turn: 0,
       dot: null, defDown: 0, atkDown: { pct: 0, turns: 0 }, frozen: 0,
       bleed: null, rooted: 0, magDown: { pct: 0, turns: 0 },   // прокляття Шамана потойбіччя
-      venoms: {},                                              // отрути навичок Отруйника: id навички → { name, per, stacks, turns, weaken, healCut }
+      vstacks: [],                                             // стаки отрути Отруйника (data/skills.js → VENOM): [{ turns, mul, weaken, healCut }]
       undead: !!enemy.undead,
       range: RPG.enemyRange ? RPG.enemyRange(enemy) : 1,
       move: RPG.enemyMove ? RPG.enemyMove(enemy) : null,
@@ -510,10 +510,10 @@
     const ch = heroPassive(H, "venomPct");
     return { weaken: heroPassive(H, "weaken").v, healCut: ch.v ? ch.sk.healCut || 0 : 0 };
   }
-  // Діючі отрути ворога (отрути навичок і отруйний dot): найсильніші weaken / healCut
+  // Діючі отрути ворога (стаки отрути й отруйний dot): найсильніші weaken / healCut
   function poisonOf(E) {
     let weaken = 0, healCut = 0, on = false;
-    for (const p of [...Object.values(E.venoms || {}), ...(E.dot?.poison ? [E.dot] : [])]) {
+    for (const p of [...(E.vstacks || []), ...(E.dot?.poison ? [E.dot] : [])]) {
       if (!(p.turns > 0)) continue;
       on = true;
       weaken = Math.max(weaken, p.weaken || 0);
@@ -579,11 +579,10 @@
   }
 
   // Атакувальна навичка. pool — вороги поруч (для spread / splash), уже без заморожених
-  // id — навичка (для отрути venom: у кожної навички своя отрута на ворогові)
-  function skillAttack(H, E, sk, lvl, pool = [E], id = sk.name) {
+  function skillAttack(H, E, sk, lvl, pool = [E]) {
     const hits = sk.hits || 1;
     const log = new Map();          // ворог → рядки шкоди
-    const got = new Map();          // ворог → завдана шкода (кому влучило — тому й отрута)
+    const got = new Map();          // ворог → завдана шкода (кому влучило — тому й стак отрути)
     let anyCrit = false, dealt = 0;
     const note = (T, r) => {
       if (!log.has(T)) log.set(T, []);
@@ -618,20 +617,19 @@
       text += `, ${fire ? "ворог горить" : "ворог отруєний"}`;
     }
     if (sk.venom) {
-      // Отрута Отруйника: % атаки героя кожному, по кому влучило (зі splash — і ворогам поруч); stack — складається
-      const each = Math.max(1, Math.round(heroNow(H).attack * RPG.skillValue(sk.venom.atk, lvl) / 100 * skillMul(H) * poisonMul(H)));
-      const tags = poisonTags(H), cap = sk.venom.stack || 1;
+      // Стак отрути Отруйника (data/skills.js → VENOM): кожному, по кому влучило (зі splash — і ворогам поруч);
+      // стаки спільні на ворогові, кожен — VENOM.turns ходів; поки діють усі VENOM.cap — новий не вішається
+      const V = RPG.VENOM || { cap: 5, turns: 4 }, tags = poisonTags(H), mul = poisonMul(H);
       const hit = [...got].filter(([T, d]) => d > 0 && T.hp > 0).map(([T]) => T);
+      let added = 0;
       for (const T of hit) {
-        const old = T.venoms[id]?.turns > 0 ? T.venoms[id] : null;
-        const per = Math.max(each, old?.per || 0);
-        T.venoms[id] = { name: sk.name, per, stacks: old ? Math.min(cap, old.stacks + (cap > 1 ? 1 : 0)) : 1, turns: sk.venom.turns,
-                         weaken: Math.max(tags.weaken, old?.weaken || 0), healCut: Math.max(tags.healCut, old?.healCut || 0) };
+        const L = (T.vstacks ??= []);
+        if (L.length >= V.cap) continue;
+        L.push({ turns: V.turns, mul, weaken: tags.weaken, healCut: tags.healCut });
+        added++;
       }
-      if (hit.length === 1) {
-        const v = hit[0].venoms[id];
-        text += `, отрута ${v.per * v.stacks} × ${v.turns} ходи${cap > 1 ? ` (${v.stacks} з ${cap})` : ""}`;   // не «2/3»: «/» ламає шаблон перекладу ««…»: … …/…»
-      } else if (hit.length > 1) text += `, отруєно ворогів: ${hit.length}`;
+      if (hit.length === 1) text += `, стаків отрути: ${hit[0].vstacks.length} з ${V.cap}${added ? "" : " — новий не вліз"}`;
+      else if (hit.length > 1) text += `, стак отрути — ворогам: ${added}`;
     }
     if (sk.debuff?.defensePct) {
       E.defDown = Math.max(E.defDown, RPG.skillValue(sk.debuff.defensePct, lvl));
@@ -1319,7 +1317,7 @@
         const pool = sk.spread === "adjacent" ? targetE().filter(T => dist(H, T) <= 1)
           : (sk.spread === "target" || sk.splash) ? targetE().filter(T => dist(target, T) <= (sk.splash || 1))
           : [target];
-        const ev = skillAttack(H, target, sk, act.lvl, pool, act.id);
+        const ev = skillAttack(H, target, sk, act.lvl, pool);
         if (sk.healShare && ev.dealt > 0) {
           // «Кара й милість»: частка завданої шкоди лікує найпораненішого союзника (у лабіринті — з ланцюжка обзору)
           const W = groupOf(H).filter(hurt).sort(byWound)[0];
@@ -1364,21 +1362,15 @@
         push({ who: "hero", text: `Кривавий ланцюг: ${E.bleed.dmg} шкоди «${E.name}»`, crit: false, sound: "hit" });
         if (E.hp <= 0) { if (foes.length > 1) push({ who: "info", text: `«${E.name}» переможений.`, sound: "death" }); return; }
       }
-      if (firstInRound) {
-        // Отрути навичок Отруйника (venom): кожна — свій рядок шкоди, складені — × кількість
+      if (firstInRound && E.vstacks?.length) {
+        // Стаки отрути Отруйника: кожен — % макс. здоров'я (бос і чемпіон боса — VENOM.boss, решта — VENOM.normal) × «Чаша Сігюн» того, хто наклав
+        const V = RPG.VENOM || { normal: 3, boss: 1 }, pct = E.enemy.boss ? V.boss : V.normal, n = E.vstacks.length;
         let sum = 0;
-        const names = [];
-        for (const [id, v] of Object.entries(E.venoms)) {
-          if (!(v.turns > 0)) { delete E.venoms[id]; continue; }
-          sum += v.per * v.stacks;
-          names.push(v.stacks > 1 ? `${v.name} ×${v.stacks}` : v.name);
-          if (--v.turns <= 0) delete E.venoms[id];
-        }
-        if (sum > 0) {
-          E.hp = Math.max(0, E.hp - sum);
-          push({ who: "hero", text: `Отрута (${names.join(", ")}): ${sum} шкоди «${E.name}»`, crit: false, sound: "hit" });
-          if (E.hp <= 0) { if (foes.length > 1) push({ who: "info", text: `«${E.name}» переможений.`, sound: "death" }); return; }
-        }
+        for (const st of E.vstacks) sum += Math.max(1, Math.round(E.enemy.stats.hp * pct / 100 * (st.mul || 1)));
+        E.vstacks = E.vstacks.filter(st => --st.turns > 0);
+        E.hp = Math.max(0, E.hp - sum);
+        push({ who: "hero", text: `Отрута (×${n}): ${sum} шкоди «${E.name}»`, crit: false, sound: "hit" });
+        if (E.hp <= 0) { if (foes.length > 1) push({ who: "info", text: `«${E.name}» переможений.`, sound: "death" }); return; }
       }
       const rootedNow = E.rooted > 0;                    // «Зв'язані кров'ю»: цей хід без руху
       if (rootedNow) E.rooted--;
