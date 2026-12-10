@@ -465,10 +465,21 @@ function levelCap(save) {
   return Math.min(cap, top);
 }
 
+// На межі 50 (перша професія) досвід набирається до шкали 51 рівня, але зупиняється за EXP_HOLD до нього —
+// доки Ульф Сто Клинків не обміняє знаки на другу професію (prof2.js; рішення 2026-12-02). Інші межі — як були.
+const EXP_HOLD = 1000;
+function expHold(save) {
+  const table = getClass(save.character.classId).levelTable;
+  const cap = levelCap(save);
+  if (cap !== LEVEL_CAP_PROFESSION || maxLevel(table) <= cap) return null;
+  if ((getClass(save.character.classId).tier || 1) >= 3) return null;   // знаки вже обміняно: до Сурта 50 — звичайний максимум
+  return expForLevel(table, cap + 1) - EXP_HOLD;
+}
+
 function addExp(save, amount) {
   const ch = save.character;
   const table = getClass(ch.classId).levelTable;
-  const cap = expForLevel(table, levelCap(save));     // досвід — не більше початку рівня-межі
+  const cap = expHold(save) ?? expForLevel(table, levelCap(save));     // досвід — не більше початку рівня-межі (на 50 — до зупинки перед 51)
 
   // на максимумі досвід більше не нараховується
   const gained = Math.max(0, Math.min(Math.floor(amount), cap - ch.exp));
@@ -565,6 +576,13 @@ function expProgress(save) {
   const ch = save.character;
   const table = getClass(ch.classId).levelTable;
   if (ch.level >= levelCap(save)) {
+    const hold = expHold(save);
+    if (hold != null) {     // 50 рівень до обміну знаків: смужка — до 51-го, зупинка за EXP_HOLD до нього
+      const start = expForLevel(table, ch.level), next = expForLevel(table, ch.level + 1);
+      const current = Math.max(0, ch.exp - start), needed = next - start;
+      return { exp: ch.exp, nextLevelAt: next, current, needed, percent: Math.min(100, Math.floor(current / needed * 100)),
+               max: true, cap: levelCap(save), hold: { at: hold, reached: ch.exp >= hold } };
+    }
     return { exp: ch.exp, nextLevelAt: null, current: 0, needed: 0, percent: 100, max: true, cap: levelCap(save) };
   }
   const start = expForLevel(table, ch.level);
@@ -1271,7 +1289,7 @@ function adminSetLevel(ms, level) {
 // Навички професій (cls) скидаються: навички першої професії лишаються доступними, але їх треба вчити заново
 // (рішення 2026-12-07); у черзі бою вони стають звичайним ударом. Загальні навички зброї лишаються.
 // В історію професій (classHistory) не пишеться: рівні йдуть далі, а батьківську професію древо бачить за лінією (classLine).
-// opts.force — без перевірки рівня (адмінка). Квест Ульфа (знаки, вибір гілки) — ще не в грі.
+// opts.force — без перевірки рівня (адмінка). Звичайний шлях — обмін знаків в Ульфа (prof2.js → p2Exchange).
 function promoteClass(save, classId, opts = {}) {
   const ch = save.character;
   const next = CLASSES[classId];
@@ -2167,6 +2185,7 @@ function isDistrictOpen(save, d) {
   if (d.id === "north") return RPG.canPassNorth ? RPG.canPassNorth(save) : getClass(save.character.classId).tier > 1;   // професія, Селянин з 16 рівня або «Знак відреченого»
   if (d.id === "rest") return !!RPG.isCoalDone?.(save);
   if (d.id === "brokk") return !!rootSave(save).bossKills?.[BROKK_FREED_BY];   // братів звільнено — Кований страж Хелли переможений
+  if (d.id === "palace") return !!RPG.p2PalaceOpen?.(rootSave(save));         // Палац королів — з 45 рівня (Ульф, prof2.js)
   return false;
 }
 function districtLockText(d) {
@@ -2175,6 +2194,7 @@ function districtLockText(d) {
   if (d.id === "north") return `Варта не пускає до брами слабких селян. Повертайтеся з ${RPG.NORTH_PEASANT_LEVEL || 16} рівня або з професією (квест «Шлях професії»).`;
   if (d.id === "rest") return "Спальний район відкривається після завдання Мерії «Збір вугілля» (Розпорядник Захар, Центральний район).";
   if (d.id === "brokk") return "Двері запечатані рунами Хелли. Брокк і Ейтрі в полоні в локації «Кузні Брокка й Ейтрі» — переможіть Кованого стража Хелли в данжі «Запечатане горно», і брати повернуться.";
+  if (d.id === "palace") return `Варта Палацу королів пускає лише героїв від ${RPG.PROF2_LETTER_LEVEL || 45} рівня — до Ульфа Сто Клинків, Наставника другої професії.`;
   return "Закрито — відкриється згодом.";
 }
 
@@ -2401,7 +2421,7 @@ Object.assign(RPG, {
   REGEN_TICK_MS, HOME_REGEN_PCT, RESPAWN_HP_PCT, DEATH_EXP_MULT, ITEM_LOSS_CHANCE, maxItemLoss,
   createNewSave, calcStats, speedCap, clampHpMp, fullHeal, FEMALE_NAMES, heroGender, gw,
   regenPerTick, regenPerSecond, applyRegen, msToNextRegen,
-  addExp, levelCap, levelCapOpen, LEVEL_CAP_BASE, LEVEL_CAP_PROFESSION, LEVEL_CAP_SECOND, LEVEL_CAP_BOSS, LEVEL_CAP_SECOND_BOSS, removeExp, deathExpPenalty, DEATH_MAX_PCT, expProgress, applyDeath, markFallen, pray,
+  addExp, expHold, EXP_HOLD, levelCap, levelCapOpen, LEVEL_CAP_BASE, LEVEL_CAP_PROFESSION, LEVEL_CAP_SECOND, LEVEL_CAP_BOSS, LEVEL_CAP_SECOND_BOSS, removeExp, deathExpPenalty, DEATH_MAX_PCT, expProgress, applyDeath, markFallen, pray,
   HC_LIVES, livesOf, loseLife, noteVictory, noteKills, noteExpedition, hardcoreScore, heroLevels, locLevel, locRankOf, SCORE,
   getClassChanges, changeClass, trimCarryPoints,
   rootSave, countInList, addToList, addRefToList, removeFromList, countItem, addItem, removeItem,

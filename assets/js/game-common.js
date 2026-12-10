@@ -1671,7 +1671,7 @@
       Object.entries(req.attrs || {}).forEach(([k, v], i) => p.append(i ? ", " : " ", el("span", null, RPG.ATTRS[k]), ` ${v}`));
       out.push(p);
     } else if (req?.quest === "second") {
-      out.push(`Як отримати: на ${req.level} рівні професії «${RPG.getClass(req.from[0]).name}» — квести другої професії й обмін знаків в Ульфа Сто Клинків (готуються).`);
+      out.push(`Як отримати: на ${req.level} рівні професії «${RPG.getClass(req.from[0]).name}» — квести другої професії (з 45 рівня) й обмін знаків в Ульфа Сто Клинків (Свартгард, Палац королів).`);
     } else if (req?.quest === "shaman") {
       out.push(`Як отримати: секретний квест «Шлях відреченого» — обряд на ${req.level} рівні Селянина.`);
     }
@@ -1791,7 +1791,8 @@
     const p = RPG.expProgress(save);
     const expBar = $("hero-exp");
     if (expBar) {
-      if (p.max) setBar(expBar, 1, 1, "EXP 100% (максимум)");
+      if (p.hold) setBar(expBar, p.current, p.needed, p.hold.reached ? "EXP — зупинка до обміну знаків" : `EXP ${p.percent}% (до обміну знаків)`);
+      else if (p.max) setBar(expBar, 1, 1, "EXP 100% (максимум)");
       else setBar(expBar, p.current, p.needed, `EXP ${p.percent}%`);
       bindExpInfo(expBar, save);
     }
@@ -1828,7 +1829,12 @@
         ? `Селянин росте лише до ${RPG.LEVEL_CAP_BASE} рівня. Героям з професією межа відкривається до ${RPG.LEVEL_CAP_PROFESSION} після першої перемоги над Белі (Альвгейм).`
         : `Межа відкриється до ${RPG.LEVEL_CAP_PROFESSION} рівня після першої перемоги над Белі — фінальним босом Альвгейму.`));
       else if (p.cap === RPG.LEVEL_CAP_PROFESSION) box.append(el("p", "note",
-        `Межа ${RPG.LEVEL_CAP_SECOND} — лише для другої професії, коли відкрито Асгард (перша перемога над Суртом). Друга професія ще готується.`));
+        (RPG.getClass(ch.classId).tier || 1) >= 3
+          ? `Межа ${RPG.LEVEL_CAP_SECOND} для другої професії відкриється після першої перемоги над Суртом (Асгард).`
+          : `На ${RPG.LEVEL_CAP_PROFESSION} рівні досвід набирається далі, але зупиняється за ${fmtNum(RPG.EXP_HOLD)} до ${RPG.LEVEL_CAP_PROFESSION + 1} рівня, ` +
+            `доки Ульф Сто Клинків (Свартгард, Палац королів) не обміняє три знаки наставників на другу професію. ` +
+            `Межа ${RPG.LEVEL_CAP_SECOND} — для другої професії, коли відкрито Асгард (перша перемога над Суртом).`));
+      if (p.hold) box.append(el("p", null, `Досвід: ${fmtNum(p.exp)} / ${fmtNum(p.hold.at)} — далі зупинка.`));
     } else {
       box.append(el("p", null, `Набрано ${p.percent}% до ${ch.level + 1} рівня.`));
       box.append(el("p", null, `Цей рівень: ${fmtNum(p.current)} / ${fmtNum(p.needed)} EXP (ще ${fmtNum(p.needed - p.current)}).`));

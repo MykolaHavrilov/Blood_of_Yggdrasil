@@ -262,7 +262,7 @@
   // members — хто бився (рішення користувача 2026-12-02: квести окремих героїв рахують вбивство лише учасникам бою).
   //   Експедиція передає свою групу (expedition.js); без members — герої вдома (ті, що в експедиції, тут не б'ються).
   //   Спільні квести сейву (Гільдія, доручення NPC, сюжетні) рахуються як раніше.
-  function questOnKill(save, enemyId, members = null) {
+  function questOnKill(save, enemyId, members = null, opts = {}) {   // opts.champion — ворог був чемпіоном (квести другої професії: шанс предмета)
     const q = state(save);
     const lines = [];
     for (const quest of q.active) {
@@ -282,6 +282,8 @@
         lines.push(`«${who}${professionName(ms)}»: ${TARGETS[ppart.kill.target].name} ${ps.kills}/${ppart.kill.need}`);
       }
     }
+    // Квести другої професії (prof2.js): вбивства й квестові предмети — учасникам, у кого таке завдання
+    lines.push(...(RPG.p2OnKill?.(save, enemyId, members, opts) || []));
     // Квест капітана варти: частина «убити»
     const gs = gateState(save);
     const gpart = GATE.parts[gs.part - 1];
@@ -1217,6 +1219,7 @@
     if (sc.stage === "sell") out.push({ title: `«${SCROOGE.name}»: ранг «${SCROOGE.rankName}»`, special: true,
       lines: [`Продати речей Скруджу: ${scf(Math.min(sc.spent, sc.need))}/${scf(sc.need)} золота`,
         `Нагорода: усі торговці купуватимуть за ${Math.round(SCROOGE.rankSellRate * 100)}% ціни замість ${Math.round(RPG.SHOP_BUY_RATE * 100)}%`], where: SC_PLACE, ready: false });
+    out.push(...(RPG.p2QuestLog?.(save) || []));     // квести другої професії (prof2.js) — окремо для кожного героя
     out.push(...(RPG.commQuestLog?.(save) || []));   // особливі доручення NPC (commissions.js)
     const gt = gateInfo(save);
     if (gt.part) out.push({ title: `«${GATE.name}» (${gt.index}/${gt.total}): ${gt.part.title}`, special: true,

@@ -117,6 +117,7 @@
     const dungeonInfo = combat ? RPG.locationDungeon(locId) : null;
     // Бойова локація з порталом (Серце Темного лісу → Альвгейм): картка над вкладками данжу (картка — renderPortal…)
     let portalBox = null;
+    let mastersBox = null;      // майстри другої професії на цій локації (prof2.js → p2MastersAt)
     let mode = dungeonInfo && RPG.activeDungeon(save) ? "dungeon" : "explore";
     const dungeonOn = () => mode === "dungeon" && !!RPG.activeDungeon(save);
     // Музика локації: бій — під тип локації (останній бій данжу — тема боса), Дубова Застава — під район
@@ -881,6 +882,16 @@
       portalBox = card;
     }
 
+    // Майстри другої професії, що стоять на цій бойовій локації: картки (портрет + «Поговорити»), лише для героїв з таким ланцюжком
+    function renderCombatMasters() {
+      const ids = combat && !fighting ? RPG.p2MastersAt?.(save, { loc: locId }) || [] : [];
+      if (!ids.length) { mastersBox?.remove(); mastersBox = null; return; }
+      const box = el("div", "stack p2-masters");
+      for (const id of ids) G.renderNpcCard(box, id);
+      if (mastersBox) mastersBox.replaceWith(box); else $("mode-tabs").before(box);
+      mastersBox = box;
+    }
+
     // Експедиція (expedition.js): панель стану під назвою локації
     const activeExpN = () => (RPG.expeditionList?.(save) || []).filter(e => !e.done).length;
     let expBox = null, expWasActive = activeExpN();
@@ -897,6 +908,7 @@
     function renderAll() {
       renderExpedition();
       renderCombatPortal();
+      renderCombatMasters();
       drawHero();
       renderQuickSlots();
       if (combat) renderQueue();
@@ -1311,7 +1323,7 @@
           }
           // Перемогу над ворогом записуємо кожному героєві, що бився (і найманим — «Розвиток» на сторінці «Персонаж»)
           for (const ms of team) ms.character.kills = (ms.character.kills || 0) + 1;
-          summary.push(...RPG.questOnKill(save, e.id).map(s => "Завдання: " + s));
+          summary.push(...RPG.questOnKill(save, e.id, null, { champion: e.champion }).map(s => "Завдання: " + s));
           if (e.champion) {
             // Трофей чемпіона: одна річ (легендарна 5% → епічна 25% → магічна 50%)
             const drop = RPG.rollChampionDrop(e.id);

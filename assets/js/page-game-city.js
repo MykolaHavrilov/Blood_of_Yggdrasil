@@ -70,6 +70,9 @@
           G.renderFlaskShop(box);
         }
         else if (d.id === "brokk") { renderBrothers(box); renderSvarogForge(box); } // Свартгард: брати-ковалі, Небесна кузня, Горно Сварога
+        else if (d.id === "palace") renderNpcCard(box, "p2_ulf");                    // Свартгард: Ульф Сто Клинків — лист і обмін знаків (prof2.js)
+        // Майстри другої професії в районах Свартгарда (Ейр — у Палаці, Гуннар — у Будинках ремісників…): лише для героїв з таким ланцюжком
+        if (locData.region === "svartgard" && !districtLocked(d)) for (const id of RPG.p2MastersAt?.(save, { district: d.id }) || []) renderNpcCard(box, id);
         // Вихід із міста в цьому районі (Свартгард: штольня до Бухти Ран, брама до копалень)
         if (d.exit && !districtLocked(d)) {
           box.append(button(d.exit.button, "wf wf-secondary", async () => {

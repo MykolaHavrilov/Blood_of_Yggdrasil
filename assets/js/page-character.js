@@ -311,7 +311,7 @@
       const infoRows = [
         ["Професія", RPG.getClass(ch.classId).name],
         ["Рівень", ch.level],
-        ["Досвід", p.max ? `${fmtNum(p.exp)} (максимум)` : `${fmtNum(p.exp)} / ${fmtNum(p.nextLevelAt)}`],
+        ["Досвід", p.hold ? `${fmtNum(p.exp)} / ${fmtNum(p.hold.at)} (зупинка до обміну знаків)` : p.max ? `${fmtNum(p.exp)} (максимум)` : `${fmtNum(p.exp)} / ${fmtNum(p.nextLevelAt)}`],
         ["Весь здобутий досвід", fmtNum(ch.totalExp)],
         ["Золото", fmtNum(ch.gold)],
         ["Локація", RPG.getLocation(ms.location.map).name],

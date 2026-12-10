@@ -389,6 +389,12 @@
     const npcCtx = { member: 0 };
 
     const NPC_ACTIONS = {
+      // Ульф Сто Клинків: вікно вибору гілки другої професії (prof2.js → p2Exchange); розмова чекає вибору або закриття вікна
+      prof2_choose() {
+        const v = RPG.p2UlfView(save, npcCtx);
+        if (v.kind !== "ready") return { text: "«Стіл порожній. Нема про що говорити».", error: true };
+        return new Promise(resolve => showBranchChoice(v.c.index, resolve));
+      },
       async pray() {
         const r = RPG.pray(save);
         if (!r.ok) return { text: r.reason, error: true };
@@ -564,6 +570,46 @@
           "Розподілити очки знову можна на сторінці «Персонаж»." };
       }
     };
+
+    // ---------- Вибір гілки другої професії (Ульф, Палац королів): дві картки — назва, опис, навички; «Обрати» → «Вибір остаточний?» ----------
+    function showBranchChoice(memberIdx, done) {
+      const ms = RPG.memberSave(save, memberIdx);
+      const info = RPG.p2Info(save, ms);
+      let result = { to: "start" };
+      const { dlg, closeBtn } = noticeDialog("p2-branch-window", () => done(result));
+      dlg.append(closeBtn("Закрити"), el("h3", null, `${ms.character.name}: друга професія`),
+        noteP("Оберіть гілку. Вибір остаточний: знаки й лист Ульфа зникнуть, а навички першої професії доведеться вчити заново в Тренера гільдії."));
+      const grid = el("div", "p2-branches");
+      for (const id of info?.branches || []) {
+        const c = RPG.getClass(id);
+        const card = el("div", "stack panel p2-branch");
+        const head = el("p");
+        head.append(el("strong", null, c.name), RPG.roleTags?.(id) || "");
+        card.append(head, el("p", null, c.description));
+        const list = el("ul", "p2-branch-skills");
+        for (const [sid, sk] of Object.entries(RPG.SKILLS).filter(([, s]) => s.cls === id)) {
+          const li = el("li");
+          li.append(el("strong", null, sk.name), " — ", el("span", null, RPG.describeSkill(sid, 1)));
+          list.append(li);
+        }
+        card.append(list);
+        card.append(button("Обрати", "wf wf-button", async () => {
+          const q = `Обрати «${c.name}»? Вибір остаточний.`;
+          if (!confirm(RPG.t ? RPG.t(q) : q)) return;
+          const r = RPG.p2Exchange(save, ms, id);
+          if (!r.ok) { result = { text: r.reason, error: true, to: "start" }; dlg.close(); return; }
+          await RPG.saveGame(save);
+          result = { to: "start", text: `Ульф згрібає знаки зі столу. «Тепер ти — ${c.name}. ` +
+            (RPG.levelCap(ms) > RPG.LEVEL_CAP_PROFESSION ? "Рівень твій більше не упирається в п'ятдесят. " : "Межа шістдесят відкриється, щойно Сурта буде повалено. ") +
+            "Йди — і принеси мені колись сто перший клинок». Навички першої професії — знову в Тренера гільдії." };
+          dlg.close();
+        }));
+        grid.append(card);
+      }
+      dlg.append(grid);
+      document.body.append(dlg);
+      dlg.showModal();
+    }
 
     // ---------- Картка NPC на сторінці: портрет з ім'ям, «Поговорити з …» (розмова — у вікні поверх екрана) ----------
     // і, якщо в NPC можна щось купити, — «Лавка» («Навчання» в Тренера): товари розкриваються під кнопками, повторний натиск ховає.

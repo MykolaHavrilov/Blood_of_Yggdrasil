@@ -33,6 +33,7 @@
 | `dungeon.js`, `expedition.js`, `travel.js` | данжі, експедиції, дорога по мапі | `data/enemies`, `routes`, `battle.js` |
 | `quests.js` | завдання гільдії та сюжетні квести | `character.js` |
 | `commissions.js` | особливі доручення NPC світів 1–9 з квестовими предметами (вплітає розмови в `data/npcs.js`) | `quests.js`, `data/npcs.js` |
+| `prof2.js` | квести другої професії 45–49 (майстри на локаціях, лист і обмін знаків в Ульфа, вибір гілки) | `data/prof2.js`, `quests.js`, `character.js` |
 | `craft.js` | кузня: кування, переплавка, розбір | `data/recipes`, `books`, `runes` |
 | `maze.js` | поле-лабіринт: перевірка карти, шлях A → Б, генератор `makeMaze`, прохід `simulateMaze` — кожен бій на локації, данж і бій експедиції | `data/mazes.js`, `battle.js` |
 | `journal.js`, `bestiary.js` | журнал бою, книга ворогів | — |

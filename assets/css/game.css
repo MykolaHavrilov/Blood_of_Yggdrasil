@@ -1781,3 +1781,11 @@ main > a.location { display: flex; margin-bottom: 10px; }
 /* Стихія речі в підказці (game-common.js → itemInfo) */
 .tip-element { margin-top: 4px; font-size: .92em; }
 .tip-element.is-empty { opacity: .6; }
+
+/* Квести другої професії (prof2.js): майстри на бойовій локації — над полем бою; вибір гілки в Ульфа — дві картки */
+.p2-masters { margin: 0 0 12px; }
+.notice-dialog.p2-branch-window { max-width: min(820px, calc(100vw - 24px)); max-height: calc(100vh - 32px); overflow-y: auto; }
+.p2-branches { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.p2-branch { padding: 12px 14px; }
+.p2-branch > .wf-button { margin-top: auto; }   /* «Обрати» — внизу обох карток */
+.p2-branch-skills { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: .94em; }
