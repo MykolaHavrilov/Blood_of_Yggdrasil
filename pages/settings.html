@@ -42,6 +42,12 @@
         <label class="choice"><input type="checkbox" id="mute"> Вимкнути весь звук</label>
       </div>
       
+      <!-- Складність поточної гри (character.js → DIFFICULTY, page-menu.js → pageSettings): у сейві, міняти можна будь-коли -->
+      <div class="panel stack" id="difficulty-panel" hidden>
+        <h2>Складність поточної гри</h2>
+        <div class="difficulty-host" id="difficulty-settings"></div>
+      </div>
+
       <div class="panel stack">
         <h2>Показ бою</h2>
         <label class="choice"><input type="radio" name="battle-mode" value="stepByStep" checked> Покроково: текст з уроном кожної дії</label>

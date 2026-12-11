@@ -326,6 +326,10 @@
     if (save.bestiary === undefined) { save.bestiary = {}; if ((save.character.kills || 0) > 0 && !save.books?.bestiary) save.bestiaryLegacy = true; }
     for (const m of save.party || []) if (m?.character && m.character.hireLevels == null && RPG.heroLevels) m.character.hireLevels = RPG.heroLevels(m.character);   // рахунок гри
     if (save.hardcore && !save.hcKey) save.hcKey = "hc_" + save.id + "_" + (save.createdAt || 0);   // смертельний режим (save.js → hcBuried)
+    // Режим складності (character.js → DIFFICULTY, з v0.9.61): наявні сейви — «Звичайний»; незнайомий запис — теж
+    if (!["easy", "normal", "tactic", "custom"].includes(save.difficulty)) { save.difficulty = "normal"; save.difficultyMin = Math.min(save.difficultyMin ?? 1, 1); }
+    if (typeof save.difficultyMin !== "number") save.difficultyMin = save.difficulty === "easy" || save.difficulty === "custom" ? 0 : 1;
+    if (save.difficulty === "custom" && RPG.difficultyCustom) save.difficultyCustom = RPG.difficultyCustom(save.difficultyCustom);
 
     // Версія 4: новий список предметів — старі ID замінюються новими (рідкість зберігається),
     // слоти «ring» → «ring1». Плюс володіння зброєю, навички, завдання.

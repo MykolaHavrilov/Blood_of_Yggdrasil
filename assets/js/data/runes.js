@@ -78,7 +78,7 @@
     rid:       { name: "Рід",       kind: "universal", pantheon: "slavic", path: "M12 60 V4 H34 Q40 4 40 16 Q40 30 30 30 H12 M26 30 L40 60", meaning: "Сила предків, що стоїть за спиною",
                  effect: "Усі атрибути", stat: "allAttr", vals: ["+1", "+2", "+3", "+4"] },
     dazhbog:   { name: "Даждьбог",  kind: "universal", pantheon: "slavic", path: "M10 4 V60 M38 4 V60 M10 20 L38 44", meaning: "Сонце, що дарує",
-                 effect: "Шанс вищої рідкості здобичі", stat: "lootRarityPct", vals: ["+3%", "+5%", "+7%", "+9%"] }
+                 effect: "Удача", stat: "luck", vals: ["+2", "+3", "+4", "+5"] }   // до v0.9.61 — «Шанс вищої рідкості здобичі» +3…9%
   };
 
   const RUNE_KIND_NAME = { weapon: "Руна зброї", armor: "Руна броні", universal: "Універсальна руна" };
@@ -288,10 +288,11 @@
   //   flat   — до характеристик (speed — число; crit, dodge, blockPhys, blockMag — пункти)
   //   pct    — % до attack (Тейваз, Перун), defense (Альгіз), magicDefense (Ансуз), hp, hpRegen, mpRegen; attrs — str / vit / int / allAttr
   //   battle — бойові: stun, burn, pen, fire, elite, lifesteal, curse, freeze, thorns, undeadRes (у %)
-  //   eco    — gold, exp, lootRarity (у %); parts — [{ label, key, value }] для підказок
-  // Дві однакові руни в одній речі не складаються — діє сильніша. У різних речах — складаються.
+  //   eco    — gold, exp (у %); luck — удача (character.js → HERO_LUCK): діє найсильніша руна Даждьбог серед усіх речей;
+  //   parts — [{ label, key, value }] для підказок
+  // Дві однакові руни в одній речі не складаються — діє сильніша. У різних речах — складаються (крім удачі).
   function runeTotals(ms) {
-    const T = { flat: {}, pct: {}, attrs: {}, battle: {}, eco: {}, parts: [] };
+    const T = { flat: {}, pct: {}, attrs: {}, battle: {}, eco: {}, luck: 0, parts: [] };
     const add = (bag, key, v, label) => { if (!v) return; bag[key] = (bag[key] || 0) + v; T.parts.push({ label, key, value: v }); };
     for (const slot in ms.equipment || {}) {
       const ref = ms.equipment[slot];
@@ -334,7 +335,7 @@
           case "undeadResPct": add(T.battle, "undeadRes", n[0], label); break;
           case "goldPct": add(T.eco, "gold", n[0], label); break;
           case "expPct": add(T.eco, "exp", n[0], label); break;
-          case "lootRarityPct": add(T.eco, "lootRarity", n[0], label); break;
+          case "luck": T.luck = Math.max(T.luck, n[0]); T.parts.push({ label, key: "luck", value: n[0] }); break;
         }
       }
     }
@@ -348,9 +349,9 @@
     for (const k of Object.keys(RPG.ATTRS || {})) out[k] = (a[k] || 0) + (a.all || 0);
     return out;
   }
-  // Сума бонусів рун усієї групи (золото, рідкість здобичі)
+  // Сума бонусів рун усієї групи (золото, досвід); шанс вищої рідкості здобичі — від удачі (character.js → lootLuckUp)
   function teamRuneEco(members) {
-    const e = { gold: 0, exp: 0, lootRarity: 0 };
+    const e = { gold: 0, exp: 0 };
     for (const ms of members || []) { const t = runeTotals(ms).eco; for (const k in e) e[k] += t[k] || 0; }
     return e;
   }

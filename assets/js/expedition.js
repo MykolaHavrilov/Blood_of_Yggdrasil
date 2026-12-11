@@ -208,7 +208,7 @@
   // ---------- Один прохід лабіринту ----------
   function bagAddRef(bag, ref) { bag.items.push(ref); }
   function bagAddStack(bag, id, qty) { if (qty > 0) bag.stacks[id] = (bag.stacks[id] || 0) + qty; }
-  // Річ з рідкістю: рідкість, руна Даждьбог (rarityUp), фільтр здобичі — як у character.js → applyReward
+  // Річ з рідкістю: рідкість, удача групи (rarityUp), фільтр здобичі — як у character.js → applyReward
   // world — світ локації: шанс, що річ нерозпізнана (rarity.js → UNID); loc — локація: стихія речі (rarity.js → rollDropElement)
   function bagAddLootItem(save, bag, id, qty, rarityUp, world, loc) {
     if (!RPG.hasRarity(id)) { bagAddStack(bag, id, qty); return; }
@@ -223,10 +223,10 @@
   }
 
   // «Спритні руки» (друга професія Розбійника, character.js → sleightLoot): ще здобич у мішок експедиції
-  function stealToBag(save, bag, survivors, enemies, loc, runeEco) {
+  function stealToBag(save, bag, survivors, enemies, loc, luckUp) {
     for (const st of RPG.sleightLoot?.(survivors, enemies.map(en => en.id)) || []) {
       bag.gold += st.loot.gold || 0;
-      for (const it of st.loot.items) bagAddLootItem(save, bag, it.id, it.qty, runeEco?.lootRarity || 0, RPG.worldOfLoc(loc), loc);
+      for (const it of st.loot.items) bagAddLootItem(save, bag, it.id, it.qty, luckUp || 0, RPG.worldOfLoc(loc), loc);
     }
   }
 
@@ -252,7 +252,7 @@
       H.forEach((h, k) => { if (!h.dead) { h.hp = team[k].character.hp; h.mp = team[k].character.mp; } });
       return pr.lines;
     };
-    const run = RPG.simulateMaze(team, RPG.makeMaze({}), { pickFoes, onPotion });
+    const run = RPG.simulateMaze(team, RPG.makeMaze({}), { pickFoes, onPotion, difficulty: RPG.difficultyOf?.(save) });   // режим складності (character.js)
     const zb = run.parts.filter(p => p.type === "battle");
     if (!zb.length) return "empty";
     e.runs = (e.runs || 0) + 1;
@@ -274,7 +274,8 @@
       const spring = RPG.springExpMult ? RPG.springExpMult(save) : 1;
       const orb = RPG.godsOrb?.(save);
       const orbMult = orb ? 1 + orb.expPct / 100 : 1;
-      const pool = Math.round(totalExp * (1 + (RPG.PARTY_EXP_BONUS || 0) / 100 * (team.length - 1)) * spring * orbMult * (RPG.commExpMult?.(save) || 1));
+      const diff = RPG.difficultyOf ? RPG.difficultyOf(save) : { exp: 1, loot: 1 };   // режим складності (character.js)
+      const pool = Math.round(totalExp * (1 + (RPG.PARTY_EXP_BONUS || 0) / 100 * (team.length - 1)) * spring * orbMult * (RPG.commExpMult?.(save) || 1) * diff.exp);
       const expEach = Math.floor(pool / Math.max(1, survivors.length));
       for (const ms of survivors) {
         const rp = RPG.runeTotals ? (RPG.runeTotals(ms).eco.exp || 0) : 0;
@@ -285,17 +286,18 @@
         if (bag.levels[id]) bag.levels[id][1] = ms.character.level;
       }
       // золото й здобич
-      const runeEco = RPG.teamRuneEco ? RPG.teamRuneEco(team) : { gold: 0, lootRarity: 0 };
+      const runeEco = RPG.teamRuneEco ? RPG.teamRuneEco(team) : { gold: 0 };   // руна Феху всієї групи
+      const luckUp = RPG.lootLuckUp ? RPG.lootLuckUp(team) : 0;              // удача групи: шанс вищої рідкості (character.js)
       for (const en of result.enemies) {
         const lootOrb = RPG.godsOrb?.(save);
-        const loot = RPG.rollLoot(en.id, lootOrb ? lootOrb.lootPct / 100 : 0, save);
+        const loot = RPG.rollLoot(en.id, lootOrb ? lootOrb.lootPct / 100 : 0, save, diff.loot);
         for (const r of RPG.rollRunes?.(en.id, { champion: en.champion, expedition: true }) || []) loot.items.push({ id: r, qty: 1 });   // руни — удвічі рідше
         for (const bp of RPG.rollTierBlueprints?.(en.id) || []) loot.items.push({ id: bp, qty: 1 });   // креслення тірів 3–7 і Штормової сталі
         let gold = loot.gold || 0;
         if (runeEco.gold && gold) gold = Math.round(gold * (1 + runeEco.gold / 100));
         if (gold && RPG.commGoldMult) gold = Math.round(gold * RPG.commGoldMult(save));
         bag.gold += gold;
-        for (const it of loot.items) bagAddLootItem(save, bag, it.id, it.qty, runeEco.lootRarity, RPG.worldOfLoc(e.loc), e.loc);
+        for (const it of loot.items) bagAddLootItem(save, bag, it.id, it.qty, luckUp, RPG.worldOfLoc(e.loc), e.loc);
         for (const ms of team) ms.character.kills = (ms.character.kills || 0) + 1;   // кожному, хто бився
         RPG.questOnKill?.(save, en.id, team, { champion: en.champion });                         // квести героїв — лише учасникам експедиції
         if (en.champion) {
@@ -308,7 +310,7 @@
           RPG.addChampionBounty?.(save, en.id);
         }
       }
-      stealToBag(save, bag, survivors, result.enemies, e.loc, runeEco);   // «Спритні руки»
+      stealToBag(save, bag, survivors, result.enemies, e.loc, luckUp);   // «Спритні руки»
       // ключі данжу (якщо локація з данжем) — одразу в кишеню для ключів
       RPG.rollKeyDrops?.(save, e.loc, result.enemyIds);
       RPG.noteVictory?.(save, e.loc, result.enemyIds);   // загальний лічильник ворогів і найскладніша локація
@@ -339,7 +341,8 @@
     const spec = id => ({ id, champion: false, dungeonGs: !RPG.ENEMIES[id]?.boss, dungeon: d.id });
     const bossId = dark ? RPG.darkSoulId(d.id) : d.boss;
     const pick = () => d.pool[Math.floor(Math.random() * d.pool.length)];
-    const run = RPG.simulateMaze(team, RPG.makeMaze({}), { boss: spec(bossId), dungeon: true, pickFoes: (zone, n) => Array.from({ length: n }, () => spec(pick())) });
+    const run = RPG.simulateMaze(team, RPG.makeMaze({}), { boss: spec(bossId), dungeon: true, pickFoes: (zone, n) => Array.from({ length: n }, () => spec(pick())),
+      difficulty: RPG.difficultyOf?.(save) });
     const zb = run.parts.filter(p => p.type === "battle");
     e.bossRuns = (e.bossRuns || 0) + 1;
     e.runs = (e.runs || 0) + 1;
@@ -361,7 +364,8 @@
     const survivors = team.filter((ms, k) => !run.heroes[k].dead);
     const spring = RPG.springExpMult ? RPG.springExpMult(save) : 1;
     const orb = RPG.godsOrb?.(save);
-    const pool = Math.round(totalExp * (1 + (RPG.PARTY_EXP_BONUS || 0) / 100 * (team.length - 1)) * spring * (orb ? 1 + orb.expPct / 100 : 1) * (RPG.commExpMult?.(save) || 1));
+    const diff = RPG.difficultyOf ? RPG.difficultyOf(save) : { exp: 1, loot: 1 };   // режим складності (character.js)
+    const pool = Math.round(totalExp * (1 + (RPG.PARTY_EXP_BONUS || 0) / 100 * (team.length - 1)) * spring * (orb ? 1 + orb.expPct / 100 : 1) * (RPG.commExpMult?.(save) || 1) * diff.exp);
     const expEach = Math.floor(pool / Math.max(1, survivors.length));
     for (const ms of survivors) {
       const rp = RPG.runeTotals ? (RPG.runeTotals(ms).eco.exp || 0) : 0;
@@ -372,24 +376,25 @@
       if (bag.levels[id]) bag.levels[id][1] = ms.character.level;
     }
     // золото й здобич кімнати Б
-    const runeEco = RPG.teamRuneEco ? RPG.teamRuneEco(team) : { gold: 0, lootRarity: 0 };
+    const runeEco = RPG.teamRuneEco ? RPG.teamRuneEco(team) : { gold: 0 };   // руна Феху всієї групи
+    const luckUp = RPG.lootLuckUp ? RPG.lootLuckUp(team) : 0;              // удача групи: шанс вищої рідкості (character.js)
     for (const en of enemies) {
       const lootOrb = RPG.godsOrb?.(save);
-      const loot = RPG.rollLoot(en.id, lootOrb ? lootOrb.lootPct / 100 : 0, save);
+      const loot = RPG.rollLoot(en.id, lootOrb ? lootOrb.lootPct / 100 : 0, save, diff.loot);
       for (const r of RPG.rollRunes?.(en.id, { champion: en.champion, expedition: true }) || []) loot.items.push({ id: r, qty: 1 });
       if (RPG.ENEMIES[en.id]?.darkSoul && RPG.darkSoulReward?.(root).ember) loot.items.push({ id: RPG.EMBER.id, qty: 1 });
       let gold = loot.gold || 0;
       if (runeEco.gold && gold) gold = Math.round(gold * (1 + runeEco.gold / 100));
       if (gold && RPG.commGoldMult) gold = Math.round(gold * RPG.commGoldMult(save));   // Андваранаут +50%
       bag.gold += gold;
-      for (const it of loot.items) bagAddLootItem(save, bag, it.id, it.qty, runeEco.lootRarity, RPG.worldOfLoc(e.loc), e.loc);
+      for (const it of loot.items) bagAddLootItem(save, bag, it.id, it.qty, luckUp, RPG.worldOfLoc(e.loc), e.loc);
       for (const bp of [RPG.rollBlueprintDrop?.(save, en.id), ...(RPG.rollTierBlueprints?.(en.id, { dungeon: true }) || [])]) if (bp) bagAddStack(bag, bp, 1);
       const pouch = RPG.rollPouchDrop?.(en.id);
       if (pouch) bagAddStack(bag, pouch, 1);
       for (const ms of team) ms.character.kills = (ms.character.kills || 0) + 1;
       RPG.questOnKill?.(save, en.id, team, { champion: en.champion });                         // квести героїв — лише учасникам експедиції
     }
-    stealToBag(save, bag, survivors, enemies, e.loc, runeEco);       // «Спритні руки»
+    stealToBag(save, bag, survivors, enemies, e.loc, luckUp);       // «Спритні руки»
     RPG.noteVictory?.(save, e.loc, zb.flatMap(p => p.result.enemyIds || []), d.name);
     if (RPG.masteryGainFor && RPG.addMasteryExp) {
       team.forEach((ms, k) => {

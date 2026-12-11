@@ -7257,15 +7257,19 @@ const ENEMIES = {
   // opts.noBoss — без босів (замінник другого боса в одному бою)
   // opts.novice — лише вороги не вище рівня героя +1 (навчальна локація під «Благословінням Перуна», character.js → noviceGuard);
   //   якщо таких на локації немає — як завжди
-  function pickEnemy(locationId, heroLevel = 1, opts = {}) {
+  // Хто може трапитись і з якою вагою: { list, weights } (без випадковості; maze.js → encounterRef бере звідси «середнього ворога»)
+  function enemyPool(locationId, heroLevel = 1, opts = {}) {
     const loc = getLocation(locationId);
     let list = (loc.enemies || []).filter(id => !((loc.dungeon || opts.noBoss) && ENEMIES[id]?.boss));
     if (opts.novice) {
       const easy = list.filter(id => (ENEMIES[id]?.level || 1) <= heroLevel + 1);
       if (easy.length) list = easy;
     }
+    return { list, weights: list.map(id => enemyWeight(ENEMIES[id].level, heroLevel) * (ENEMIES[id].spawnWeight ?? 1)) };
+  }
+  function pickEnemy(locationId, heroLevel = 1, opts = {}) {
+    const { list, weights } = enemyPool(locationId, heroLevel, opts);
     if (!list.length) return null;
-    const weights = list.map(id => enemyWeight(ENEMIES[id].level, heroLevel) * (ENEMIES[id].spawnWeight ?? 1));
     let r = Math.random() * weights.reduce((a, b) => a + b, 0);
     for (let i = 0; i < list.length; i++) {
       r -= weights[i];
@@ -7277,6 +7281,7 @@ const ENEMIES = {
   // Випадкова здобич після перемоги: { gold, items: [{id, qty}] }
   // chanceAdd — скільки додати до шансу випадіння кожного предмета (частка: 0.1 = +10 пунктів; Сфера Богів),
   // не більше 100%. На рідкість речі не впливає — її визначає rarity.js окремо.
+  // chanceMul — множник шансу кожного предмета (тип бою: легкий ×0,75, важкий ×1,4 — maze.js → ENCOUNTER), до chanceAdd
   // Регіони, де трапляється ворог (локації + данжі) — для правила «лише ремесло» з 4-го світу (worlds.js).
   let enemyRegionsCache = null;
   function enemyRegions(enemyId) {
@@ -7300,14 +7305,14 @@ const ENEMIES = {
   const GEAR_TYPES = new Set(["weapon", "armor", "accessory", "shield", "offhand"]);
 
   // save — для захисту від невезіння есенцій (rarity.js → luckyDrop, пункт 3 плану); без save — звичайні кидки
-  function rollLoot(enemyId, chanceAdd = 0, save = null) {
+  function rollLoot(enemyId, chanceAdd = 0, save = null, chanceMul = 1) {
     const enemy = ENEMIES[enemyId];
     if (!enemy) return { gold: 0, items: [] };
     const items = [];
     const craftOnly = isCraftOnlyEnemy(enemyId);      // з 4-го світу спорядження не падає — лише кування
     for (const drop of enemy.loot) {
       if (craftOnly && GEAR_TYPES.has(RPG.ITEMS[drop.id]?.type)) continue;
-      const chance = Math.min(1, drop.chance + chanceAdd);
+      const chance = Math.min(1, drop.chance * chanceMul + chanceAdd);
       const got = save && RPG.luckyDrop && drop.id.startsWith("ess_") ? RPG.luckyDrop(save, drop.id, chance) : Math.random() < chance;
       if (got) {
         items.push({ id: drop.id, qty: RPG.randInt(drop.qty[0], drop.qty[1]) });
@@ -7421,7 +7426,7 @@ const ENEMIES = {
     MONSTER_MOVES, RANGE_NAMES, enemyRange, enemyMove,
     ENEMIES, LOCATIONS, DUNGEONS, DEFAULT_LOCATION, RESPAWN_LOCATION, GUILD_SHOP, isAlfheimOpen, isVanaheimOpen, isSvartalfheimOpen, isJotunheimOpen, isMuspelheimOpen, isAsgardOpen, isNiflheimOpen, HEL_ESCAPE_BOSS, HEL_ESCAPE_TEXT, GAME_END_BOSS, ENDING, DARK_LOC_MAT,
     CHAMPION, rollChampion, rollChampionDrop, championBounty,
-    getEnemy, enemyExp, enemySpriteStyle, getLocation, isCombatLocation, canEnterLocation, pickEnemy, rollLoot, isCraftOnlyEnemy, enemyRegions,
+    getEnemy, enemyExp, enemySpriteStyle, getLocation, isCombatLocation, canEnterLocation, enemyPool, pickEnemy, rollLoot, isCraftOnlyEnemy, enemyRegions,
     ELEMENTS, ELEMENT_RULES, elementMult, REGION_ELEMENT, LOCATION_ELEMENT, locationElement, enemyElement, elementHint,
     ELEMENT_RES, resistMult, foeResist, elementVsFoe, ESSENCE_DROP, essenceId
   });

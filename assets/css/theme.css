@@ -467,6 +467,13 @@ a.map-world:hover, a.map-world:focus-visible { outline: none; border-color: var(
 /* ---------- Смертельний режим (v0.3.29): вибір на «Новій грі», кінець гри, мішок загиблого ---------- */
 .mode-note { margin: 0; font-size: .9rem; color: var(--text-dim); }
 .mode-note.is-hardcore { color: #f0a08a; }
+/* Складність (game-common.js → difficultyPicker) */
+.difficulty-host { display: flex; flex-direction: column; gap: 6px; }
+.difficulty-pick label { white-space: nowrap; }
+.difficulty-custom { gap: 6px; }
+.difficulty-slider { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; font-size: .9rem; }
+.difficulty-slider input[type=range] { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); }
+.save-diff { color: var(--text-dim); }
 .save-hc { color: #f0a08a; }
 .game-over-panel, .game-over-dialog { width: min(560px, 94vw); }
 .game-over-title { font-family: var(--font-head); color: #e06a5a; text-align: center; margin: 0; }

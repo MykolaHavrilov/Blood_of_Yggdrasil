@@ -48,7 +48,22 @@
             { text: save => `Я ${g(save, "знайшов", "знайшла")} обірваний пергамент. Що ти про нього скажеш?`, to: "parchment", show: hasParchment },
             { text: "Мені підкинули дивну сферу. Кажуть, ти багато мандрівників бачив…", action: "veles_ostap", show: save => veles(save) === 2 },
             { text: "Кажуть, Гільдія дає людям нове ремесло. Ким я можу стати?", action: "prof_ostap", show: save => ostapTalks(save) && !RPG.classTreeOpen(save) },
+            { text: "Налий-но медовухи!", to: "mead" },
             { text: save => `Нічого, просто ${g(save, "зайшов", "зайшла")} погрітися.`, to: "bye" }
+          ]
+        },
+        // Кухоль медовухи: стан «П'яний» на всю групу (character.js → DRUNK, buyMead; пункт 9 плану бойових механік)
+        mead: {
+          text: save => {
+            const D = RPG.DRUNK, n = RPG.aliveMembers ? RPG.aliveMembers(save).length : 1, left = RPG.drunkLeft(save);
+            return "Остап знімає з полиці глиняний глек. «Медовуха своя, на липовому меду. Від неї кров грає й доля всміхається — " +
+              `удача +${D.luck}. Тільки рука тремтить: точність −${Math.abs(D.accuracy)}. Хміль тримає хвилин ${Math.round(D.durationMs / 60000)}. ` +
+              `${fmt(D.price)} золота за кухоль${n > 1 ? ` — на всю групу (${n} героїв) ${fmt(RPG.meadCost(save))}` : ""}.»` +
+              (left ? ` Хміль ще не вивітрився — близько ${Math.ceil(left / 60000)} хв. Новий кухоль почне відлік заново.` : "");
+          },
+          replies: [
+            { text: save => `Наливай! (${fmt(RPG.meadCost(save))} зол.)`, action: "mead" },
+            { text: "Іншим разом.", to: "start" }
           ]
         },
         rumors: {

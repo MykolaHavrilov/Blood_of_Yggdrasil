@@ -217,6 +217,7 @@
     const saveBtn = $("save-btn");
     const logBox = $("battle-log");
     let foes = [];              // вороги наступного бою: [{ id, champion }]
+    let encounter = null;       // тип бою проходу локації: easy / normal / hard (maze.js → ENCOUNTER, «бюджет зустрічі»); данж — null
     const fighters = () => RPG.aliveMembers(save);
     // Ворогів — стільки ж, скільки героїв (макс. 6; RPG.enemyGroupRange); данж — без змін
     let champWarn = false;      // показати вікно-попередження про чемпіона
@@ -242,11 +243,14 @@
         foes = dungeonOn() ? RPG.dungeonSpecs(save) : [{ id: dungeonInfo.boss, champion: false }];
         RPG.equipFoes(foes, fighters());
         champWarn = false;
+        encounter = null;
         return;
       }
       // перша зона проходу: множник MAZE_POWER за світом і розміром групи; Ферма під «Благословінням Перуна» —
       // без чемпіонів і сильніших щурів (maze.js → locationFoes)
+      // тип бою (легкий / звичайний / важкий) — на весь прохід; «Шукати іншого ворога» перекидає і його
       foes = RPG.locationFoes(save, locId, fighters());
+      encounter = /** @type {any} */ (foes).encounter || null;
       champWarn = foes.some(f => f.champion);
     }
 
@@ -335,7 +339,9 @@
       if (!dlg.open) dlg.showModal();
       return dlg;
     }
-    function curEnemy(i = 0) { return RPG.enemyFromSpec(foes[i]); }
+    // ворог для показу — з режимом складності сейву (character.js → difficultyOf; у бою — battle.js → applyDifficulty)
+    const foeView = spec => RPG.enemyWithDifficulty(RPG.enemyFromSpec(spec), RPG.difficultyOf(save));
+    function curEnemy(i = 0) { return foeView(foes[i]); }
     const gsText = e => (e.gs ? ` · GS ${e.gs}` : "");
     // Зброя гуманоїда і його дальність (monstergear.js)
     const weaponText = e => (e.weaponName ? ` · ${e.weaponName} (дальн. ${RPG.enemyRange(e)})` : "");
@@ -362,6 +368,13 @@
         elTag.textContent = `${RPG.ELEMENTS[foeEl].icon} Стихія: ${RPG.ELEMENTS[foeEl].name}`;
         elTag.title = RPG.elementHint(foeEl);
       }
+      // Тип бою проходу (бюджет зустрічі, maze.js → ENCOUNTER): «Легкий / Звичайний / Важкий бій» під портретом
+      let encTag = $("enemy-encounter");
+      if (!encTag) { encTag = el("p", "enemy-encounter"); encTag.id = "enemy-encounter"; elTag.after(encTag); }
+      const encT = encounter && RPG.MAZE_ENCOUNTER?.types[encounter];
+      encTag.hidden = !encT;
+      encTag.className = "enemy-encounter" + (encounter ? " is-" + encounter : "");
+      if (encT) { encTag.textContent = `${encT.icon} ${encT.name}`; encTag.title = encT.hint; }
       setBar($("enemy-hp"), enemy.stats.hp, enemy.stats.hp);
       const mpBar = $("enemy-mp");
       mpBar.hidden = !enemy.stats.mp;
@@ -952,8 +965,12 @@
       }
       const lvl = save.character.level;
       const strong = foes.some((f, i) => curEnemy(i).level >= lvl + 2);
+      // тип бою проходу (бюджет зустрічі, maze.js → ENCOUNTER); Ферма новачка — без типів, як раніше
+      const encT = encounter && RPG.MAZE_ENCOUNTER?.types[encounter];
       const lines = [`Лабіринт: перші вороги — ${foesText()}.${strong ? " Обережно: серед них є значно сильніші!" : ""}`,
-        "Далі — свої вороги в кожній зоні (стільки, скільки героїв). Досвід і здобич — за весь прохід, коли пройдено останню зону."];
+        ...(encT ? [`Тип бою на весь прохід — «${encT.name}»: ${encT.hint}`,
+          "Далі — свої вороги в кожній зоні, під той самий тип бою. Досвід і здобич — за весь прохід, коли пройдено останню зону."]
+          : ["Далі — свої вороги в кожній зоні (стільки, скільки героїв). Досвід і здобич — за весь прохід, коли пройдено останню зону."])];
       if (foes.length > 1) lines.push(`Ворогів: ${foes.length}, у вашій групі живих героїв: ${fighters().length}.`);
       if (anyChampion()) lines.push("Серед них рідкісний ЧЕМПІОН: утричі сильніший! За перемогу — трофей і нагорода ×5 у Гільдії авантюристів.");
       if (foes.some((f, i) => curEnemy(i).boss)) lines.push("Це БОС! Кожен третій свій хід він застосовує особливу навичку.");
@@ -1114,9 +1131,9 @@
     function runMaze(team, dun) {
       const loc = dun ? null : RPG.locationMazeOpts(save, locId, foes, team.length);
       const pickFoes = dun ? RPG.dungeonMazeOpts(save).pickFoes : loc.pickFoes;
-      const opts = { cover: fieldCover(), heroCells: mazeHeroCells(team), pickFoes };
+      const opts = { cover: fieldCover(), heroCells: mazeHeroCells(team), pickFoes, difficulty: RPG.difficultyOf(save) };
       if (dun) Object.assign(opts, RPG.dungeonMazeOpts(save), { pickFoes });
-      else opts.rest = loc.rest;
+      else { opts.rest = loc.rest; opts.encounter = loc.encounter; }
       if (!dun) opts.onPotion = H => {
         H.forEach((h, k) => { team[k].character.hp = h.hp; team[k].character.mp = h.mp; });
         const alive = team.filter((ms, k) => !H[k].dead);
@@ -1138,7 +1155,7 @@
         enemies: paid.flatMap(p => p.result.enemies), events: last ? last.events : [],
         enemyIds: run.win ? battles.flatMap(p => p.result.enemyIds || []) : (last?.result.enemyIds || [])
       };
-      return { run, battles, result, paidSpecs: paid.flatMap(p => p.specs) };
+      return { run, battles, result, paidSpecs: paid.flatMap(p => p.specs), encounter: dun ? null : loc.encounter };
     }
 
     // Показ проходу: хода → поява ворогів → бій зони → зілля. stepByStep — по кроку; інакше одразу все
@@ -1197,7 +1214,7 @@
           }
         } else if (part.type === "spawn") {
           foeT[part.zone] = part.specs.map((f, i) => {
-            const e = RPG.enemyFromSpec(f);
+            const e = foeView(f);
             const t = foeTokenFor(f, e);
             t.classList.add("is-asleep");
             tokenBars(t, e.stats.hp, e.stats.hp, e.stats.mp || 0, e.stats.mp || 0);
@@ -1300,10 +1317,16 @@
           summary.push("👑 Хеллу переможено — Рагнарок не настав!");
         }
         let gold = 0;
-        const runeEco = RPG.teamRuneEco ? RPG.teamRuneEco(team) : { gold: 0, lootRarity: 0 };   // руни Феху й Даждьбог усієї групи
+        // тип бою проходу (бюджет зустрічі): досвід і шанс кожного предмета здобичі ×0,75 / ×1 / ×1,4
+        const encT = M.encounter && RPG.MAZE_ENCOUNTER?.types[M.encounter];
+        const encMul = encT ? encT.reward : 1;
+        // режим складності сейву (character.js → difficultyOf): досвід і шанс здобичі
+        const diff = RPG.difficultyOf(save);
+        const runeEco = RPG.teamRuneEco ? RPG.teamRuneEco(team) : { gold: 0 };   // руна Феху всієї групи
+        const luckUp = RPG.lootLuckUp ? RPG.lootLuckUp(team) : 0;              // удача групи: шанс вищої рідкості речі (character.js)
         for (const e of result.enemies) {
           const lootOrb = RPG.godsOrb(save);              // Сфера Богів: +10 пунктів до шансу кожного предмета (20% → 30%)
-          const loot = RPG.rollLoot(e.id, lootOrb ? lootOrb.lootPct / 100 : 0, save);
+          const loot = RPG.rollLoot(e.id, lootOrb ? lootOrb.lootPct / 100 : 0, save, encMul * diff.loot);
           for (const r of RPG.rollRunes?.(e.id, { champion: e.champion }) || []) loot.items.push({ id: r, qty: 1 });   // руни (data/runes.js → RUNE_DROP)
           if (RPG.ENEMIES[e.id]?.darkSoul) {           // Темна душа: зброя ламається, може лишитися жарина (dungeon.js → darkSoulReward)
             const ds = RPG.darkSoulReward(save);
@@ -1312,7 +1335,7 @@
           }
           if (runeEco.gold && loot.gold) loot.gold = Math.round(loot.gold * (1 + runeEco.gold / 100));
           if (loot.gold && RPG.commGoldMult) loot.gold = Math.round(loot.gold * RPG.commGoldMult(save));   // Андваранаут +50%
-          if (runeEco.lootRarity) loot.rarityUp = runeEco.lootRarity;
+          if (luckUp) loot.rarityUp = luckUp;
           RPG.applyReward(save, 0, loot);                // золото й речі — у спільний інвентар
           gold += loot.gold || 0;
           for (const it of loot.items) {
@@ -1397,7 +1420,7 @@
         const spring = RPG.springExpMult(save);          // Джерело Велеса: ×3 до досвіду групи
         const orb = RPG.godsOrb(save);                     // Сфера Богів (предмет адміністратора): +800% досвіду
         const orbMult = orb ? 1 + orb.expPct / 100 : 1;
-        const pool = Math.round(totalExp * (1 + RPG.PARTY_EXP_BONUS / 100 * (team.length - 1)) * spring * orbMult * (RPG.commExpMult?.(save) || 1));   // + Квасірів мед
+        const pool = Math.round(totalExp * (1 + RPG.PARTY_EXP_BONUS / 100 * (team.length - 1)) * spring * orbMult * (RPG.commExpMult?.(save) || 1) * encMul * diff.exp);   // + Квасірів мед, тип бою, режим складності
         const expEach = Math.floor(pool / Math.max(1, survivors.length));
         const runeExpLines = [];
         for (const ms of survivors) {
@@ -1411,6 +1434,9 @@
         summary.unshift(group
           ? `+${expEach} EXP кожному, хто вижив (усього ${pool}, бонус групи +${(team.length - 1) * RPG.PARTY_EXP_BONUS}%${springTxt})`
           : `+${expEach} EXP${springTxt ? ` (${springTxt.slice(2)})` : ""}`);
+        if (encMul !== 1) summary.splice(1, 0, `${encT.icon} ${encT.name}: досвід і шанс здобичі ×${String(encMul).replace(".", ",")}`);
+        if (diff.exp !== 1 || diff.loot !== 1) summary.splice(1, 0, `${diff.icon} Режим «${diff.name}»: досвід ×${String(diff.exp).replace(".", ",")}` +
+          (diff.loot !== 1 ? `, шанс здобичі ×${String(diff.loot).replace(".", ",")}` : ""));
         if (gold) summary.splice(1, 0, `+${gold} золота` + (runeEco.gold ? ` (руни +${runeEco.gold}%)` : ""));
         if (runeExpLines.length) summary.splice(1, 0, ...runeExpLines);
         if (Object.keys(filtered).length) summary.push(`Фільтр викинув: ${Object.entries(filtered).map(([k, n]) => n > 1 ? `${k} ×${n}` : k).join(", ")}`);

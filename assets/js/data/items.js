@@ -124,6 +124,7 @@ const STAT_NAMES = {
   accuracy: "Точність",
   ccRes: "Стійкість до контролю, %",
   critRes: "Стійкість до криту, %",
+  luck: "Удача",
   hpRegen: "Відновлення HP за 1 с",
   mpRegen: "Відновлення MP за 1 с",
   str: "Сила",

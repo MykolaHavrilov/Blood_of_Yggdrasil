@@ -249,6 +249,45 @@ RPG.I18N.en = {
 "Стійкість до криту, %": "Crit resistance, %",
 "Бій затягнувся: лікування більше не діє, відродження неможливе.": "The fight drags on: healing no longer works, and revival is impossible.",
 "Кругова атака": "Whirlwind Attack",
+"🌿 Режим «Легкий»: досвід ×0,8": "🌿 \"Easy\" mode: experience ×0.8",
+"🛡 Режим «Тактик»: досвід ×1,25, шанс здобичі ×1,1": "🛡 \"Tactician\" mode: experience ×1.25, loot chance ×1.1",
+"⚙ Режим «Власний»: досвід ×0,8": "⚙ \"Custom\" mode: experience ×0.8",
+"Удача": "Luck",
+"П'яний": "Drunk",
+"Руна Даждьбог (діє найсильніша)": "Dazhbog rune (the strongest one applies)",
+"Налий-но медовухи!": "Pour me some mead!",
+"Усі герої групи полягли — пити нікому.": "All the group's heroes have fallen — there's no one to drink.",
+"Удача (до 10). Перекидання за бій: з удачею 1+ — одне, з 7+ — два. Перекидається невдале ухилення, коли удар убив би героя або це крит, і невдалий рятівний кидок проти оглушення чи криги. Найвища удача в групі підвищує шанс кращої рідкості здобичі: +2,5% за очко, до +25%. Звідки: руна Даждьбог (діє найсильніша) і кухоль медовухи в Шинку («П'яний», +2). Прокляття ворогів забирає 2 удачі до кінця бою.": "Luck (up to 10). Rerolls per fight: one with luck 1+, two with 7+. A failed dodge is rerolled when the hit would kill the hero or is a crit, and so is a failed saving throw against stun or ice. The highest luck in the group raises the chance of better loot rarity: +2.5% per point, up to +25%. Sources: the Dazhbog rune (the strongest one applies) and a mug of mead in the Tavern (\"Drunk\", +2). Enemy curses take 2 luck until the end of the fight.",
+"Далі — свої вороги в кожній зоні, під той самий тип бою. Досвід і здобич — за весь прохід, коли пройдено останню зону.": "Then each zone has its own enemies of the same fight type. Experience and loot are for the whole run, once the last zone is cleared.",
+"Легкий бій": "Easy fight",
+"Звичайний бій": "Normal fight",
+"Важкий бій": "Hard fight",
+"Складність": "Difficulty",
+"Складність поточної гри": "Difficulty of the current game",
+"Легкий": "Easy",
+"Тактик": "Tactician",
+"Власний": "Custom",
+"🌿 Легкий": "🌿 Easy",
+"⚔ Звичайний": "⚔ Normal",
+"🛡 Тактик": "🛡 Tactician",
+"⚙ Власний": "⚙ Custom",
+"Вороги слабші: здоров'я ×0,75, атака й магія ×0,85, точність −10. Боси без люті й реакцій. Досвід ×0,8.": "Weaker enemies: health ×0.75, attack and magic ×0.85, accuracy −10. Bosses without rage or reactions. Experience ×0.8.",
+"Вороги — як задумано балансом гри.": "Enemies as the game's balance intends.",
+"Вороги сильніші: здоров'я ×1,3, атака й магія ×1,1, точність +10. Досвід ×1,25, шанс здобичі ×1,1.": "Stronger enemies: health ×1.3, attack and magic ×1.1, accuracy +10. Experience ×1.25, loot chance ×1.1.",
+"Свої множники ворогів. Досвід ×0,8, якщо хоч щось легше за звичайне; без бонусу здобичі й позначки «Тактик» у літописі.": "Your own enemy multipliers. Experience ×0.8 if anything is easier than normal; no loot bonus and no Tactician mark in the chronicle.",
+"Здоров'я ворогів:": "Enemy health:",
+"Атака й магія ворогів:": "Enemy attack and magic:",
+"Точність ворогів:": "Enemy accuracy:",
+"Кількість ворогів у лабіринтах локацій:": "Number of enemies in location mazes:",
+"Перейти з «Тактика» на інший режим? Позначки «Тактик» у літописі для цієї гри вже не буде, навіть якщо повернетеся.": "Switch from Tactician to another mode? This game will no longer get the Tactician mark in the chronicle, even if you switch back.",
+"🍃 Легкий бій": "🍃 Easy fight",
+"⚔ Звичайний бій": "⚔ Normal fight",
+"💀 Важкий бій": "💀 Hard fight",
+"Ворогів менше або вони слабші. Досвід і шанс здобичі ×0,75.": "Fewer or weaker enemies. Experience and loot chance ×0.75.",
+"Ворогів стільки, скільки героїв, звичайної сили.": "As many enemies as heroes, of normal strength.",
+"Ворогів більше або вони сильніші. Досвід і шанс здобичі ×1,4.": "More or stronger enemies. Experience and loot chance ×1.4.",
+"🍃 Легкий бій: досвід і шанс здобичі ×0,75": "🍃 Easy fight: experience and loot chance ×0.75",
+"💀 Важкий бій: досвід і шанс здобичі ×1,4": "💀 Hard fight: experience and loot chance ×1.4",
 "На стільки відсотків слабшає сила криту ворога по герою (крит ворога — ×1,5), але не нижче звичайного удару. Буває на нагруднику, штанях, амулеті й артефактах професій. Межа — 40%.": "Enemy critical hits on the hero lose this many percent of their power (an enemy crit is ×1.5), but never drop below a normal hit. Found on chest armor, legs, amulets and profession artifacts. Cap: 40%.",
 "Вбивця": "Assassin",
 "Шанс, що оглушення, заморозка чи корені не ляжуть на героя. Діє разом з опором від Витривалості (оглушення, корені) і Духу (заморозка). Буває на броні й щиті. Межа — 50%.": "Chance that a stun, freeze or roots will not land on the hero. Works together with resistance from Vitality (stun, roots) and Spirit (freeze). Found on armor and shields. Cap: 50%.",
@@ -5430,6 +5469,41 @@ RPG.I18N.en = {
 0,
 0,
 "% менший захист"
+],
+[
+"^(.*?) кидається, але (.*?) в останню мить ухиляється — 🍀 удача!$",
+"$1 lunges, but $2 dodges at the last moment — 🍀 luck!",
+1,
+0,
+" кидається, але "
+],
+[
+"^(.*?) кидається, але (.*?) ухиляється!$",
+"$1 lunges, but $2 dodges!",
+1,
+0,
+" кидається, але "
+],
+[
+"(.*?) кидається, але (.*?) в останню мить ухиляється — 🍀 удача!",
+"$1 lunges, but $2 dodges at the last moment — 🍀 luck!",
+0,
+0,
+" кидається, але "
+],
+[
+"(.*?) кидається, але (.*?) ухиляється!",
+"$1 lunges, but $2 dodges!",
+0,
+0,
+" кидається, але "
+],
+[
+" — 🍀 удача!",
+" — 🍀 luck!",
+0,
+0,
+" — 🍀 удача!"
 ],
 [
 "^(.*?) — «(.*?)» \\(−(.*?) MP\\): зникає в тіні й з'являється за спиною «(.*?)» — наступний удар точно критичний$",
@@ -10974,6 +11048,244 @@ RPG.I18N.en = {
 0,
 0,
 " входить у четверту фазу: +"
+],
+[
+"^(.*?) Складність: (.*?)$",
+"$1 Difficulty: $2",
+1,
+0,
+" Складність: "
+],
+[
+"^Складність «(.*?)» збережено для гри «(.*?)»\\.$",
+"Difficulty \"$1\" saved for the game \"$2\".",
+1,
+0,
+"Складність «"
+],
+[
+"^(.*?) Режим «(.*?)»: досвід ×(.*?), шанс здобичі ×(.*?)$",
+"$1 \"$2\" mode: experience ×$3, loot chance ×$4",
+1,
+0,
+" Режим «"
+],
+[
+"^(.*?) Режим «(.*?)»: досвід ×(.*?)$",
+"$1 \"$2\" mode: experience ×$3",
+1,
+0,
+" Режим «"
+],
+[
+"(.*?) Складність: (.*?)",
+"$1 Difficulty: $2",
+0,
+0,
+" Складність: "
+],
+[
+"Складність «(.*?)» збережено для гри «(.*?)»\\.",
+"Difficulty \"$1\" saved for the game \"$2\".",
+0,
+0,
+"Складність «"
+],
+[
+"(.*?) Режим «(.*?)»: досвід ×(.*?), шанс здобичі ×(.*?)",
+"$1 \"$2\" mode: experience ×$3, loot chance ×$4",
+0,
+0,
+" Режим «"
+],
+[
+"(.*?) Режим «(.*?)»: досвід ×(.*?)",
+"$1 \"$2\" mode: experience ×$3",
+0,
+0,
+" Режим «"
+],
+[
+"^Тип бою на весь прохід — «(.*?)»: (.*?)$",
+"Fight type for the whole run — \"$1\": $2",
+1,
+0,
+"Тип бою на весь прохід — «"
+],
+[
+"Тип бою на весь прохід — «(.*?)»: (.*?)$",
+"Fight type for the whole run — \"$1\": $2",
+0,
+0,
+"Тип бою на весь прохід — «"
+],
+[
+"^(.*?) (.*?), але (.*?) в останню мить ухиляється — 🍀 удача!$",
+"$1 $2, but $3 dodges at the last moment — 🍀 luck!",
+1,
+0,
+" в останню мить ухиляється — 🍀 удача!"
+],
+[
+"^, але (.*?) опирається оглушенню — 🍀 удача!$",
+", but $1 resists the stun — 🍀 luck!",
+1,
+0,
+" опирається оглушенню — 🍀 удача!"
+],
+[
+"^, але (.*?) опирається кризі — 🍀 удача!$",
+", but $1 resists the ice — 🍀 luck!",
+1,
+0,
+" опирається кризі — 🍀 удача!"
+],
+[
+"^, прокляття забирає в (.*?) удачу \\(−(.*?)\\)$",
+", the curse takes $2 luck from $1",
+1,
+0,
+", прокляття забирає в "
+],
+[
+"^🍺 П'яний: удача \\+(.*?), точність −(.*?), ще (.*?) хв$",
+"🍺 Drunk: luck +$1, accuracy −$2, $3 min left",
+1,
+0,
+"🍺 П'яний: удача +"
+],
+[
+"^Наливай! \\((.*?) зол\\.\\)$",
+"Pour it! ($1 gold)",
+1,
+0,
+"Наливай! ("
+],
+[
+"^Не вистачає золота: потрібно (.*?)\\.$",
+"Not enough gold: $1 needed.",
+1,
+0,
+"Не вистачає золота: потрібно "
+],
+[
+"^Остап наливає повний кухоль\\. Плата: (.*?) золота\\. Стан «П'яний» на (.*?) хв: удача \\+(.*?), точність −(.*?)\\.$",
+"Ostap pours a full mug. Price: $1 gold. \"Drunk\" for $2 min: luck +$3, accuracy −$4.",
+1,
+0,
+"Остап наливає повний кухоль. Плата: "
+],
+[
+"^Остап наливає по кухлю всій групі \\((.*?) героїв\\)\\. Плата: (.*?) золота\\. Стан «П'яний» на (.*?) хв: удача \\+(.*?), точність −(.*?)\\.$",
+"Ostap pours a mug for the whole group ($1 heroes). Price: $2 gold. \"Drunk\" for $3 min: luck +$4, accuracy −$5.",
+1,
+0,
+"Остап наливає по кухлю всій групі ("
+],
+[
+"^Остап знімає з полиці глиняний глек\\. «Медовуха своя, на липовому меду\\. Від неї кров грає й доля всміхається — удача \\+(.*?)\\. Тільки рука тремтить: точність −(.*?)\\. Хміль тримає хвилин (.*?)\\. (.*?) золота за кухоль — на всю групу \\((.*?) героїв\\) (.*?)\\.»(.*?)$",
+"Ostap takes a clay jug off the shelf. \"Home-made mead, on linden honey. It warms the blood and makes fortune smile — luck +$1. Only the hand shakes: accuracy −$2. The buzz lasts about $3 minutes. $4 gold a mug — for the whole group ($5 heroes) $6.\"$7",
+1,
+0,
+"Остап знімає з полиці глиняний глек. "
+],
+[
+"^Остап знімає з полиці глиняний глек\\. «Медовуха своя, на липовому меду\\. Від неї кров грає й доля всміхається — удача \\+(.*?)\\. Тільки рука тремтить: точність −(.*?)\\. Хміль тримає хвилин (.*?)\\. (.*?) золота за кухоль\\.»(.*?)$",
+"Ostap takes a clay jug off the shelf. \"Home-made mead, on linden honey. It warms the blood and makes fortune smile — luck +$1. Only the hand shakes: accuracy −$2. The buzz lasts about $3 minutes. $4 gold a mug.\"$5",
+1,
+0,
+"Остап знімає з полиці глиняний глек. "
+],
+[
+"^ Хміль ще не вивітрився — близько (.*?) хв\\. Новий кухоль почне відлік заново\\.$",
+" The buzz hasn't worn off yet — about $1 min. A new mug restarts the count.",
+1,
+0,
+" Хміль ще не вивітрився — близько "
+],
+[
+"(.*?) (.*?), але (.*?) в останню мить ухиляється — 🍀 удача!",
+"$1 $2, but $3 dodges at the last moment — 🍀 luck!",
+0,
+0,
+" в останню мить ухиляється — 🍀 удача!"
+],
+[
+", але (.*?) опирається оглушенню — 🍀 удача!",
+", but $1 resists the stun — 🍀 luck!",
+0,
+0,
+" опирається оглушенню — 🍀 удача!"
+],
+[
+", але (.*?) опирається кризі — 🍀 удача!",
+", but $1 resists the ice — 🍀 luck!",
+0,
+0,
+" опирається кризі — 🍀 удача!"
+],
+[
+", прокляття забирає в (.*?) удачу \\(−(.*?)\\)",
+", the curse takes $2 luck from $1",
+0,
+0,
+", прокляття забирає в "
+],
+[
+"🍺 П'яний: удача \\+(.*?), точність −(.*?), ще (.*?) хв",
+"🍺 Drunk: luck +$1, accuracy −$2, $3 min left",
+0,
+0,
+"🍺 П'яний: удача +"
+],
+[
+"Наливай! \\((.*?) зол\\.\\)",
+"Pour it! ($1 gold)",
+0,
+0,
+"Наливай! ("
+],
+[
+"Не вистачає золота: потрібно (.*?)\\.",
+"Not enough gold: $1 needed.",
+0,
+0,
+"Не вистачає золота: потрібно "
+],
+[
+"Остап наливає повний кухоль\\. Плата: (.*?) золота\\. Стан «П'яний» на (.*?) хв: удача \\+(.*?), точність −(.*?)\\.",
+"Ostap pours a full mug. Price: $1 gold. \"Drunk\" for $2 min: luck +$3, accuracy −$4.",
+0,
+0,
+"Остап наливає повний кухоль. Плата: "
+],
+[
+"Остап наливає по кухлю всій групі \\((.*?) героїв\\)\\. Плата: (.*?) золота\\. Стан «П'яний» на (.*?) хв: удача \\+(.*?), точність −(.*?)\\.",
+"Ostap pours a mug for the whole group ($1 heroes). Price: $2 gold. \"Drunk\" for $3 min: luck +$4, accuracy −$5.",
+0,
+0,
+"Остап наливає по кухлю всій групі ("
+],
+[
+"Остап знімає з полиці глиняний глек\\. «Медовуха своя, на липовому меду\\. Від неї кров грає й доля всміхається — удача \\+(.*?)\\. Тільки рука тремтить: точність −(.*?)\\. Хміль тримає хвилин (.*?)\\. (.*?) золота за кухоль — на всю групу \\((.*?) героїв\\) (.*?)\\.»(.*?)",
+"Ostap takes a clay jug off the shelf. \"Home-made mead, on linden honey. It warms the blood and makes fortune smile — luck +$1. Only the hand shakes: accuracy −$2. The buzz lasts about $3 minutes. $4 gold a mug — for the whole group ($5 heroes) $6.\"$7",
+0,
+0,
+"Остап знімає з полиці глиняний глек. "
+],
+[
+"Остап знімає з полиці глиняний глек\\. «Медовуха своя, на липовому меду\\. Від неї кров грає й доля всміхається — удача \\+(.*?)\\. Тільки рука тремтить: точність −(.*?)\\. Хміль тримає хвилин (.*?)\\. (.*?) золота за кухоль\\.»(.*?)",
+"Ostap takes a clay jug off the shelf. \"Home-made mead, on linden honey. It warms the blood and makes fortune smile — luck +$1. Only the hand shakes: accuracy −$2. The buzz lasts about $3 minutes. $4 gold a mug.\"$5",
+0,
+0,
+"Остап знімає з полиці глиняний глек. "
+],
+[
+" Хміль ще не вивітрився — близько (.*?) хв\\. Новий кухоль почне відлік заново\\.",
+" The buzz hasn't worn off yet — about $1 min. A new mug restarts the count.",
+0,
+0,
+" Хміль ще не вивітрився — близько "
 ],
 [
 "^(.*?) відступає \\(до героя (.*?) кл\\.\\)$",

@@ -19,6 +19,8 @@ RPG.I18N.en.chronicle = {
     fallenLine: (word, names) => `${word} in battle: ${names}. Perun's fire returned the fallen to the Temple — but the blood that was shed remained on these pages.`,
     noFallen: "No one in the party fell in this battle — a rare mercy of the Thunderer.",
     winners: names => `Came out victorious: ${names}.`,
+    tactic: "This victory was won in Tactician mode: the enemies were stronger than ever.",
+    tacticGame: "The whole road from the Outskirts to Hel's throne was walked in Tactician mode.",
     roster: x => `${x.name} — ${RPG.t(x.cls)}, lvl ${x.level}${x.fallen ? " ✝ fallen" : ""}`
   },
   // h = { names, blow, rounds, many, … }; list(names) — «A, B and C»

@@ -672,6 +672,8 @@
       add(el("div", "chronicle-cover", C.TITLE));
       add(el("p", "chronicle-epigraph",
         "Ніхто не пише в ній чорнилом: щойно герой здолає великого ворога, сторінки наповнюються самі."));
+      // гру пройдено цілком на «Тактику» (character.js → tacticPure)
+      if (save.story?.gameWon && RPG.tacticPure?.(save)) add(el("p", "chronicle-epigraph chronicle-tactic", "🛡 " + C.WORDS.tacticGame));
       const list = el("nav", "chronicle-toc-list");
       for (const c of RPG.chronicleContents(save)) {
         if (!c.open) { list.append(el("span", "chronicle-toc-item is-sealed", `${c.title} — запечатано`)); continue; }
@@ -1807,6 +1809,7 @@
         (per.home ? " (з бонусом Домівки)" : "") +
         (grace ? ` · Молитва благодаті: ще ${Math.ceil(grace / 60000)} хв (+2% HP за 5 с, +3% MP за 10 с)` : "") +
         (RPG.perunLeft?.(save) ? ` · ${perunText(save)}` : "") +
+        (RPG.drunkLeft?.(save) ? ` · 🍺 ${RPG.DRUNK.name}: удача +${RPG.DRUNK.luck}, точність −${Math.abs(RPG.DRUNK.accuracy)}, ще ${Math.ceil(RPG.drunkLeft(save) / 60000)} хв` : "") +
         (RPG.springLeft && RPG.springLeft(save) ? ` · Джерело Велеса: +${RPG.VELES.expBonusPct}% досвіду, ще ${Math.ceil(RPG.springLeft(save) / 60000)} хв` : "") +
         (RPG.trainerBoostLeft && RPG.trainerBoostLeft(save) ? ` · Тренування з Брутом: +${RPG.TRAINER_BOOST.flat} досвіду володіння за бій, ще ${Math.ceil(RPG.trainerBoostLeft(save) / 60000)} хв` : "");
     }
@@ -2143,7 +2146,53 @@
     return `зброя ${r(f.weapon)}, броня ${r(f.armor)}, біжутерія ${r(f.jewel)}`;
   }
 
-  RPG.ui = { guildFeeRange, scoreBox, showScore, showBuriedPage, hardcoreCheck, showGameOver, showGameOverPage, showEnding, showHardcoreLosses, gameOverContent, expeditionPanel, fmtHours, perunText, perunGreeting, $, el, noteP, link, button, setBar, fmtNum, fmtDate, fmtStat, MSG_SEC, toastParent, raiseToasts, clearToasts, toastHost, showMsg, showNoGame, requireSave, showKeyPocket, showRunePouch, showLootFilter, renderFilterBtn, whenNoDialog, queueDialog, noticeClose, noticeDialog, showNotice, scroogeNotice, commNotice, npcHead, journalReward, meetStranger, showParchment, BOOK, bookMotionOff, bookWide, bookBlobs, bookAnimUrl, playBookAnim, dropBookAnim, chronicleSection, showChronicle, forgeBookTable, forgeBookAuto, forgeBookSection, dataBookSection, openLibraryBook, showDataBook, showForgeBook, fieldLootAdd, showFieldLoot, TRAVEL_HREFS, blockLink, lockNavForTravel, unlockNavAfterTravel, showTravelBanner, showExpeditionBanner, startRegenTimer, itemLabel, rarityName, itemIcon, rarityTextClass, miniPlaceholder, fillItemCell, socketMarks, lockMark, lockButton, SLOT_SHORT, fillEquipCell, smallIcon, slotClass, renderHeroDoll, renderHeroGs, miniBar, renderPartyList, memberTabs, groupMemberTabs, classTreeLayout, showClassTree, renderHeroBars, expInfo, bindExpInfo, describeStats, describeEffect, useResultText, locImage, TYPE_NAMES, RARITY_NAMES, itemInfo, MSG_MAX };
+  // ---------- Режим складності (character.js → DIFFICULTY; план бойових механік, пункт 8) ----------
+  // Вибір у «Новій грі» (page-menu.js → pageNewGame) і в «Налаштуваннях» для поточної гри (pageSettings).
+  // host — куди вставити; start — { key, custom }; onChange({ key, custom }) — після кожної зміни (повзунки — коли відпустили).
+  // Повертає { get, set(key) } — set лише перемикає вибір (без onChange), напр. коли гравець передумав у вікні підтвердження
+  const DIFF_LABELS = { hp: "Здоров'я ворогів", attack: "Атака й магія ворогів", acc: "Точність ворогів", count: "Кількість ворогів у лабіринтах локацій" };
+  function difficultyPicker(host, start = {}, onChange = null) {
+    const D = RPG.DIFFICULTY, R = RPG.DIFF_CUSTOM;
+    let key = D[start.key] ? start.key : "normal";
+    let custom = RPG.difficultyCustom(start.custom);
+    const group = "difficulty-" + Math.random().toString(36).slice(2, 8);
+    const set = el("fieldset", "gender-pick mode-pick difficulty-pick");
+    set.append(el("legend", null, "Складність"));
+    const radios = {};
+    for (const [k, d] of Object.entries(D)) {
+      const lab = el("label");
+      const r = el("input");
+      r.type = "radio"; r.name = group; r.value = k; r.checked = k === key;
+      r.addEventListener("change", () => { if (!r.checked) return; key = k; draw(); onChange?.(get()); });
+      radios[k] = r;
+      lab.append(r, ` ${d.icon} ${d.name}`);
+      set.append(lab);
+    }
+    const note = el("p", "mode-note difficulty-note");
+    const box = el("div", "difficulty-custom stack");
+    const fmt = (k, v) => (k === "acc" ? (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v) : "×" + String(v).replace(".", ","));
+    for (const [k, [lo, hi, step]] of Object.entries(R)) {
+      const lab = el("label", "difficulty-slider");
+      const out = el("b", null, fmt(k, custom[k]));
+      const inp = el("input");
+      inp.type = "range"; inp.min = String(lo); inp.max = String(hi); inp.step = String(step); inp.value = String(custom[k]);
+      inp.addEventListener("input", () => { custom = RPG.difficultyCustom({ ...custom, [k]: Number(inp.value) }); out.textContent = fmt(k, custom[k]); });
+      inp.addEventListener("change", () => onChange?.(get()));
+      lab.append(el("span", null, DIFF_LABELS[k] + ": "), out, inp);
+      box.append(lab);
+    }
+    function draw() {
+      note.textContent = D[key].hint;
+      box.hidden = key !== "custom";
+    }
+    const get = () => ({ key, custom: RPG.difficultyCustom(custom) });
+    draw();
+    host.innerHTML = "";
+    host.append(set, note, box);
+    return { get, set: k => { if (!radios[k]) return; key = k; radios[k].checked = true; draw(); } };
+  }
+
+  RPG.ui = { difficultyPicker, guildFeeRange, scoreBox, showScore, showBuriedPage, hardcoreCheck, showGameOver, showGameOverPage, showEnding, showHardcoreLosses, gameOverContent, expeditionPanel, fmtHours, perunText, perunGreeting, $, el, noteP, link, button, setBar, fmtNum, fmtDate, fmtStat, MSG_SEC, toastParent, raiseToasts, clearToasts, toastHost, showMsg, showNoGame, requireSave, showKeyPocket, showRunePouch, showLootFilter, renderFilterBtn, whenNoDialog, queueDialog, noticeClose, noticeDialog, showNotice, scroogeNotice, commNotice, npcHead, journalReward, meetStranger, showParchment, BOOK, bookMotionOff, bookWide, bookBlobs, bookAnimUrl, playBookAnim, dropBookAnim, chronicleSection, showChronicle, forgeBookTable, forgeBookAuto, forgeBookSection, dataBookSection, openLibraryBook, showDataBook, showForgeBook, fieldLootAdd, showFieldLoot, TRAVEL_HREFS, blockLink, lockNavForTravel, unlockNavAfterTravel, showTravelBanner, showExpeditionBanner, startRegenTimer, itemLabel, rarityName, itemIcon, rarityTextClass, miniPlaceholder, fillItemCell, socketMarks, lockMark, lockButton, SLOT_SHORT, fillEquipCell, smallIcon, slotClass, renderHeroDoll, renderHeroGs, miniBar, renderPartyList, memberTabs, groupMemberTabs, classTreeLayout, showClassTree, renderHeroBars, expInfo, bindExpInfo, describeStats, describeEffect, useResultText, locImage, TYPE_NAMES, RARITY_NAMES, itemInfo, MSG_MAX };
   RPG.ui.classEmblem = classEmblem;
   RPG.ui.meetRenouncer = meetRenouncer;   // «Шлях відреченого»
 })(window.RPG);

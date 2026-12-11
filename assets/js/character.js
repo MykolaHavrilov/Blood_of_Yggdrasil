@@ -41,6 +41,44 @@ function perunLeft(save, now = Date.now()) {
 }
 const perunActive = (save, now) => perunLeft(save, now) > 0;
 const perunLifesteal = save => (perunActive(save) ? PERUN.lifestealPct : 0);
+// ---------- Удача (план бойових механік, пункт 9; рішення користувача 2026-12-11) ----------
+// Другорядна характеристика 0–10 (calcStats → stats.luck). Джерела різного типу складаються, однакові — ні (діє найбільше):
+//   руна Даждьбог (data/runes.js → runeTotals().luck — найсильніша з вдягнених: +2/+3/+4/+5), «П'яний» (DRUNK, +2).
+// Дає: перекидання за бій (удача 1+ — 1, 7+ — 2; battle.js → luckTry): невдале ухилення від удару, що вбив би героя чи є критом,
+//   і рятівний кидок проти контролю ворога; «прокляття» ворогів забирає 2 удачі до кінця бою (battle.js → LUCK_B).
+//   Здобич: шанс підняти рідкість речі на ступінь — +2,5% за очко найвищої удачі в групі, до +25% (lootLuckUp).
+//   Крафт, оцінювач і вороги удачі не мають. До v0.9.61 руна Даждьбог давала +3…9% «шансу вищої рідкості», і в групі руни складалися.
+const HERO_LUCK = { cap: 10, rerolls: [[7, 2], [1, 1]], lootPerPoint: 2.5, lootCap: 25 };
+const luckRerolls = luck => (HERO_LUCK.rerolls.find(([min]) => (luck || 0) >= min) || [0, 0])[1];
+// Найвища удача серед героїв групи (members — вигляди сейву, party.js → partyMembers)
+function groupLuck(members) {
+  let best = 0;
+  for (const ms of members || []) if (ms?.character) best = Math.max(best, calcStats(ms).luck || 0);
+  return best;
+}
+// Бонус удачі групи до шансу підняти рідкість речі зі здобичі, %
+const lootLuckUp = members => Math.min(HERO_LUCK.lootCap, groupLuck(members) * HERO_LUCK.lootPerPoint);
+
+// «П'яний» (Шинок, кухоль медовухи): +2 удачі й −5 точності на 10 хв реального часу (і поки гра закрита).
+// Кухоль — на всю групу вдома (живі, не в експедиції), ціна за кожного героя; повторний лише оновлює час (не складається)
+const DRUNK = { name: "П'яний", luck: 2, accuracy: -5, durationMs: 10 * 60 * 1000, price: 15 };
+function drunkLeft(save, now = Date.now()) {
+  const d = save?.character?.drunk;
+  return d && typeof d.until === "number" ? Math.max(0, d.until - now) : 0;
+}
+const drunkActive = (save, now) => drunkLeft(save, now) > 0;
+const meadTeam = save => (RPG.aliveMembers ? RPG.aliveMembers(save) : [save]);
+const meadCost = save => DRUNK.price * meadTeam(save).length;
+function buyMead(save, now = Date.now()) {
+  const team = meadTeam(save);
+  if (!team.length) return { ok: false, reason: "Усі герої групи полягли — пити нікому." };
+  const cost = DRUNK.price * team.length;
+  if ((save.character.gold || 0) < cost) return { ok: false, reason: `Не вистачає золота: потрібно ${cost}.` };
+  save.character.gold -= cost;
+  for (const ms of team) ms.character.drunk = { until: now + DRUNK.durationMs };
+  return { ok: true, cost, heroes: team.length };
+}
+
 // Навчальна локація під благословінням: без чемпіонів і ворогів вище рівня героя +1
 function noviceGuard(save, locationId) {
   return !!RPG.LOCATIONS?.[locationId]?.novice && perunActive(save);
@@ -132,7 +170,7 @@ function createNewSave(name, classId = DEFAULT_CLASS, gender = null) {
 
 const STAT_KEYS = ["hp", "mp", "attack", "magic", "defense", "magicDefense", "speed",
                    "crit", "dodge", "accuracy", "ccRes", "critRes", "blockPhys", "blockMag", "hpRegen", "mpRegen", "attackSpeedPct", "skillPct", "critDmg", "attackPct",
-                   "atkPct", "magicPct", "defensePct", "magicDefensePct", "hpPct", "hpRegenPct", "mpRegenPct"];
+                   "atkPct", "magicPct", "defensePct", "magicDefensePct", "hpPct", "hpRegenPct", "mpRegenPct", "luck"];
 const DECIMAL_KEYS = ["crit", "dodge", "ccRes", "critRes", "blockPhys", "blockMag", "hpRegen", "mpRegen", "attackSpeedPct",
                       "atkPct", "magicPct", "defensePct", "magicDefensePct", "hpPct", "hpRegenPct", "mpRegenPct"];
 
@@ -211,6 +249,7 @@ function calcStats(save, trace = null) {
   const runes = RPG.runeTotals ? RPG.runeTotals(save) : null;
   if (runes) {
     for (const [key, v] of Object.entries(runes.flat)) { stats[key] = (stats[key] || 0) + v; note(key, "Руни в гніздах", v); }
+    if (runes.luck) { stats.luck += runes.luck; note("luck", "Руна Даждьбог (діє найсильніша)", runes.luck); }
   }
 
   // Володіння вдягненою зброєю (data/skills.js)
@@ -277,6 +316,9 @@ function calcStats(save, trace = null) {
     change("hpRegenPct", PERUN.name, v => (v || 0) + PERUN.regenPct);
     change("mpRegenPct", PERUN.name, v => (v || 0) + PERUN.regenPct);
   }
+  // «П'яний» (DRUNK): удача +2 (до межі удачі), точність −5 (після межі точності — нижче)
+  const drunk = drunkActive(save);
+  if (drunk) change("luck", DRUNK.name, v => v + DRUNK.luck);
 
   // Остаточні межі — і з легендарними речами, володінням зброєю та комплектами: більше не враховується
   // (підказка «i» показує, скільки зрізано понад межу)
@@ -285,6 +327,8 @@ function calcStats(save, trace = null) {
   change("accuracy", "Обмеження максимуму", v => Math.min(v, CAP.accuracy));
   change("ccRes", "Обмеження максимуму", v => Math.min(v, CAP.ccRes));
   change("critRes", "Обмеження максимуму", v => Math.min(v, CAP.critRes));
+  change("luck", "Обмеження максимуму", v => Math.min(v, HERO_LUCK.cap));
+  if (drunk) change("accuracy", DRUNK.name, v => v + DRUNK.accuracy);   // штраф — і героям із точністю понад межу
   change("speed", "Обмеження максимуму", v => Math.min(v, speedCap(save)));
   change("critDmg", "Обмеження максимуму", v => Math.min(v, CAP.critDmg));
   change("blockPhys", "Обмеження максимуму", v => Math.min(v, CAP.block));
@@ -673,6 +717,58 @@ function loseLife(ms) {
   ch.lives = Math.max(0, (ch.lives ?? HC_LIVES) - 1);
   return ch.lives;
 }
+// ---------- Режими складності (план бойових механік, пункт 8; рішення користувача 2026-12-11) ----------
+// save.difficulty — "easy" | "normal" | "tactic" | "custom": вибір у «Новій грі», зміна — будь-коли (сторінка «Персонаж» → setDifficulty).
+// Множники діють на всіх ворогів (і босів) у лабіринтах локацій, данжах і експедиціях (battle.js → createBattle opts.difficulty):
+//   hp — здоров'я, attack — атака й магія, acc — точність (пункти), count — кількість ворогів у лабіринті локації (maze.js → ENCOUNTER),
+//   exp — досвід, loot — шанс кожного предмета здобичі (data/enemies.js → rollLoot chanceMul). Легкий — ще й без люті й реакцій босів.
+// Смертельний режим (save.hardcore) — окремо, поєднується з будь-яким. Наявні сейви — «Звичайний» (save.js → migrateSave).
+// «Власний» — повзунки DIFF_CUSTOM; досвід ×0,8, якщо хоч один повзунок легший за звичайний; без бонусу здобичі й записів «Тактик».
+// save.difficultyMin — найлегший режим за всю гру (ранг: Легкий і Власний 0, Звичайний 1, Тактик 2):
+//   позначка «Тактик» у літописі — лише якщо вся гра на «Тактику» (tacticPure).
+const DIFFICULTY = {
+  easy:   { name: "Легкий", icon: "🌿", rank: 0, hp: 0.75, attack: 0.85, acc: -10, count: 1, exp: 0.8, loot: 1, noBossRage: true,
+            hint: "Вороги слабші: здоров'я ×0,75, атака й магія ×0,85, точність −10. Боси без люті й реакцій. Досвід ×0,8." },
+  normal: { name: "Звичайний", icon: "⚔", rank: 1, hp: 1, attack: 1, acc: 0, count: 1, exp: 1, loot: 1,
+            hint: "Вороги — як задумано балансом гри." },
+  tactic: { name: "Тактик", icon: "🛡", rank: 2, hp: 1.3, attack: 1.1, acc: 10, count: 1, exp: 1.25, loot: 1.1,
+            hint: "Вороги сильніші: здоров'я ×1,3, атака й магія ×1,1, точність +10. Досвід ×1,25, шанс здобичі ×1,1." },
+  custom: { name: "Власний", icon: "⚙", rank: 0,
+            hint: "Свої множники ворогів. Досвід ×0,8, якщо хоч щось легше за звичайне; без бонусу здобичі й позначки «Тактик» у літописі." },
+};
+// Повзунки «Власного»: [мінімум, максимум, крок, звичайне значення]
+const DIFF_CUSTOM = { hp: [0.5, 2, 0.05, 1], attack: [0.5, 2, 0.05, 1], acc: [-20, 20, 1, 0], count: [0.5, 1.5, 0.05, 1] };
+const DIFF_KEYS = Object.keys(DIFFICULTY);
+const difficultyKey = save => (DIFF_KEYS.includes(save?.difficulty) ? save.difficulty : "normal");
+function difficultyCustom(src) {
+  const out = {};
+  for (const [k, [lo, hi, step, def]] of Object.entries(DIFF_CUSTOM)) {
+    const v = Number(src?.[k]);
+    out[k] = Number.isFinite(v) ? Math.round(Math.min(hi, Math.max(lo, v)) / step) * step : def;
+    out[k] = Math.round(out[k] * 100) / 100;
+  }
+  return out;
+}
+// Режим сейву з усіма числами: { key, name, icon, hint, rank, hp, attack, acc, count, exp, loot, noBossRage? }
+function difficultyOf(save) {
+  const key = difficultyKey(save);
+  if (key !== "custom") return { key, ...DIFFICULTY[key] };
+  const c = difficultyCustom(save.difficultyCustom);
+  const easier = c.hp < 1 || c.attack < 1 || c.acc < 0 || c.count < 1;
+  return { key, ...DIFFICULTY.custom, ...c, exp: easier ? 0.8 : 1, loot: 1 };
+}
+// Змінити режим (save — справжній сейв, не вигляд героя групи); custom — повзунки «Власного»; fresh — нова гра (відлік difficultyMin з нуля)
+function setDifficulty(save, key, custom = null, fresh = false) {
+  if (!DIFF_KEYS.includes(key)) return false;
+  save.difficulty = key;
+  if (key === "custom") save.difficultyCustom = difficultyCustom(custom || save.difficultyCustom);
+  const rank = DIFFICULTY[key].rank;
+  save.difficultyMin = fresh ? rank : Math.min(save.difficultyMin ?? rank, rank);
+  return true;
+}
+// Уся гра — на «Тактику» (позначка в літописі, data/chronicle.js)
+const tacticPure = save => difficultyKey(save) === "tactic" && (save.difficultyMin ?? 1) >= 2;
+
 // ---------- Рахунок гри (для смертельного режиму, v0.3.30) ----------
 // Рахунок = n + b + v + c + x + z (hardcoreScore):
 //   n — SCORE.heroLevel за кожен рівень головного героя (усі професії разом: heroLevels);
@@ -2386,7 +2482,7 @@ function applyReward(save, exp, loot) {
         const fixedR = ITEMS[it.id]?.rarityFixed;
         if (fixedR) { if (invFree(save)) { const ref = RPG.rollUnid(RPG.makeItem(it.id, fixedR), world); save.inventory.push(ref); it.refs.push(ref); } continue; }
         let r = RPG.rollRarity(save);
-        // руна Даждьбог: шанс підняти рідкість на крок (крім легендарної)
+        // удача групи (lootLuckUp; руна Даждьбог, «П'яний»): шанс підняти рідкість на крок (крім легендарної)
         if (loot.rarityUp && r !== "legendary" && Math.random() * 100 < loot.rarityUp) r = RPG.RARITY_ORDER[RPG.RARITY_ORDER.indexOf(r) + 1];
         if (filterOn && RPG.isFilteredOut(save, r)) { it.filtered.push(RPG.makeItem(it.id, r)); continue; }
         if (!invFree(save)) continue;                  // не викинута, але й не влізла — пропала
@@ -2423,12 +2519,13 @@ Object.assign(RPG, {
   SVART_CHESTS, houseChestTypes, houseChestIds, houseCost, costShort, houseQuestState, askHouseQuest, buildQuestHouse, forgeHouses,
   FORGE_PRICE, FORGE_TOOLS, hasCraftAccess, forgeHouse, buildForge, buyForgeTool, forgeMissing, hasForgeBook, buyForgeBook, hasGodsBook, buyGodsBook,
   WAREHOUSE_PRICE, CRAFT_CHESTS, CRAFT_CHEST_ALLOW_TEXT, parseCraftChest, chestAllows, chestsHere, buildWarehouse, buyCraftChest, sortToCraftChests,
-  QUEUE_SIZE, BUY_MAX, GRACE, graceCost, graceLeft, buyGrace, PERUN, grantPerun, perunLeft, perunActive, perunLifesteal, noviceGuard, attrResetCost, attrResetPrice, investedAttrs, resetAttrs,
+  QUEUE_SIZE, BUY_MAX, GRACE, graceCost, graceLeft, buyGrace, PERUN, grantPerun, perunLeft, perunActive, perunLifesteal, noviceGuard,
+  HERO_LUCK, luckRerolls, groupLuck, lootLuckUp, DRUNK, drunkLeft, drunkActive, meadCost, buyMead, attrResetCost, attrResetPrice, investedAttrs, resetAttrs,
   REGEN_TICK_MS, HOME_REGEN_PCT, RESPAWN_HP_PCT, DEATH_EXP_MULT, ITEM_LOSS_CHANCE, maxItemLoss,
   createNewSave, calcStats, speedCap, clampHpMp, fullHeal, FEMALE_NAMES, heroGender, gw,
   regenPerTick, regenPerSecond, applyRegen, msToNextRegen,
   addExp, expHold, EXP_HOLD, levelCap, levelCapOpen, LEVEL_CAP_BASE, LEVEL_CAP_PROFESSION, LEVEL_CAP_SECOND, LEVEL_CAP_BOSS, LEVEL_CAP_SECOND_BOSS, removeExp, deathExpPenalty, DEATH_MAX_PCT, expProgress, applyDeath, markFallen, pray,
-  HC_LIVES, livesOf, loseLife, noteVictory, noteKills, noteExpedition, hardcoreScore, heroLevels, locLevel, locRankOf, SCORE,
+  HC_LIVES, livesOf, loseLife, DIFFICULTY, DIFF_CUSTOM, difficultyKey, difficultyCustom, difficultyOf, setDifficulty, tacticPure, noteVictory, noteKills, noteExpedition, hardcoreScore, heroLevels, locLevel, locRankOf, SCORE,
   getClassChanges, changeClass, trimCarryPoints,
   rootSave, countInList, addToList, addRefToList, removeFromList, countItem, addItem, removeItem,
   isAtHome, moveToChest, takeFromChest,

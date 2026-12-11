@@ -403,6 +403,14 @@
           ? `Сестра Ївга довго молиться над полеглими. Відроджено: ${r.revived.join(", ")}.`
           : "«У твоїй групі немає полеглих. Хай так буде й надалі.»" };
       },
+      // Кухоль медовухи в Остапа: «П'яний» на всю групу (character.js → buyMead)
+      async mead() {
+        const r = RPG.buyMead(save), D = RPG.DRUNK;
+        if (!r.ok) return { text: `«${r.reason}»`, error: true, to: "mead" };
+        await RPG.saveGame(save);
+        return { text: `Остап наливає ${r.heroes > 1 ? `по кухлю всій групі (${r.heroes} героїв)` : "повний кухоль"}. Плата: ${fmtNum(r.cost)} золота. ` +
+          `Стан «${D.name}» на ${Math.round(D.durationMs / 60000)} хв: удача +${D.luck}, точність −${Math.abs(D.accuracy)}.` };
+      },
       async grace() {
         const r = RPG.buyGrace(save);
         if (!r.ok) return { text: `«${r.reason}»`, error: true, to: "grace" };

@@ -607,7 +607,8 @@
     }));
     st[dungeonId] = {
       at: legacy ? legacy.at : new Date().toISOString(), rounds: result.rounds || 0,
-      blow: blow || heroes.find(h => !h.fallen)?.name || heroes[0].name, heroes, wins: legacy ? (legacy.wins || 1) + 1 : 1
+      blow: blow || heroes.find(h => !h.fallen)?.name || heroes[0].name, heroes, wins: legacy ? (legacy.wins || 1) + 1 : 1,
+      ...(RPG.tacticPure?.(save) ? { tactic: true } : {})   // уся гра досі — на «Тактику» (character.js → DIFFICULTY)
     };
     if (legacy) return { first: false, chapter };
     const chapterDone = chapter.bosses.every(b => st[b.dungeon]);
@@ -624,6 +625,8 @@
     fallenLine: (word, names) => `${word} в бою: ${names}. Перунів вогонь повернув полеглих до Храму — та пролита кров лишилася на цих сторінках.`,
     noFallen: "Ніхто з групи не впав у цьому бою — рідкісна милість Громовержця.",
     winners: names => `Вийшли переможцями: ${names}.`,
+    tactic: "Перемогу здобуто в режимі «Тактик»: вороги були сильніші, ніж будь-коли.",
+    tacticGame: "Увесь шлях від Окраїни до трону Хелли пройдено в режимі «Тактик».",
     roster: x => `${x.name} — ${x.cls}, ${x.level} рів.${x.fallen ? (x.g === "f" ? " ✝ полягла" : " ✝ поліг") : ""}`
   };
 
@@ -650,6 +653,7 @@
     if (fallen.length) lines.push(W.fallenLine(W.fell(fallenOne.length, gOf(fallenOne[0])), list(fallen)));
     else lines.push(W.noFallen);
     lines.push(W.winners(list(survivors)));
+    if (e.tactic && W.tactic) lines.push(W.tactic);
     return { title, date: fmtDate(e.at), roster: e.heroes.map(W.roster), lines, wins: e.wins || 1 };
   }
 

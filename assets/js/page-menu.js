@@ -40,6 +40,8 @@
     };
     drawMode();
     form.querySelectorAll("input[name=mode]").forEach(r => r.addEventListener("change", drawMode));
+    // Складність (character.js → DIFFICULTY): Легкий / Звичайний / Тактик / Власний; змінити можна будь-коли в «Налаштуваннях»
+    const diffPick = $("difficulty-pick") && RPG.ui?.difficultyPicker ? RPG.ui.difficultyPicker($("difficulty-pick"), { key: "normal" }) : null;
     form.addEventListener("submit", async event => {
       event.preventDefault();
       const name = form.elements.name.value.trim();
@@ -53,6 +55,8 @@
           save.character.lives = RPG.HC_LIVES;
           save.hcKey = "hc_" + save.id + "_" + Math.random().toString(36).slice(2, 10);   // мітка героя для «цвинтаря» (save.js)
         }
+        const d = diffPick ? diffPick.get() : { key: "normal", custom: null };
+        RPG.setDifficulty(save, d.key, d.custom, true);
         await RPG.saveGame(save);
         RPG.setCurrentSlot(save.id);
         location.href = "game.html";
@@ -95,6 +99,7 @@
         btn.append(whoEl);
         btn.append(el("span", "save-date",
           `${place} · збережено: ${fmtDate(s.savedAt)}${s.id === current ? " · поточна гра" : ""}`));
+        if (RPG.difficultyOf) { const d = RPG.difficultyOf(s); btn.append(el("span", "save-date save-diff", `${d.icon} Складність: ${d.name}`)); }
         if (s.hardcore) btn.append(el("span", "save-date save-hc", s.gameOver
           ? `☠ Смертельний режим · персонаж загинув, гру завершено · рахунок: ${fmtNum(s.gameOver.score?.total || 0)}`
           : RPG.hcBuried(s) ? "☠ Смертельний режим · цей герой уже загинув назавжди — завантажити не можна"
@@ -296,6 +301,25 @@
 
     const exportBtn = $("export-btn");
     const current = await RPG.loadCurrentGame().catch(() => null);
+
+    // Складність поточної гри (character.js → DIFFICULTY): міняти можна будь-коли; з «Тактика» на легший — з попередженням,
+    // бо позначка «Тактик» у літописі буде лише за гру, пройдену цілком на «Тактику» (tacticPure)
+    const diffPanel = $("difficulty-panel");
+    if (diffPanel && current && !current.gameOver && RPG.ui?.difficultyPicker) {
+      diffPanel.hidden = false;
+      let was = RPG.difficultyKey(current);
+      const pick = RPG.ui.difficultyPicker($("difficulty-settings"), { key: was, custom: current.difficultyCustom }, async d => {
+        if (RPG.tacticPure(current) && d.key !== "tactic" &&
+            !confirm("Перейти з «Тактика» на інший режим? Позначки «Тактик» у літописі для цієї гри вже не буде, навіть якщо повернетеся.")) {
+          pick.set(was);
+          return;
+        }
+        RPG.setDifficulty(current, d.key, d.custom);
+        was = d.key;
+        await RPG.saveGame(current);
+        showMsg(msg, `Складність «${RPG.DIFFICULTY[d.key].name}» збережено для гри «${current.character?.name || "Герой"}».`);
+      });
+    }
 
     // Рядок коду: «god.mod» — Сфера Богів у інвентар поточної гри (одна на збереження);
     // «god.mod.off» — прибрати сферу з гри (з інвентаря й скринь);

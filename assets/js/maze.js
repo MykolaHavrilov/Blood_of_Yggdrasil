@@ -400,6 +400,85 @@
     const row = MAZE_POWER[RPG.LOCATIONS?.[locationId]?.region || "start"];
     return (row && row[Math.max(1, Math.min(6, size || 1))]) || 1;
   }
+
+  // ---------- Бюджет зустрічі (план бойових механік, пункт 6; рішення користувача 2026-12-11) ----------
+  // Лише лабіринти бойових локацій; данжі й експедиції — як раніше. Тип бою кидається на весь прохід:
+  //   легкий 25% (бій ×0,75 сили, нагорода ×0,75), звичайний 55% (×1), важкий 20% (бій ×1,25 сили, нагорода ×1,4).
+  //   Сила групи ворогів росте як квадрат суми цін (більше ворогів — і більше шкоди, і довше їх бити), тому бюджет типу —
+  //   корінь із сили: легкий ×0,87, важкий ×1,12. Замір 11.12.2026 з ×0,75 / ×1,25 (тобто ×0,56 / ×1,56 сили): важкий бій
+  //   у світах 4–9 — 10–15% перемог; рішення користувача — «бюджет під силу бою» (важкий — 15–23%, середнє майже без змін).
+  //   Нагорода — досвід і шанс здобичі (page-game.js; data/enemies.js → rollLoot chanceMul). Тип видно на панелі ворогів,
+  //   «Шукати іншого ворога» перекидає і його. Навчальна Ферма під «Благословінням Перуна» — як раніше, завжди звичайний бій.
+  // Бюджет зони = живих героїв × бюджет типу × «середній ворог» (очікувана ціна одного ворога локації за вагами pickEnemy
+  //   на рівні героя — encounterRef). Ціна ворога = √(HP × шкода) (шкода — більше з атаки й магії) × надбавка ролі (role).
+  // Ворогів — round(героїв × бюджет типу), від 1 до «героїв + 1» (не більше 6); не більше 1 хілера й 2 танків (limits).
+  // Решта бюджету — у силу: усім ворогам зони множник «бюджет / сума цін» (межі power), поверх MAZE_POWER.
+  //   Чемпіон — поза бюджетом (шанс і сила — як раніше). ENCOUNTER.off — як раніше (ворогів стільки, скільки героїв)
+  const ENCOUNTER = {
+    off: false,
+    types: {
+      easy:   { w: 25, budget: 0.87, reward: 0.75, name: "Легкий бій", icon: "🍃",
+                hint: "Ворогів менше або вони слабші. Досвід і шанс здобичі ×0,75." },
+      normal: { w: 55, budget: 1, reward: 1, name: "Звичайний бій", icon: "⚔",
+                hint: "Ворогів стільки, скільки героїв, звичайної сили." },
+      hard:   { w: 20, budget: 1.12, reward: 1.4, name: "Важкий бій", icon: "💀",
+                hint: "Ворогів більше або вони сильніші. Досвід і шанс здобичі ×1,4." },
+    },
+    // надбавки ролей — бої 1 на 1 еталонних героїв (професії 2 тиру, речі як у tools/balance.js → mazeRate) з усіма 181 звичайним
+    // ворогом бойових локацій, 2026-12-11: «загроза» = частка HP героя за бій / частка HP ворога, ціна ∝ √загрози
+    role: { melee: 1.1, ranged: 1.1, caster: 0.95, tank: 0.9, healer: 0.8, assassin: 1.2 },
+    extra: 1, maxFoes: 6, limits: { healer: 1, tank: 2 }, power: [0.6, 1.5],
+  };
+  const priceCache = new Map();
+  // Ціна ворога id (без його прихованих речей і множників)
+  function foePrice(id) {
+    if (priceCache.has(id)) return priceCache.get(id);
+    const e = RPG.ENEMIES?.[id], s = e?.stats || {};
+    const v = Math.sqrt(Math.max(1, s.hp || 1) * Math.max(1, s.attack || 0, s.magic || 0)) * (ENCOUNTER.role[e?.role || "melee"] ?? 1);
+    priceCache.set(id, v);
+    return v;
+  }
+  // «Середній ворог» локації на рівні героя: очікувана ціна одного pickEnemy (data/enemies.js → enemyPool)
+  function encounterRef(locationId, level, novice = false) {
+    const { list, weights } = RPG.enemyPool(locationId, level, { noBoss: true, novice });
+    const sw = weights.reduce((a, b) => a + b, 0);
+    return sw > 0 ? list.reduce((a, id, i) => a + foePrice(id) * weights[i], 0) / sw : 1;
+  }
+  function rollEncounter() {
+    const T = Object.entries(ENCOUNTER.types);
+    let r = Math.random() * T.reduce((a, [, t]) => a + t.w, 0);
+    for (const [k, t] of T) { r -= t.w; if (r <= 0) return k; }
+    return "normal";
+  }
+  const encounterCap = n => Math.min(ENCOUNTER.maxFoes, Math.max(1, n) + ENCOUNTER.extra);
+  // Вороги зони за бюджетом: n — живих героїв, type — тип бою проходу, power — MAZE_POWER;
+  //   opts.count — повзунок «Кількість ворогів» режиму «Власний» (character.js → difficultyOf): множить і кількість, і бюджет.
+  //   Повертає [{ id, champion, power }]
+  function encounterFoes(locationId, level, n, type = "normal", opts = {}) {
+    const T = ENCOUNTER.types[type] || ENCOUNTER.types.normal;
+    const novice = !!opts.novice, mul = T.budget * (opts.count || 1);
+    const count = Math.max(1, Math.min(encounterCap(n), Math.round(Math.max(1, n) * mul)));
+    const ids = [], roles = {};
+    for (let k = 0; k < count; k++) {
+      let id = null;
+      for (let t = 0; t < 8; t++) {            // хілерів і танків — не більше меж: інакше кидок ще раз
+        id = RPG.pickEnemy(locationId, level, { noBoss: true, novice });
+        const role = RPG.ENEMIES[id]?.role;
+        if (!id || !(role in ENCOUNTER.limits) || (roles[role] || 0) < ENCOUNTER.limits[role]) break;
+      }
+      if (!id) break;
+      const role = RPG.ENEMIES[id]?.role;
+      roles[role] = (roles[role] || 0) + 1;
+      ids.push(id);
+    }
+    if (!ids.length) return [];
+    const budget = Math.max(1, n) * mul * encounterRef(locationId, level, novice);
+    const sum = ids.reduce((a, id) => a + foePrice(id), 0);
+    const [lo, hi] = ENCOUNTER.power;
+    const fit = Math.min(hi, Math.max(lo, budget / sum));
+    const power = Math.round((opts.power || 1) * fit * 1000) / 1000;
+    return ids.map(id => ({ id, champion: !novice && RPG.rollChampion(id), ...(power !== 1 ? { power } : {}) }));
+  }
   // Перепочинок (рішення користувача 2026-12-05): після кожної зачищеної зони проходу бойової локації (крім останньої, Б)
   // живі герої відновлюють частку максимуму HP і MP — до автозілля. Лише світи з рядком тут; у данжах і експедиціях — ні.
   const MAZE_REST = { start: 0.25 };
@@ -410,9 +489,17 @@
   // Вороги на панелі до бою (page-game.js → pickFoes) — вони ж перша зона проходу: стільки, скільки героїв (не більше 6),
   //   з множником проходу MAZE_POWER за світом і розміром групи (рішення користувача 2026-12-05: гра = balance.js --maze),
   //   спорядження — під героїв members (monstergear.js); навчальна Ферма — як у locationMazeOpts.
+  //   Бюджет зустрічі (ENCOUNTER): тип бою — у specs.encounter (на весь прохід; locationMazeOpts бере його з firstFoes)
   function locationFoes(save, locationId, members) {
-    return RPG.rollEnemyGroup(locationId, save.character.level, RPG.enemyGroupRange(members), members,
-      { novice: !!RPG.noviceGuard?.(save, locationId), power: mazePower(locationId, members.length) });
+    const novice = !!RPG.noviceGuard?.(save, locationId), power = mazePower(locationId, members.length);
+    if (ENCOUNTER.off || novice) {
+      return RPG.rollEnemyGroup(locationId, save.character.level, RPG.enemyGroupRange(members), members, { novice, power });
+    }
+    const type = rollEncounter();
+    const specs = encounterFoes(locationId, save.character.level, members.length, type, { power, count: RPG.difficultyOf?.(save).count });
+    if (RPG.equipFoes) RPG.equipFoes(specs, members);
+    // тип бою і MAZE_POWER, під який зібрано панель (група змінилась до бою — locationMazeOpts перераховує)
+    return Object.assign(specs, { encounter: type, mazePower: power });
   }
   // Вороги зон проходу бойової локації — так, як у грі (page-game.js → runMaze):
   //   перша зона — firstFoes (ті, що на панелі ворогів до бою; бракує — по одному з локації), далі — свої для кожної зони,
@@ -424,6 +511,24 @@
     const lvl = save.character.level;
     const novice = !!RPG.noviceGuard?.(save, locationId);
     const power = mazePower(locationId, size);
+    // бюджет зустрічі: тип — з панелі ворогів (firstFoes.encounter), інакше новий кидок; Ферма новачка — як раніше
+    const encounter = ENCOUNTER.off || novice ? null : (firstFoes?.encounter || rollEncounter());
+    const count = RPG.difficultyOf?.(save).count;
+    if (encounter) {
+      let first = firstFoes;
+      const pickFoes = (z, n) => {
+        if (first) {
+          // перша зона — з панелі; група змінилась після панелі — множник MAZE_POWER за розміром на старті проходу
+          const k = power / (first.mazePower || power);
+          const out = first.slice(0, encounterCap(n)).map(f => (k === 1 || RPG.ENEMIES[f.id]?.boss ? f
+            : { ...f, power: Math.round((f.power || 1) * k * 1000) / 1000 }));
+          first = null;
+          return out;
+        }
+        return encounterFoes(locationId, lvl, n, encounter, { power, count });
+      };
+      return { pickFoes, rest: mazeRest(locationId), novice, power, encounter };
+    }
     const withPower = f => ((f.power || 1) === power || RPG.ENEMIES[f.id]?.boss ? f : { ...f, power });
     const group = n => RPG.rollEnemyGroup(locationId, lvl, { min: n, max: n }, null, { novice, power });
     let first = firstFoes;
@@ -444,7 +549,7 @@
       }
       return group(n);
     };
-    return { pickFoes, rest: mazeRest(locationId), novice, power };
+    return { pickFoes, rest: mazeRest(locationId), novice, power, encounter: null };
   }
 
   function simulateMaze(team, maze, opts = {}) {
@@ -487,6 +592,10 @@
     const sees = (h, p) => cd(h.pos, p) <= visionOf(h) && hasSight(h.pos, p, sight);
     const level = Math.max(1, ...team.map(ms => ms.character.level || 1));
     const locPower = opts.power ?? mazePower(opts.locationId, team.length);
+    // бюджет зустрічі: opts.encounter — тип бою проходу (page-game.js — з панелі ворогів); локація без pickFoes і без боса
+    //   (tools/balance.js --maze) — кидок, як у грі; данжі й експедиції — без бюджету
+    const encounter = opts.encounter !== undefined ? opts.encounter
+      : (!ENCOUNTER.off && opts.locationId && !opts.pickFoes && !opts.boss && !opts.dungeon ? rollEncounter() : null);
     // перепочинок між зонами (MAZE_REST): opts.rest або за локацією; у данжі — ні
     const rest = opts.dungeon ? 0 : (opts.rest ?? (opts.locationId ? mazeRest(opts.locationId) : 0));
     const zones = {};              // зона → { specs, pos, cleared }
@@ -499,6 +608,7 @@
     // Вороги зони z: n — живих героїв зараз
     function pickNormal(n) {
       if (!opts.locationId || !RPG.pickEnemy) return [];
+      if (encounter) return encounterFoes(opts.locationId, level, n, encounter, { power: locPower, count: opts.difficulty?.count });
       const out = [];
       for (let k = 0; k < n; k++) {
         const id = RPG.pickEnemy(opts.locationId, level, { noBoss: true });
@@ -511,7 +621,7 @@
       let specs;
       if (z === "Б" && opts.boss) specs = [typeof opts.boss === "string" ? { id: opts.boss } : { ...opts.boss }, ...(opts.pickFoes ? opts.pickFoes(z, Math.min(3, n - 1)) : pickNormal(Math.min(3, n - 1)))];
       else specs = opts.pickFoes ? opts.pickFoes(z, n) : pickNormal(n);
-      specs = specs.slice(0, z === "Б" && opts.boss ? 4 : n);
+      specs = specs.slice(0, z === "Б" && opts.boss ? 4 : encounter ? encounterCap(n) : n);
       if (specs.length && RPG.equipFoes) RPG.equipFoes(specs, alive().map(h => h.ms));
       if (specs.length && RPG.commFoeMods) RPG.commFoeMods(specs, alive().map(h => h.ms));   // нігті Наґльфара: Хелла слабша
       // місця: спершу «В» (випадково), далі — найближчі до них клітинки зони; у Б — найдальші від входу
@@ -581,7 +691,7 @@
         });
       };
       const B = RPG.createBattle(members, Z.specs, { maze, cover: opts.cover, heroCells: liveH.map(h => h.pos), foePos: Z.pos,
-        asleep: true, away, vision: true, afterSlot,
+        asleep: true, away, vision: true, afterSlot, difficulty: opts.difficulty,
         prd: liveH.map(h => (h.prd ||= {})) });   // псевдовипадкові кидки героя — один лічильник на весь прохід (пункт 3 плану)
       if (why === "shot") B.wake(B.foes[0], `${shooter.name} стріляє здалеку`);
       while (B.round < (RPG.BATTLE_MAX_ROUNDS || 100)) {
@@ -642,9 +752,10 @@
       if (stuck > 20) { reason = "stuck"; break; }
     }
     if (!reason) reason = "ticks";
-    return { win, stall, reason, parts, defeated, battles: battleNo, ticks,
+    return { win, stall, reason, parts, defeated, battles: battleNo, ticks, encounter,
       heroes: H.map(h => ({ hp: h.hp, mp: h.mp, dead: h.dead, pos: { ...h.pos } })) };
   }
 
-  Object.assign(RPG, { MAZE_ROWS: ROWS, MAZE_COLS: COLS, MAZE_ZONES, parseMaze, checkMaze, mazePath, mazeRoute, mazeText, mazeObstacles, makeMaze, simulateMaze, MAZE_WALK_STEPS: WALK_STEPS, MAZE_POWER, mazePower, MAZE_REST, mazeRest, locationFoes, locationMazeOpts });
+  Object.assign(RPG, { MAZE_ROWS: ROWS, MAZE_COLS: COLS, MAZE_ZONES, parseMaze, checkMaze, mazePath, mazeRoute, mazeText, mazeObstacles, makeMaze, simulateMaze, MAZE_WALK_STEPS: WALK_STEPS, MAZE_POWER, mazePower, MAZE_REST, mazeRest, locationFoes, locationMazeOpts,
+    MAZE_ENCOUNTER: ENCOUNTER, foePrice, encounterRef, rollEncounter, encounterFoes, encounterCap });
 })(window.RPG);

@@ -411,6 +411,7 @@
     if (T.ccImmune > 0 || !roll(base, src, kind)) return { ok: false };
     const f = ccFactor(src, T, magic);
     if (f < 1 && !roll(f * 100, T, magic ? "save:mag" : "save:phys")) return { ok: false, resisted: true };
+    if (f < 1 && T.side === "hero" && luckTry(T, (1 - f) * 100)) return { ok: false, resisted: true, lucky: true };   // удача (пункт 9)
     return { ok: true };
   }
   // Контроль ліг: скільки ходів він триває (боси — на 1 менше, мінімум 1) і імунітет після нього
@@ -419,6 +420,28 @@
     const d = isBoss(T) ? Math.max(1, turns - 1) : turns;
     T.ccImmune = d + (isBoss(T) ? CC.immuneBoss : CC.immune);
     return d;
+  }
+
+  // ---------- Удача (план бойових механік, пункт 9; рішення користувача 2026-12-11) ----------
+  // Удача героя — H.base.luck (character.js → calcStats, HERO_LUCK). Перекидань за бій: удача 1+ — 1, 7+ — 2 (RPG.luckRerolls).
+  // Перекидається невдале ухилення, лише коли удар убив би героя або це крит (enemyPhysHit), і невдалий рятівний кидок героя
+  // проти контролю ворога (ccTry). Перекидання — звичайний кидок того самого шансу (повз лічильник PRD).
+  // «Прокляття»: навички, заклинання й удари ворогів зі словом «прокл…» у назві чи дієслові, що влучили, забирають у героя
+  // curse удачі до кінця бою (не складається). LUCK_B.off = true — без удачі в бою (для порівнянь у симуляції)
+  const LUCK_B = { off: false, curse: 2, curseRe: /прокл/i, tag: "🍀 удача" };
+  const luckNow = H => Math.max(0, (H.base?.luck || 0) - (H.cursed ? LUCK_B.curse : 0));
+  // Чи врятувала удача: chance — шанс успіху перекидання, %; перекидання витрачається, навіть якщо не вдалося
+  function luckTry(H, chance) {
+    if (LUCK_B.off || H.side !== "hero" || !(chance > 0)) return false;
+    if ((H.luckUsed || 0) >= (RPG.luckRerolls ? RPG.luckRerolls(luckNow(H)) : 0)) return false;
+    H.luckUsed = (H.luckUsed || 0) + 1;
+    return Math.random() * 100 < chance;
+  }
+  // Прокляття ворога влучило (name — назва навички чи дієслово): −curse удачі до кінця бою; текст для журналу
+  function luckCurse(H, name) {
+    if (LUCK_B.off || H.cursed || H.hp <= 0 || !(H.base?.luck > 0) || !LUCK_B.curseRe.test(name || "")) return "";
+    H.cursed = true;
+    return `, прокляття забирає в ${H.name} удачу (−${LUCK_B.curse})`;
   }
 
   // Контроль звичайного ворога (FOE_CC вище) після його атаки ev по героєві H: дописує в журнал, ставить H.stun
@@ -432,7 +455,7 @@
       H.stun = ccLand(H, FOE_CC.turns);
       H.stunText = magic ? (f ? "скута кригою" : "скутий кригою") : (f ? "оглушена" : "оглушений");
       ev.text += `, ${H.name} ${H.stunText} ${magic ? "й" : "і"} пропустить хід`;
-    } else if (c.resisted) ev.text += `, але ${H.name} опирається ${magic ? "кризі" : "оглушенню"}`;
+    } else if (c.resisted) ev.text += `, але ${H.name} опирається ${magic ? "кризі" : "оглушенню"}${c.lucky ? ` — ${LUCK_B.tag}!` : ""}`;
     return ev;
   }
 
@@ -584,6 +607,24 @@
     }
   }
 
+  // Режим складності (character.js → DIFFICULTY): здоров'я ×hp, атака й магія ×attack, точність +acc (пункти).
+  // enemyWithDifficulty — новий об'єкт ворога (для показу на екрані теж: page-game.js), applyDifficulty — ворог у бою
+  function enemyWithDifficulty(enemy, D) {
+    const hp = D?.hp ?? 1, atk = D?.attack ?? 1, acc = D?.acc || 0;
+    if (!enemy || (hp === 1 && atk === 1 && !acc)) return enemy;
+    const s = { ...enemy.stats };
+    s.hp = Math.max(1, Math.round(s.hp * hp));
+    if (s.attack) s.attack = Math.max(1, Math.round(s.attack * atk));
+    if (s.magic) s.magic = Math.max(1, Math.round(s.magic * atk));
+    if (acc) s.accuracy = (s.accuracy ?? RPG.ACCURACY?.base ?? 100) + acc;
+    return { ...enemy, stats: s };
+  }
+  function applyDifficulty(f, D) {
+    const e = enemyWithDifficulty(f.enemy, D);
+    if (e === f.enemy) return;
+    f.enemy = e;
+    f.hp = e.stats.hp;
+  }
   function makeEnemy(spec, label) {
     let base = RPG.enemyFromSpec ? RPG.enemyFromSpec(spec) : RPG.getEnemy(spec.id, spec.champion);
     if (spec.hpMult) base = { ...base, stats: { ...base.stats, hp: Math.max(1, Math.round(base.stats.hp * spec.hpMult)) } };   // commissions.js → commFoeMods
@@ -951,19 +992,20 @@
     let text = `${E.name} — «${name}» (−${mp} MP) по ${H.name}: ${dmg} магічної шкоди${elemNote(E.element, em)}`;
     if (blocked) text += ` (${H.name} частково блокує)`;
     if (crit) text += " — КРИТ!";
-    if (H.hp > 0) text += runeOnStruck(H, E, dmg);
+    if (H.hp > 0) text += runeOnStruck(H, E, dmg) + luckCurse(H, name);
     return { who: "enemy", text, crit, sound: "dark" };
   }
 
   function enemyPhysHit(E, H, moveName, mult) {
     const hero = heroNow(H);
-    if (roll(effDodge(hero.dodge, E.enemy.stats.accuracy, enemyCut(E)), H, "dodge")) {
-      return { who: "enemy", text: `${E.name} ${moveName ? `— «${moveName}»` : "кидається"}, але ${H.name} ухиляється!`, crit: false, sound: "miss" };
-    }
+    const dodgeP = effDodge(hero.dodge, E.enemy.stats.accuracy, enemyCut(E));
+    const dodged = lucky => ({ who: "enemy", text: `${E.name} ${moveName ? `— «${moveName}»` : "кидається"}, але ${H.name} ${lucky ? `в останню мить ухиляється — ${LUCK_B.tag}!` : "ухиляється!"}`, crit: false, sound: "miss" });
+    if (roll(dodgeP, H, "dodge")) return dodged(false);
     const crit = roll(E.enemy.stats.crit, E, "crit");
     const blocked = roll(hero.blockPhys, H, "block");
     const em = heroElemTake(H, E);
     const dmg = heroTakes(H, runeUndead(H, E, finishHit(mitigate(E.enemy.stats.attack * (mult || 1) * foeDmgMul(E) * em * variance(), hero.defense), crit, blocked, foeCritMul(H))), false);
+    if ((crit || dmg >= H.hp) && luckTry(H, dodgeP)) return dodged(true);   // удача: смертельний удар чи крит — ще один кидок ухилення
     H.hp = Math.max(0, H.hp - dmg);
     const verb = E.enemy.verb || "кусає";
     let text = moveName
@@ -972,7 +1014,7 @@
     text += elemNote(E.element, em);
     if (blocked) text += ` (${H.name} блокує частину удару)`;
     if (crit) text += " — КРИТ!";
-    if (H.hp > 0) text += runeOnStruck(H, E, dmg);
+    if (H.hp > 0) text += runeOnStruck(H, E, dmg) + luckCurse(H, moveName || verb);
     return { who: "enemy", text, crit, sound: `enemy:${E.enemy.weapon || ""}:${verb}` };
   }
 
@@ -1031,6 +1073,10 @@
     const heroes = members.map(makeHero);
     const labels = enemyLabels(enemySpecs);
     const foes = enemySpecs.map((spec, i) => makeEnemy(spec, labels[i]));
+    // режим складності сейву (character.js → difficultyOf; пункт 8 плану): множники ворогів, Легкий — без люті й реакцій босів
+    const diff = opts.difficulty || null;
+    if (diff) foes.forEach(f => applyDifficulty(f, diff));
+    const calm = !!diff?.noBossRage;
     const corner = Number.isInteger(opts.corner) ? (opts.corner & 3) : randomCorner();
     const heroPos = placeHeroes(members, opts.heroPos || []).map(p => fieldPos(p, corner));
     // opts.maze — карта лабіринту (data/mazes.js, maze.js → makeMaze): перешкоди з її 1 і 2 (вигляд — opts.cover), зони — для пробудження
@@ -1697,7 +1743,7 @@
               // рятівний кидок героя (пункт 2): навчальний бос світу 1 — без кидка
               const c = RPG.enemyWorld?.[E.id] === 0 ? { ok: !(H.ccImmune > 0) } : ccTry(E, H, 100, "skill:stun", false);
               if (c.ok) { H.stun = ccLand(H, 1); H.stunText = null; ev.text += `, ${H.name} ${H.g === "f" ? "застрягла" : "застряг"} у слизу й пропустить хід`; }
-              else if (c.resisted) ev.text += `, але ${H.name} опирається оглушенню`;
+              else if (c.resisted) ev.text += `, але ${H.name} опирається оглушенню${c.lucky ? ` — ${LUCK_B.tag}!` : ""}`;
             }
             hit(H, ev);
             return;
@@ -1756,7 +1802,7 @@
         if (cut) push({ who: "info", text: cut[1] >= 100 ? "Бій затягнувся: лікування більше не діє, відродження неможливе."
                                                          : `Бій затягнувся: лікування слабшає на ${cut[1]}%.` });
       }
-      if (BOSS.off) return;
+      if (BOSS.off || calm) return;   // Легкий режим — без люті
       const R = BOSS.enrage, pct = round < R.from ? 0 : Math.min(R.max, Math.floor(round / R.every) * R.step);
       for (const E of foes) {
         if (!E.enemy.boss || E.hp <= 0 || pct <= (E.enrage || 0)) continue;
@@ -1764,8 +1810,8 @@
         if (!E.asleep) push({ who: "enemy", text: `${E.name} лютує: +${pct}% атаки й магії`, crit: false, actor: ref(E), target: null });
       }
     }
-    // Бос E може відповісти поза чергою: живий, не спить, не оглушений і не скутий, цього раунду ще не відповідав
-    const canReact = E => E.enemy.boss && E.hp > 0 && !E.asleep && !(E.stunned > 0) && !(E.frozen > 0) && E.reactRound !== round;
+    // Бос E може відповісти поза чергою: живий, не спить, не оглушений і не скутий, цього раунду ще не відповідав (Легкий режим — ніколи)
+    const canReact = E => !calm && E.enemy.boss && E.hp > 0 && !E.asleep && !(E.stunned > 0) && !(E.frozen > 0) && E.reactRound !== round;
     // Після кожного ходу (u — хто ходив): переходи фаз, помста за союзника, кругова атака
     function bossAfterSlot(u) {
       if (BOSS.off || !going()) return;
@@ -1993,7 +2039,7 @@
 
   // Стихії героя для сторінки «Персонаж»: { weapon: стихія зброї | null, resist: { стихія: опір у % } }
   const heroElements = ms => ({ weapon: weaponElementOf(ms), resist: heroResists(ms) });
-  Object.assign(RPG, { heroElements, BATTLE_AI: AI, BATTLE_CRIT_RES: CRIT_RES, BATTLE_BOSS: BOSS, BATTLE_LONG: LONG, healCutAt, bossPct, critMul, foeCritMul, BATTLE_FOE_CC: FOE_CC, BATTLE_KITE: KITE, BATTLE_ACC: ACC, effDodge, BATTLE_CC: CC, ccMult, heroCcRes, simulateBattle, simulatePartyBattle, createBattle, HERO_VISION, ENEMY_VISION, visionOf, rollEnemyGroup, enemyGroupCap, enemyGroupRange, roundSchedule, speedBand, SPEED_BANDS, BATTLE_START_DISTANCE: START_DISTANCE, BATTLE_MAX_TURNS: MAX_TURNS, BATTLE_MAX_ROUNDS: MAX_ROUNDS,
+  Object.assign(RPG, { heroElements, BATTLE_AI: AI, BATTLE_CRIT_RES: CRIT_RES, BATTLE_BOSS: BOSS, BATTLE_LONG: LONG, healCutAt, bossPct, critMul, foeCritMul, BATTLE_FOE_CC: FOE_CC, BATTLE_KITE: KITE, BATTLE_ACC: ACC, effDodge, BATTLE_CC: CC, ccMult, heroCcRes, simulateBattle, simulatePartyBattle, createBattle, HERO_VISION, ENEMY_VISION, visionOf, rollEnemyGroup, enemyGroupCap, enemyGroupRange, roundSchedule, speedBand, SPEED_BANDS, BATTLE_START_DISTANCE: START_DISTANCE, BATTLE_MAX_TURNS: MAX_TURNS, BATTLE_MAX_ROUNDS: MAX_ROUNDS, applyDifficulty, enemyWithDifficulty, BATTLE_LUCK: LUCK_B, luckTry, luckCurse,
     BATTLE_FIELD: FIELD, placeHeroes, placeFoes, placeFoesLocal, fieldPos, zoneCells, randomCorner, oppositeCorner,
     makeObstacles, hasSight, OBSTACLE_KINDS, placeFoesFree, cellDist, inHeroZone: inZone });
 })(window.RPG);
