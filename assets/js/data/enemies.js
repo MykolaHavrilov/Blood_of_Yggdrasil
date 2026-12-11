@@ -6442,6 +6442,34 @@ const ENEMIES = {
   }
   for (const [id, e] of Object.entries(ENEMIES)) e.stats.speed = Math.min(ENEMY_SPEED.cap || Infinity, enemySpeed(enemyWorld[id] ?? 0, e.level || 1));
 
+  // ---------- ОСНОВНІ АТРИБУТИ ВОРОГІВ (11.12.2026, план бойових механік, пункт 1; рішення користувача) ----------
+  // Як у героя: по 1 очку кожного атрибута + 3 очки за рівень, розподілені за роллю; бос — ×1,5, чемпіон — ×1,25 (getEnemy).
+  // Поки з атрибутів ворога діє лише точність: 100 + 0,3 × Спритність — лише власна, без прихованих речей (monstergear.js),
+  // не більше STAT_CAP.accuracy. Звичайні вороги зрізають ухилення героя щонайбільше наполовину (battle.js → enemyCut);
+  // вищу точність і повне зрізання мають лише вбивці (роль assassin — окремим кроком плану, пункт 4).
+  // Здоров'я, атака й захист ворогів — як і раніше, з таблиць і перерахунків вище.
+  const ENEMY_ATTRS = {
+    perLevel: 3, boss: 1.5, champion: 1.25,
+    roles: {   // частки очок: Сила, Спритність, Інтелект, Витривалість, Дух
+      melee:  { str: 0.35, agi: 0.3, int: 0, vit: 0.3, spi: 0.05 },
+      ranged: { str: 0.15, agi: 0.5, int: 0, vit: 0.25, spi: 0.1 },
+      tank:   { str: 0.3, agi: 0.1, int: 0, vit: 0.5, spi: 0.1 },
+      caster: { str: 0, agi: 0.1, int: 0.5, vit: 0.15, spi: 0.25 },
+      healer: { str: 0, agi: 0.1, int: 0.3, vit: 0.2, spi: 0.4 },
+      assassin: { str: 0.2, agi: 0.6, int: 0, vit: 0.2, spi: 0 }   // поки немає таких ворогів
+    }
+  };
+  function enemyAttrs(e, champion = false) {
+    const share = ENEMY_ATTRS.roles[e.role] || ENEMY_ATTRS.roles.melee;
+    const pts = ENEMY_ATTRS.perLevel * Math.max(0, (e.level || 1) - 1) * (e.boss ? ENEMY_ATTRS.boss : 1) * (champion ? ENEMY_ATTRS.champion : 1);
+    const out = {};
+    for (const k of ["str", "agi", "int", "vit", "spi"]) out[k] = Math.round(1 + pts * (share[k] || 0));
+    return out;
+  }
+  const enemyAccuracy = attrs => Math.round(Math.min(RPG.STAT_CAP?.accuracy ?? 160,
+    (RPG.ACCURACY?.base ?? 100) + attrs.agi * (RPG.ACCURACY?.perAgi ?? 0.3)));
+  for (const e of Object.values(ENEMIES)) { e.attrs = enemyAttrs(e); e.stats.accuracy = enemyAccuracy(e.attrs); }
+
   // ---------- ЧЕТВЕРТИЙ ПЕРЕРАХУНОК (06.12.2026, рішення користувача): перехід на професію без бонусів ----------
   // Професія більше не дає разових +10 очок атрибутів (classes.js → changeBonus прибрано), а від Селянина переходить
   // лише здобуте до 15 рівня (carryLevel). Еталонні герої балансу світів 3–9 — професії свого рівня (взяті з 15 рівня
@@ -6965,7 +6993,9 @@ const ENEMIES = {
     if (!base || !champion || base.noChampion) return base || null;
     const stats = { ...base.stats };
     for (const k of CHAMPION.statKeys) if (stats[k]) stats[k] = Math.round(stats[k] * CHAMPION.statMult);
-    return { ...base, stats, champion: true, baseName: base.name, name: `Чемпіон: ${base.name}` };
+    const attrs = enemyAttrs(base, true);                 // чемпіон — більше очок атрибутів, отже й точність вища
+    stats.accuracy = enemyAccuracy(attrs);
+    return { ...base, stats, attrs, champion: true, baseName: base.name, name: `Чемпіон: ${base.name}` };
   }
 
   // Трофей чемпіона: { id, r } або null. Річ береться зі здобичі цього ворога
@@ -7243,14 +7273,17 @@ const ENEMIES = {
   }
   const GEAR_TYPES = new Set(["weapon", "armor", "accessory", "shield", "offhand"]);
 
-  function rollLoot(enemyId, chanceAdd = 0) {
+  // save — для захисту від невезіння есенцій (rarity.js → luckyDrop, пункт 3 плану); без save — звичайні кидки
+  function rollLoot(enemyId, chanceAdd = 0, save = null) {
     const enemy = ENEMIES[enemyId];
     if (!enemy) return { gold: 0, items: [] };
     const items = [];
     const craftOnly = isCraftOnlyEnemy(enemyId);      // з 4-го світу спорядження не падає — лише кування
     for (const drop of enemy.loot) {
       if (craftOnly && GEAR_TYPES.has(RPG.ITEMS[drop.id]?.type)) continue;
-      if (Math.random() < Math.min(1, drop.chance + chanceAdd)) {
+      const chance = Math.min(1, drop.chance + chanceAdd);
+      const got = save && RPG.luckyDrop && drop.id.startsWith("ess_") ? RPG.luckyDrop(save, drop.id, chance) : Math.random() < chance;
+      if (got) {
         items.push({ id: drop.id, qty: RPG.randInt(drop.qty[0], drop.qty[1]) });
       }
     }
@@ -7358,7 +7391,7 @@ const ENEMIES = {
     e.loot.push({ id: ess, chance: d.chance, qty: [...d.qty] });
   }
 
-  Object.assign(RPG, { ENEMY_SPEED, enemySpeed, enemyWorld, PROF_LOSS, profLossPct,
+  Object.assign(RPG, { ENEMY_SPEED, enemySpeed, enemyWorld, ENEMY_ATTRS, enemyAttrs, PROF_LOSS, profLossPct,
     MONSTER_MOVES, RANGE_NAMES, enemyRange, enemyMove,
     ENEMIES, LOCATIONS, DUNGEONS, DEFAULT_LOCATION, RESPAWN_LOCATION, GUILD_SHOP, isAlfheimOpen, isVanaheimOpen, isSvartalfheimOpen, isJotunheimOpen, isMuspelheimOpen, isAsgardOpen, isNiflheimOpen, HEL_ESCAPE_BOSS, HEL_ESCAPE_TEXT, GAME_END_BOSS, ENDING, DARK_LOC_MAT,
     CHAMPION, rollChampion, rollChampionDrop, championBounty,

@@ -30,6 +30,7 @@
     dodgeFromAttr: 20,  // атрибути дають ухилення не більше 20%
     crit: 100,          // загальний шанс криту — макс. 100% (з легендарними речами теж)
     dodge: 70,          // загальний шанс ухилитися — макс. 70% (рішення користувача 2026-11-25)
+    accuracy: 160,      // точність — макс. 160 (і героям, і ворогам): зрізає ухилення цілі щонайбільше на 60 п.
     speed: 250,         // максимальна швидкість без професії (з легендарними речами й володінням теж)
     speedProf: 350,     // з професією (тір 2) і від 25 рівня
     speedProf2: 450,    // з другою професією (тір 3, коли з'явиться) і від 51 рівня — character.js → speedCap
@@ -43,6 +44,13 @@
 
   // «М'яке» зростання: перші очки дають багато, далі все менше,
   // значення ніколи не перевищить cap. k — скільки очок дає половину cap.
+  // Точність (план бойових механік, пункт 1; рішення користувача 2026-12-11): основа 100 у героїв і ворогів,
+  // +0,3 за очко Спритності, слоти речей (зброя, наручі, кільця), межа CAP.accuracy.
+  // Ухилення цілі в бою = ухилення − (точність − 100), але не нижче minDodge (battle.js → effDodge).
+  // Вороги (рішення користувача 2026-12-11): точність лише від власних атрибутів (без речей), і зрізають ухилення героя
+  // щонайбільше на enemyMaxCut (половину); без цієї межі — лише ролі fullCutRoles (вбивці, коли з'являться).
+  const ACCURACY = { base: 100, perAgi: 0.3, minDodge: 5, enemyMaxCut: 0.5, fullCutRoles: ["assassin"] };
+
   function soft(points, k, cap) {
     if (points <= 0) return 0;
     return cap * points / (points + k);
@@ -78,6 +86,7 @@
       speed:        a.agi * 0.5,
       crit:         soft(a.agi, 100, CAP.critFromAttr),
       dodge:        soft(a.agi, 150, CAP.dodgeFromAttr),
+      accuracy:     a.agi * ACCURACY.perAgi,           // до основи 100 (character.js); у ворогів — від прихованих речей
       blockPhys:    soft(a.agi * 0.5 + a.str * 0.5, 120, CAP.blockFromAttr),
       blockMag:     soft(a.spi, 120, CAP.blockFromAttr),
       hpRegen:      a.vit * 0.2 + a.str * 0.1,      // за 1 секунду (рішення користувача 2026-11-25)
@@ -100,6 +109,7 @@
     speed:        { per: { agi: 0.5 } },
     crit:         { soft: ["agi"], cap: CAP.critFromAttr },
     dodge:        { soft: ["agi"], cap: CAP.dodgeFromAttr },
+    accuracy:     { per: { agi: ACCURACY.perAgi } },
     blockPhys:    { soft: ["agi", "str"], cap: CAP.blockFromAttr },
     blockMag:     { soft: ["spi"], cap: CAP.blockFromAttr },
     hpRegen:      { per: { vit: 0.2, str: 0.1 } },
@@ -202,6 +212,6 @@
     return true;
   }
 
-  Object.assign(RPG, { ATTRS, POINTS_PER_LEVEL, STAT_CAP: CAP, soft, attrBonuses, levelAttrs, describeAttrs, totalAttrs, addAttrPoint,
+  Object.assign(RPG, { ACCURACY, ATTRS, POINTS_PER_LEVEL, STAT_CAP: CAP, soft, attrBonuses, levelAttrs, describeAttrs, totalAttrs, addAttrPoint,
     ATTR_EFFECTS, attrEffectsFor, attrContrib, attrEffects, DMG_PER_POINT, dmgAttrs });
 })(window.RPG);

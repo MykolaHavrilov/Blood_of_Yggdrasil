@@ -131,7 +131,7 @@ function createNewSave(name, classId = DEFAULT_CLASS, gender = null) {
 // база професії + приріст за рівні + атрибути + екіпірування
 
 const STAT_KEYS = ["hp", "mp", "attack", "magic", "defense", "magicDefense", "speed",
-                   "crit", "dodge", "blockPhys", "blockMag", "hpRegen", "mpRegen", "attackSpeedPct", "skillPct", "critDmg", "attackPct",
+                   "crit", "dodge", "accuracy", "blockPhys", "blockMag", "hpRegen", "mpRegen", "attackSpeedPct", "skillPct", "critDmg", "attackPct",
                    "atkPct", "magicPct", "defensePct", "magicDefensePct", "hpPct", "hpRegenPct", "mpRegenPct"];
 const DECIMAL_KEYS = ["crit", "dodge", "blockPhys", "blockMag", "hpRegen", "mpRegen", "attackSpeedPct",
                       "atkPct", "magicPct", "defensePct", "magicDefensePct", "hpPct", "hpRegenPct", "mpRegenPct"];
@@ -176,6 +176,9 @@ function calcStats(save, trace = null) {
   // Сила криту: база ×1,5 (150%) у всіх; бонуси — зі зброї та сережок
   stats.critDmg = RPG.STAT_CAP.critDmgBase;
   note("critDmg", "Основа: критичний удар ×1,5", stats.critDmg);
+  // Точність: основа 100 у всіх (stats.js → ACCURACY); Спритність і слоти речей додають
+  stats.accuracy = RPG.ACCURACY?.base ?? 100;
+  note("accuracy", "Основа", stats.accuracy);
 
   // Атрибути (власні + з речей)
   const attrs = RPG.totalAttrs(save);
@@ -279,6 +282,7 @@ function calcStats(save, trace = null) {
   // (підказка «i» показує, скільки зрізано понад межу)
   change("crit", "Обмеження максимуму", v => Math.min(v, CAP.crit));
   change("dodge", "Обмеження максимуму", v => Math.min(v, CAP.dodge));
+  change("accuracy", "Обмеження максимуму", v => Math.min(v, CAP.accuracy));
   change("speed", "Обмеження максимуму", v => Math.min(v, speedCap(save)));
   change("critDmg", "Обмеження максимуму", v => Math.min(v, CAP.critDmg));
   change("blockPhys", "Обмеження максимуму", v => Math.min(v, CAP.block));

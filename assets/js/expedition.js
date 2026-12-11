@@ -288,7 +288,7 @@
       const runeEco = RPG.teamRuneEco ? RPG.teamRuneEco(team) : { gold: 0, lootRarity: 0 };
       for (const en of result.enemies) {
         const lootOrb = RPG.godsOrb?.(save);
-        const loot = RPG.rollLoot(en.id, lootOrb ? lootOrb.lootPct / 100 : 0);
+        const loot = RPG.rollLoot(en.id, lootOrb ? lootOrb.lootPct / 100 : 0, save);
         for (const r of RPG.rollRunes?.(en.id, { champion: en.champion, expedition: true }) || []) loot.items.push({ id: r, qty: 1 });   // руни — удвічі рідше
         for (const bp of RPG.rollTierBlueprints?.(en.id) || []) loot.items.push({ id: bp, qty: 1 });   // креслення тірів 3–7 і Штормової сталі
         let gold = loot.gold || 0;
@@ -375,7 +375,7 @@
     const runeEco = RPG.teamRuneEco ? RPG.teamRuneEco(team) : { gold: 0, lootRarity: 0 };
     for (const en of enemies) {
       const lootOrb = RPG.godsOrb?.(save);
-      const loot = RPG.rollLoot(en.id, lootOrb ? lootOrb.lootPct / 100 : 0);
+      const loot = RPG.rollLoot(en.id, lootOrb ? lootOrb.lootPct / 100 : 0, save);
       for (const r of RPG.rollRunes?.(en.id, { champion: en.champion, expedition: true }) || []) loot.items.push({ id: r, qty: 1 });
       if (RPG.ENEMIES[en.id]?.darkSoul && RPG.darkSoulReward?.(root).ember) loot.items.push({ id: RPG.EMBER.id, qty: 1 });
       let gold = loot.gold || 0;

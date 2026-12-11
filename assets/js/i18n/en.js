@@ -244,6 +244,12 @@ RPG.I18N.en = {
 "Швидкість атаки (володіння), %": "Attack Speed (mastery), %",
 "Сила навичок, %": "Skill Power, %",
 "Ухилення, %": "Dodge, %",
+"Точність": "Accuracy",
+"Провокація": "Taunt",
+"Лицар викликає ворогів на себе: 2 ходи вороги ближнього бою й танки, що дістають до нього, б'ють лише його. Перезарядка 4 ходи.": "The knight draws enemies onto himself: for 2 turns melee enemies and tanks that can reach him attack only him. Cooldown: 4 turns.",
+"Паладин викликає ворогів на себе: 2 ходи вороги ближнього бою й танки, що дістають до нього, б'ють лише його. Перезарядка 4 ходи.": "The paladin draws enemies onto himself: for 2 turns melee enemies and tanks that can reach him attack only him. Cooldown: 4 turns.",
+"Атрибут": "Attribute",
+"Очки": "Points",
 "Відновлення HP за 1 с": "HP Regen per 1 s",
 "Відновлення MP за 1 с": "MP Regen per 1 s",
 "Права рука (зброя)": "Right Hand (weapon)",
@@ -2584,6 +2590,7 @@ RPG.I18N.en = {
 "Як часто герой ходить у бою.": "How often the hero acts in battle.",
 "Шанс завдати посиленого (критичного) удару.": "Chance to deal an empowered (critical) hit.",
 "Шанс повністю ухилитися від фізичного удару. Межа — 70%.": "Chance to fully dodge a physical strike. Cap: 70%.",
+"Зрізає ухилення цілі: кожне очко понад 100 знімає 1% її ухилення, але не нижче 5%. Росте від Спритності й речей (зброя, наручі, кільця). Межа — 160. Вороги мають свою точність, але звичайні зрізають ухилення героя щонайбільше наполовину. На магію не діє: заклинання не ухиляються.": "Cuts the target's dodge: every point above 100 removes 1% of its dodge, but not below 5%. Grows with Agility and items (weapons, bracers, rings). Cap: 160. Enemies have their own accuracy, but ordinary ones cut a hero's dodge by at most half. Does not affect magic: spells cannot be dodged.",
 "Шанс заблокувати половину фізичної шкоди. Межа — 50%.": "Chance to block half of the physical damage. Cap: 50%.",
 "Шанс заблокувати половину магічної шкоди. Межа — 50%.": "Chance to block half of the magical damage. Cap: 50%.",
 "Бонус речей: на стільки відсотків зростає атака.": "Item bonus: attack grows by this many percent.",
@@ -10736,6 +10743,62 @@ RPG.I18N.en = {
 0,
 0,
 "» скутий кригою (Іса)"
+],
+[
+"^(.*?) — «(.*?)» \\(−(.*?) MP\\): викликає ворогів ближнього бою на себе, (.*?) ходи$",
+"$1 — \"$2\" (−$3 MP): draws melee enemies onto themselves, $4 turns",
+1,
+0,
+" MP): викликає ворогів ближнього бою на себе, "
+],
+[
+"(.*?) — «(.*?)» \\(−(.*?) MP\\): викликає ворогів ближнього бою на себе, (.*?) ходи",
+"$1 — \"$2\" (−$3 MP): draws melee enemies onto themselves, $4 turns",
+0,
+0,
+" MP): викликає ворогів ближнього бою на себе, "
+],
+[
+", «(.*?)» опирається оглушенню \\(Турісаз\\)",
+", \"$1\" resists the stun (Thurisaz)",
+0,
+0,
+"» опирається оглушенню (Турісаз)"
+],
+[
+", «(.*?)» опирається кризі \\(Іса\\)",
+", \"$1\" resists the ice (Isa)",
+0,
+0,
+"» опирається кризі (Іса)"
+],
+[
+", «(.*?)» опирається кризі",
+", \"$1\" resists the ice",
+0,
+0,
+"» опирається кризі"
+],
+[
+", «(.*?)» скутий кригою на 1 хід!",
+", \"$1\" is bound by ice for 1 turn!",
+0,
+0,
+"» скутий кригою на 1 хід!"
+],
+[
+", але (.*?) опирається оглушенню",
+", but $1 resists the stun",
+0,
+0,
+" опирається оглушенню"
+],
+[
+"; не скуто: (.*)",
+"; not bound: $1",
+0,
+0,
+"; не скуто: "
 ],
 [
 "^(.*?) б'є кулаками «(.*?)»: (.*?) шкоди$",

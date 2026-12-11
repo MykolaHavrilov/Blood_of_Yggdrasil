@@ -24,7 +24,7 @@
     function renderMemberTabs() { members.tabs(); }
 
     const DERIVED = ["hp", "mp", "attack", "magic", "skillPct", "defense", "magicDefense", "speed",
-                     "crit", "critDmg", "dodge", "blockPhys", "blockMag", "hpRegen", "mpRegen", "attackSpeedPct", "attackPct",
+                     "crit", "critDmg", "dodge", "accuracy", "blockPhys", "blockMag", "hpRegen", "mpRegen", "attackSpeedPct", "attackPct",
                      "atkPct", "magicPct", "defensePct", "magicDefensePct", "hpPct", "hpRegenPct", "mpRegenPct"];
     const ONLY_IF_SET = ["attackPct", "atkPct", "magicPct", "defensePct", "magicDefensePct", "hpPct", "hpRegenPct", "mpRegenPct"];
 
@@ -136,6 +136,7 @@
       attackPct: "Бонус артефактів: на стільки відсотків зростають і атака, і сила магії.",
       critDmg: "У скільки разів посилюється критичний удар: 150% — це ×1,5 шкоди. Межа — 500%.",
       dodge: "Шанс повністю ухилитися від фізичного удару. Межа — 70%.",
+      accuracy: "Зрізає ухилення цілі: кожне очко понад 100 знімає 1% її ухилення, але не нижче 5%. Росте від Спритності й речей (зброя, наручі, кільця). Межа — 160. Вороги мають свою точність, але звичайні зрізають ухилення героя щонайбільше наполовину. На магію не діє: заклинання не ухиляються.",
       blockPhys: "Шанс заблокувати половину фізичної шкоди. Межа — 50%.",
       blockMag: "Шанс заблокувати половину магічної шкоди. Межа — 50%.",
       atkPct: "Бонус речей: на стільки відсотків зростає атака.",

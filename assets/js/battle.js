@@ -308,7 +308,10 @@
   const variance = () => 0.85 + Math.random() * 0.3;   // ±15%
   // Захист: шкода × 100 / (100 + захист), але зменшення — не більше STAT_CAP.defReduce (70%)
   const mitigate = (damage, defense) => damage * Math.max(1 - (RPG.STAT_CAP?.defReduce ?? 100) / 100, 100 / (100 + Math.max(0, defense || 0)));
-  const roll = pct => Math.random() * 100 < (pct || 0);
+  // Кидок pct% — псевдовипадковий (core.js → prdRoll, пункт 3 плану): лічильник невдач свій у кожного учасника (U.prd)
+  // і для кожного виду кидку (kind): крит — у того, хто б'є; ухилення й блок — у того, кого б'ють; шанси навичок і рун — у власника.
+  // Герої в лабіринті тримають лічильники весь прохід (opts.prd, maze.js); вороги — свої в кожному бою
+  const roll = (pct, U, kind) => RPG.prdRoll(pct || 0, U ? (U.prd ||= {}) : null, kind);
 
   // mult — сила криту (герой: calcStats → critDmg / 100; вороги — CRIT_MULT)
   function finishHit(dmg, crit, blocked, mult = CRIT_MULT) {
@@ -321,6 +324,72 @@
   const buffSum = (H, k) => { let v = 0; for (const b of Object.values(H.buffs || {})) v += b.effects?.[k] || 0; return v; };
   // Чим б'є герой: сила криту з речей + бафи («Благословення влучності»), не вище межі
   const critMul = H => Math.min((H.base.critDmg || CRIT_MULT * 100) + buffSum(H, "critDmg"), RPG.STAT_CAP?.critDmg || 500) / 100;
+
+  // ---------- Точність проти ухилення (план бойових механік, пункт 1; рішення користувача 2026-12-11) ----------
+  // Ухилення цілі зрізається на (точність нападника − 100), але не нижче minDodge (5%); ціль без ухилення так і лишається без нього.
+  // Точність героя — stats.js (100 + 0,3 × Спритність + речі), ворога — data/enemies.js (лише власні атрибути за рівнем і роллю; приховані речі точності не дають).
+  // maxCut — яку частку ухилення нападник може зрізати: герої — усе (до minDodge), звичайні вороги — половину (enemyCut).
+  // Магія не ухиляється, як і раніше. ACC.off = true — як до пункту 1 (для порівнянь у симуляції)
+  const ACC = { off: false };
+  function effDodge(dodge, accuracy, maxCut = 1) {
+    const d = dodge || 0;
+    const A = RPG.ACCURACY || { base: 100, minDodge: 5 };
+    if (ACC.off || !(d > 0)) return d;
+    return Math.max(Math.min(d, A.minDodge), d - Math.max(0, (accuracy ?? A.base) - A.base), d * (1 - maxCut));
+  }
+  const enemyCut = E => ((RPG.ACCURACY?.fullCutRoles || []).includes(E.enemy?.role) ? 1 : RPG.ACCURACY?.enemyMaxCut ?? 0.5);
+
+  // ---------- Вибір цілі ворогами за роллю (план бойових механік, пункт 4; рішення користувача 2026-12-11) ----------
+  // Кандидати — герої, до яких ворог дістає зараз. Порядок вибору (createBattle → pickTarget):
+  //  1) «Провокація» (Лицар, Паладин): вороги ролей tauntRoles (ближні й танки, і боси цих ролей) б'ють того, хто провокує, якщо дістають;
+  //  2) попередня ціль — якщо жива, досяжна й обрана менше ніж stickTurns ходів тому (ворог не «бігає» між цілями);
+  //  3) бос — героя, що завдав йому найбільше шкоди за бій;
+  //  4) за роллю: танк і хілер — найближчий; ближній — найближчий, за рівної відстані — з найменшим HP;
+  //     дальній — з найменшою часткою HP; маг — з найменшим магічним захистом (обидва — серед тих, кого бачить і дістає).
+  // AI.off = true — як до пункту 4 (усі б'ють найближчого): для порівнянь у симуляції
+  const AI = { off: false, stickTurns: 2, tauntRoles: ["melee", "tank"], tauntNear: 2 };
+
+  // ---------- Рятівний кидок від контролю (план бойових механік, пункт 2; рішення користувача 2026-12-11) ----------
+  // Контроль: оглушення (руна Турісаз, навички босів kind: "stun") і корені («Зв'язані кров'ю») — фізичний;
+  // заморозка (навички з freeze, руна Іса) — магічний. Шанс = базовий × min(1, 2S / (S + R)):
+  //   S — рівень того, хто накладає; R — рівень цілі × ранг (бос ×2, чемпіон ×1,5) × (1 + опір героя);
+  //   опір героя — Витривалість (фізичний) чи Дух (магічний) / (20 × рівень героя), не більше 1.
+  // Звичайний ворог свого рівня — базовий шанс, бос — 2/3 базового; герой без опору від боса — як зараз (100%).
+  // На босах контроль на 1 хід коротший (мінімум 1). Після контролю — імунітет до будь-якого контролю:
+  // ще 1 власний хід (боси — 2). «Липкі кайдани» Короля слайма (світ 1) — навчання: оглушують завжди.
+  const CC = { bossRank: 2, champRank: 1.5, attrPerLevel: 20, attrMax: 1, immune: 1, immuneBoss: 2 };
+  const unitLevel = U => Math.max(1, (U.side === "hero" ? U.ms?.character?.level : U.enemy?.level) || 1);
+  const unitRank = U => (U.side === "hero" ? 1 : U.enemy.boss ? CC.bossRank : U.champion ? CC.champRank : 1);
+  const isBoss = U => U.side === "enemy" && !!U.enemy.boss;
+  function heroCcRes(ms) {
+    const a = RPG.totalAttrs ? RPG.totalAttrs(ms) : {};
+    const lvl = Math.max(1, ms.character?.level || 1);
+    const r = v => Math.min(CC.attrMax, Math.max(0, (v || 0) / (CC.attrPerLevel * lvl)));
+    return { phys: r(a.vit), mag: r(a.spi) };
+  }
+  // Множник шансу: srcLevel — рівень того, хто накладає; рівень цілі × ранг × (1 + опір). Експортується для тестів і підказок
+  const ccMult = (srcLevel, targetLevel, rank = 1, res = 0) => {
+    const S = Math.max(1, srcLevel || 1), R = Math.max(1, targetLevel || 1) * rank * (1 + Math.max(0, res || 0));
+    return Math.min(1, 2 * S / (S + R));
+  };
+  const ccFactor = (src, T, magic) => ccMult(unitLevel(src), unitLevel(T), unitRank(T), T.ccRes ? T.ccRes[magic ? "mag" : "phys"] : 0);
+  // Чи ляже контроль: base — шанс у % (кидок src, вид kind), далі рятівний кидок цілі T.
+  // { ok } — ліг; { resisted } — базовий кидок вдався, але ціль встояла (журнал: «опирається»); імунітет — тихо
+  // CC.off = true — як до пункту 2 (лише базовий кидок, без імунітету й скорочення на босах): для порівнянь у симуляції
+  function ccTry(src, T, base, kind, magic) {
+    if (CC.off) return { ok: roll(base, src, kind) };
+    if (T.ccImmune > 0 || !roll(base, src, kind)) return { ok: false };
+    const f = ccFactor(src, T, magic);
+    if (f < 1 && !roll(f * 100, T, magic ? "save:mag" : "save:phys")) return { ok: false, resisted: true };
+    return { ok: true };
+  }
+  // Контроль ліг: скільки ходів він триває (боси — на 1 менше, мінімум 1) і імунітет після нього
+  function ccLand(T, turns) {
+    if (CC.off) return turns;
+    const d = isBoss(T) ? Math.max(1, turns - 1) : turns;
+    T.ccImmune = d + (isBoss(T) ? CC.immuneBoss : CC.immune);
+    return d;
+  }
 
   function heroWeapon(save) {
     const ref = save.equipment.mainHand;
@@ -349,6 +418,7 @@
       rb: runeB(ms),                                     // бойові ефекти рун (data/runes.js → runeTotals().battle)
       weaponEl: weaponElementOf(ms),                     // стихія зброї (ref.el) — для фізичних ударів і «Іскри»
       resist: heroResists(ms),                           // опір стихіям у % (броня й щит зі стихією) — захист від ударів ворогів стихій
+      ccRes: heroCcRes(ms),                              // опір контролю від Витривалості й Духу (рятівний кидок, пункт 2)
       pos: { r: 1, c: 2 }
     };
   }
@@ -385,13 +455,17 @@
     const rb = H.rb || {};
     let t = "";
     if (dmg <= 0 || E.hp <= 0) return t;
-    if (rb.stun && !E.stunned && roll(rb.stun)) { E.stunned = 1; t += `, «${E.name}» оглушений (Турісаз)`; }
+    if (rb.stun && !E.stunned) {
+      const c = ccTry(H, E, rb.stun, "rune:stun", false);
+      if (c.ok) { E.stunned = ccLand(E, 1); t += `, «${E.name}» оглушений (Турісаз)`; }
+      else if (c.resisted) t += `, «${E.name}» опирається оглушенню (Турісаз)`;
+    }
     if (rb.burn) {
       const burn = Math.max(1, Math.round(heroNow(H).attack * rb.burn / 100 * elemMul("fire", E)));
       const fresh = !E.dot || E.dot.turns <= 0;
       if (fresh || E.dot.dmg * E.dot.turns < burn * 3) { E.dot = { dmg: burn, turns: 3 }; if (fresh) t += `, підпал ${burn} × 3 ходи (Кеназ)`; }
     }
-    if (rb.curse && !(E.curse > 0) && roll(rb.curse)) { E.curse = 3; t += `, прокляття: захист −${CURSE_PCT}% на 3 ходи (Чорнобог)`; }
+    if (rb.curse && !(E.curse > 0) && roll(rb.curse, H, "rune:curse")) { E.curse = 3; t += `, прокляття: захист −${CURSE_PCT}% на 3 ходи (Чорнобог)`; }
     return t;
   }
   // Множник шкоди героя по ворогу: по чемпіонах і босах (руна Сила)
@@ -417,7 +491,11 @@
       E.hp = Math.max(0, E.hp - back);
       t += `, шипи б'ють у відповідь: ${back} (Чур)`;
     }
-    if (rb.freeze && E.hp > 0 && !(E.frozen > 0) && roll(rb.freeze)) { E.frozen = 1; t += `, «${E.name}» скутий кригою (Іса)`; }
+    if (rb.freeze && E.hp > 0 && !(E.frozen > 0)) {
+      const c = ccTry(H, E, rb.freeze, "rune:freeze", true);
+      if (c.ok) { E.frozen = ccLand(E, 1); t += `, «${E.name}» скутий кригою (Іса)`; }
+      else if (c.resisted) t += `, «${E.name}» опирається кризі (Іса)`;
+    }
     return t;
   }
   // Вампіризм: частка завданої шкоди лікує героя. Повертає, скільки HP відновлено
@@ -553,7 +631,7 @@
   const weakenOf = E => poisonOf(E).weaken;
   const healMulOf = E => 1 - poisonOf(E).healCut / 100;          // лікування й відновлення ворога під «Чашею Сігюн»
   // Крит: «Крок крізь тінь» робить наступний удар героя точно критичним (прапорець знімає перше влучання)
-  const critRoll = (H, chance) => { if (H.sureCrit) { H.sureCrit = false; return true; } return roll(chance); };
+  const critRoll = (H, chance) => { if (H.sureCrit) { H.sureCrit = false; return true; } return roll(chance, H, "crit"); };
 
   // ---------- Дії героя ----------
   // Що герой робить зараз: { type: "skill" | "spell" | "attack", id?, sk?, lvl? }
@@ -591,14 +669,14 @@
   function skillHit(H, E, sk, lvl) {
     const h = heroNow(H);
     const es = E.enemy.stats;
-    if (!sk.magic && roll(es.dodge)) return { text: "промах", crit: false };
+    if (!sk.magic && roll(effDodge(es.dodge, h.accuracy), E, "dodge")) return { text: "промах", crit: false };
     let mult = RPG.skillValue(sk.mult, lvl);
     if (sk.vsDefDown && E.defDown > 0) mult *= sk.vsDefDown;
     if (sk.vsUndead && E.undead) mult *= 1 + sk.vsUndead / 100;
     const exec = !!sk.execute && E.hp < E.enemy.stats.hp * sk.execute.below / 100;   // «Удар у серце»: добивання
     if (exec) mult *= sk.execute.mult;
     const crit = critRoll(H, h.crit + RPG.skillValue(sk.critBonus, lvl));
-    const blocked = roll(sk.magic ? es.blockMag : es.blockPhys);
+    const blocked = roll(sk.magic ? es.blockMag : es.blockPhys, E, sk.magic ? "blockMag" : "block");
     const el = skillEl(H, sk), em = elemMul(el, E);
     const raw = (sk.magic ? h.magic : h.attack) * mult * skillMul(H) * variance() * runeEliteMult(H, E) * em;
     const dmg = finishHit(mitigate(raw, sk.magic ? enemyMagDef(E) : penDef(H, E)), crit, blocked, critMul(H));
@@ -672,9 +750,12 @@
       E.atkDown = { pct: RPG.skillValue(sk.debuff.attackPct, lvl), turns: RPG.skillTurns(lvl) };
       text += `, атака ворога −${E.atkDown.pct}%`;
     }
-    if (sk.freeze && E.hp > 0 && roll(RPG.skillValue(sk.freeze, lvl))) {
-      E.frozen = FREEZE_TURNS;
-      text += `, «${E.name}» скутий кригою на ${FREEZE_TURNS} ходи!`;
+    if (sk.freeze && E.hp > 0 && !(E.frozen > 0)) {
+      const c = ccTry(H, E, RPG.skillValue(sk.freeze, lvl), "freeze", true);
+      if (c.ok) {
+        E.frozen = ccLand(E, FREEZE_TURNS);
+        text += E.frozen > 1 ? `, «${E.name}» скутий кригою на ${E.frozen} ходи!` : `, «${E.name}» скутий кригою на 1 хід!`;
+      } else if (c.resisted) text += `, «${E.name}» опирається кризі`;
     }
     return { who: "hero", text, crit: anyCrit, dealt };
   }
@@ -732,11 +813,11 @@
     if (H.dual) return dualAttack(H, E);
     const h = heroNow(H);
     const es = E.enemy.stats;
-    if (roll(es.dodge)) {
+    if (roll(effDodge(es.dodge, h.accuracy), E, "dodge")) {
       return { who: "hero", text: `${H.name} б'є «${E.name}», але той ухиляється`, crit: false, sound: "miss" };
     }
     const crit = critRoll(H, h.crit);
-    const blocked = roll(es.blockPhys);
+    const blocked = roll(es.blockPhys, E, "block");
     const em = elemMul(H.weaponEl, E);
     const dmg = finishHit(mitigate(h.attack * variance() * runeEliteMult(H, E) * em, penDef(H, E)), crit, blocked, critMul(H));
     E.hp = Math.max(0, E.hp - dmg);
@@ -761,10 +842,10 @@
     let anyCrit = false, healed = 0;
     for (const [atk, name] of [[h.attack, H.weapon.name], [Math.max(1, h.attack + H.dual.delta), H.dual.name]]) {
       if (E.hp <= 0) break;
-      if (roll(es.dodge)) { parts.push(`${name} — промах`); continue; }
+      if (roll(effDodge(es.dodge, h.accuracy), E, "dodge")) { parts.push(`${name} — промах`); continue; }
       const crit = critRoll(H, h.crit);
       anyCrit = anyCrit || crit;
-      const blocked = roll(es.blockPhys);
+      const blocked = roll(es.blockPhys, E, "block");
       const dmg = finishHit(mitigate(atk * DUAL_MULT * variance() * runeEliteMult(H, E) * elemMul(H.weaponEl, E), penDef(H, E)), crit, blocked, critMul(H));
       E.hp = Math.max(0, E.hp - dmg);
       const fire = runeFire(H, E);
@@ -778,7 +859,7 @@
     const h = heroNow(H);
     H.mp -= SPELL_COST;
     const crit = critRoll(H, h.crit);
-    const blocked = roll(E.enemy.stats.blockMag);
+    const blocked = roll(E.enemy.stats.blockMag, E, "blockMag");
     const em = elemMul(H.weaponEl, E);
     const dmg = finishHit(mitigate(h.magic * SPELL_MULT * variance() * runeEliteMult(H, E) * em, enemyMagDef(E)), crit, blocked, critMul(H));
     E.hp = Math.max(0, E.hp - dmg);
@@ -793,8 +874,8 @@
   function enemyMagicHit(E, H, name, mp, mult) {
     const hero = heroNow(H);
     E.mp -= mp;
-    const crit = roll(E.enemy.stats.crit);
-    const blocked = roll(hero.blockMag);
+    const crit = roll(E.enemy.stats.crit, E, "crit");
+    const blocked = roll(hero.blockMag, H, "blockMag");
     const em = heroElemTake(H, E);
     const dmg = heroTakes(H, runeUndead(H, E, finishHit(mitigate((E.enemy.stats.magic || 0) * mult * foeDmgMul(E) * em * variance(), hero.magicDefense), crit, blocked)), true);
     H.hp = Math.max(0, H.hp - dmg);
@@ -807,11 +888,11 @@
 
   function enemyPhysHit(E, H, moveName, mult) {
     const hero = heroNow(H);
-    if (roll(hero.dodge)) {
+    if (roll(effDodge(hero.dodge, E.enemy.stats.accuracy, enemyCut(E)), H, "dodge")) {
       return { who: "enemy", text: `${E.name} ${moveName ? `— «${moveName}»` : "кидається"}, але ${H.name} ухиляється!`, crit: false, sound: "miss" };
     }
-    const crit = roll(E.enemy.stats.crit);
-    const blocked = roll(hero.blockPhys);
+    const crit = roll(E.enemy.stats.crit, E, "crit");
+    const blocked = roll(hero.blockPhys, H, "block");
     const em = heroElemTake(H, E);
     const dmg = heroTakes(H, runeUndead(H, E, finishHit(mitigate(E.enemy.stats.attack * (mult || 1) * foeDmgMul(E) * em * variance(), hero.defense), crit, blocked)), false);
     H.hp = Math.max(0, H.hp - dmg);
@@ -901,7 +982,8 @@
       new Set(given.map(keyOf)).size === given.length;
     const foePos = givenOk ? given.map(p => ({ r: p.r, c: p.c })) : placeFoesFree(enemySpecs, corner, obstacles);
     const foeSpread = givenOk ? (given.spread || null) : foePos.spread;
-    heroes.forEach((h, i) => { h.pos = { ...heroPos[i] }; h.idx = i; });
+    // opts.prd[i] — лічильники псевдовипадкових кидків героя i з попередніх боїв того самого проходу лабіринту (maze.js)
+    heroes.forEach((h, i) => { h.pos = { ...heroPos[i] }; h.idx = i; h.prd = opts.prd?.[i] || {}; });
     applyGroupPassives(heroes);
     // «Покров» Єпископа (dmgCut): уся шкода по групі менша на %, кілька Покровів — діє найсильніший (heroTakes)
     const bestPassive = (field, who = heroes) => {
@@ -966,6 +1048,36 @@
         if (d < bd && canHitFrom(U.pos, T, reach)) { best = T; bd = d; }
       }
       return best;
+    }
+    // Ціль ворога E за роллю (див. AI вище); null — ні до кого не дістає
+    const tauntOf = T => Object.values(T.buffs || {}).some(b => b.taunt);
+    const tauntable = E => AI.tauntRoles.includes(E.enemy.role || "melee");
+    function pickTarget(E) {
+      if (AI.off) return nearestInReach(E, aliveH(), E.range);
+      const cand = aliveH().filter(T => canHitFrom(E.pos, T, E.range));
+      if (!cand.length) return null;
+      const choose = T => { if (E.aiT !== T) { E.aiT = T; E.aiTurn = E.turn; } return T; };
+      if (tauntable(E)) {
+        const t = cand.filter(tauntOf).sort((a, b) => dist(E, a) - dist(E, b))[0];
+        if (t) return choose(t);
+      }
+      if (E.aiT && cand.includes(E.aiT) && E.turn - (E.aiTurn || 0) < AI.stickTurns) return E.aiT;
+      if (E.enemy.boss && E.dmgBy?.size) {
+        const top = cand.filter(T => E.dmgBy.get(T) > 0).sort((a, b) => E.dmgBy.get(b) - E.dmgBy.get(a))[0];
+        if (top) return choose(top);
+      }
+      const role = E.enemy.role || "melee";
+      const byDist = (a, b) => dist(E, a) - dist(E, b);
+      let pick;
+      if (role === "ranged" || role === "caster") {
+        const seen = cand.filter(T => dist(E, T) <= 1 || sees(E, T));
+        const pool = seen.length ? seen : cand;
+        pick = role === "ranged"
+          ? pool.sort((a, b) => a.hp / a.base.hp - b.hp / b.base.hp || byDist(a, b))[0]
+          : pool.sort((a, b) => (heroNow(a).magicDefense || 0) - (heroNow(b).magicDefense || 0) || byDist(a, b))[0];
+      } else if (role === "melee") pick = cand.sort((a, b) => byDist(a, b) || a.hp - b.hp)[0];
+      else pick = cand.sort(byDist)[0];
+      return choose(pick);
     }
     // Хід руху: найкоротшим шляхом (пошук у ширину, 8 напрямків) в обхід перешкод і учасників
     // до найближчої клітинки, звідки можна вдарити когось із targets; за хід — до MOVE_STEPS клітинок.
@@ -1126,6 +1238,16 @@
                crit: false, sound: "skill:" + act.id });
         return true;
       }
+      if (sk.taunt) {
+        // «Провокація» (пункт 4): ближні й танки ворогів, що дістають до героя, б'ють лише його
+        H.mp -= sk.mp;
+        H.qi++;
+        startCdRounds(H, act);
+        const turns = RPG.skillTurns(act.lvl, sk);
+        H.buffs[act.id] = { effects: {}, turns, lvl: act.lvl, taunt: true };
+        push({ who: "hero", text: `${H.name} — «${sk.name}» (−${sk.mp} MP): викликає ворогів ближнього бою на себе, ${turns} ходи`, crit: false, sound: "skill:" + act.id });
+        return true;
+      }
       let targets = [H];
       if (sk.area === "near") targets = aliveH().filter(a => dist(a, H) <= 1);
       else if (sk.area === "guard") {
@@ -1178,10 +1300,10 @@
       const es = E.enemy.stats;
       const sh = act.sk.shadow;
       let text;
-      if (roll(es.dodge)) text = `${H.name} виринає з тіні за спиною «${E.name}», але той ухиляється`;
+      if (roll(effDodge(es.dodge, h.accuracy), E, "dodge")) text = `${H.name} виринає з тіні за спиною «${E.name}», але той ухиляється`;
       else {
         const crit = critRoll(H, h.crit);
-        const dmg = finishHit(mitigate(h.attack * skillMul(H) * variance() * elemMul(H.weaponEl, E), enemyDefense(E)), crit, roll(es.blockPhys), critMul(H));
+        const dmg = finishHit(mitigate(h.attack * skillMul(H) * variance() * elemMul(H.weaponEl, E), enemyDefense(E)), crit, roll(es.blockPhys, E, "block"), critMul(H));
         E.hp = Math.max(0, E.hp - dmg);
         text = `${H.name} виринає з тіні за спиною «${E.name}»: ${dmg} шкоди${crit ? " (крит)" : ""}${leechTxt(leech(H, dmg))}`;
         if (E.hp > 0) {
@@ -1285,13 +1407,17 @@
       const sk = act.sk;
       const hit = [];
       if (sk.bleed) {
+        const free = [];                                   // хто встояв проти коренів (рятівний кидок, пункт 2) або має імунітет
         for (const T of targetE().filter(T => dist(target, T) <= sk.area)) {
-          T.rooted = Math.max(T.rooted, sk.root || 0);
+          if (sk.root) {
+            if (ccTry(H, T, 100, "root", false).ok) T.rooted = Math.max(T.rooted, ccLand(T, sk.root));
+            else free.push(`«${T.name}»`);
+          }
           T.bleed = { dmg: Math.max(1, Math.round(T.enemy.stats.hp * sk.bleed.pct / 100 * elemMul(skillEl(H, sk) || "dark", T))), turns: sk.bleed.turns };
           hit.push(`«${T.name}»`);
         }
         return { who: "hero", text: `${H.name} — «${sk.name}» (−${sk.mp} MP): кривавий ланцюг сковує ${hit.join(", ")} — ` +
-          `${sk.root} хід без руху, ${sk.bleed.pct}% здоров'я щоходу × ${sk.bleed.turns}`, crit: false };
+          `${sk.root} хід без руху, ${sk.bleed.pct}% здоров'я щоходу × ${sk.bleed.turns}` + (free.length ? `; не скуто: ${free.join(", ")}` : ""), crit: false };
       }
       if (sk.magDown) {
         const others = targetE().filter(T => T !== target).sort(() => Math.random() - 0.5).slice(0, sk.magDown.count - 1);
@@ -1307,6 +1433,7 @@
 
     function heroTurn(H) {
       H.turnNo++;
+      if (H.ccImmune > 0) H.ccImmune--;                    // імунітет до контролю після оглушення (пункт 2)
       if (H.stun > 0) {
         H.stun--;
         push({ who: "hero", text: `${H.name} ${H.g === "f" ? "застрягла" : "застряг"} у слизу й пропускає хід`, crit: false, sound: "squish" });
@@ -1326,6 +1453,7 @@
         }
         if (a.type === "skill" && a.sk.area === "revive" && !reviveTarget(H, a)) { H.qi++; continue; }   // оберіг уже на всіх
         if (a.type === "skill" && a.sk.blink && !blinkPlan(H, a)) { H.qi++; continue; }                  // нікого поруч — далі з черги
+        if (a.type === "skill" && a.sk.taunt && (AI.off || tauntOf(H) || !targetE().some(E => tauntable(E) && dist(E, H) <= AI.tauntNear))) { H.qi++; continue; }
         act = a;
         break;
       }
@@ -1378,6 +1506,7 @@
     // --- Хід ворога ---
     function enemyTurn(E, firstInRound) {
       if (E.asleep) return;
+      if (E.ccImmune > 0) E.ccImmune--;                    // імунітет до контролю після нього (пункт 2)
       if (E.stunned > 0) {
         E.stunned--;
         push({ who: "enemy", text: `«${E.name}» оглушений і пропускає хід`, crit: false });
@@ -1414,7 +1543,7 @@
       const rootedNow = E.rooted > 0;                    // «Зв'язані кров'ю»: цей хід без руху
       if (rootedNow) E.rooted--;
       E.turn++;
-      const inReach = () => nearestInReach(E, aliveH(), E.range);
+      const inReach = () => pickTarget(E);           // ціль за роллю (пункт 4)
       const hit = (H, ev) => {
         cur.target = H;
         push(ev);
@@ -1453,7 +1582,12 @@
           const H = inReach();
           if (H) {
             const ev = enemyMagicHit(E, H, sk.name, sk.mp, sk.mult || 1);
-            if (sk.kind === "stun" && H.hp > 0) { H.stun = 1; ev.text += `, ${H.name} ${H.g === "f" ? "застрягла" : "застряг"} у слизу й пропустить хід`; }
+            if (sk.kind === "stun" && H.hp > 0) {
+              // рятівний кидок героя (пункт 2): навчальний бос світу 1 — без кидка
+              const c = RPG.enemyWorld?.[E.id] === 0 ? { ok: !(H.ccImmune > 0) } : ccTry(E, H, 100, "skill:stun", false);
+              if (c.ok) { H.stun = ccLand(H, 1); ev.text += `, ${H.name} ${H.g === "f" ? "застрягла" : "застряг"} у слизу й пропустить хід`; }
+              else if (c.resisted) ev.text += `, але ${H.name} опирається оглушенню`;
+            }
             hit(H, ev);
             return;
           }
@@ -1471,9 +1605,9 @@
         return;
       }
       const sp = E.enemy.spell;
-      if (sp && E.mp >= sp.mp && Math.random() < (sp.chance ?? 0.4)) { hit(H, enemyMagicHit(E, H, sp.name, sp.mp, sp.mult)); return; }
+      if (sp && E.mp >= sp.mp && roll((sp.chance ?? 0.4) * 100, E, "spell")) { hit(H, enemyMagicHit(E, H, sp.name, sp.mp, sp.mult)); return; }
       const mv = E.move;
-      if (mv && Math.random() < (mv.chance || 0)) { hit(H, enemyPhysHit(E, H, mv.name, mv.mult)); return; }
+      if (mv && roll((mv.chance || 0) * 100, E, "move")) { hit(H, enemyPhysHit(E, H, mv.name, mv.mult)); return; }
       hit(H, enemyPhysHit(E, H, null, 1));
     }
 
@@ -1512,8 +1646,10 @@
         nowT = slot.t;
         const sleepers = opts.asleep ? foes.filter(x => x.asleep).map(x => [x, x.hp]) : null;
         cur.actor = u; cur.target = null;
+        const bossHp = u.side === "hero" ? foes.map(f => (f.enemy.boss && f.hp > 0 ? f.hp : null)) : null;   // правило босів (пункт 4)
         if (u.side === "hero") heroTurn(u);
         else enemyTurn(u, !acted.has(u));
+        if (bossHp) foes.forEach((f, i) => { const d = bossHp[i] == null ? 0 : bossHp[i] - Math.max(0, f.hp); if (d > 0) (f.dmgBy ||= new Map()).set(u, (f.dmgBy.get(u) || 0) + d); });
         const hitNow = cur.target;
         cur.actor = cur.target = null;
         acted.add(u);
@@ -1663,7 +1799,7 @@
 
   // Стихії героя для сторінки «Персонаж»: { weapon: стихія зброї | null, resist: { стихія: опір у % } }
   const heroElements = ms => ({ weapon: weaponElementOf(ms), resist: heroResists(ms) });
-  Object.assign(RPG, { heroElements, simulateBattle, simulatePartyBattle, createBattle, HERO_VISION, ENEMY_VISION, visionOf, rollEnemyGroup, enemyGroupCap, enemyGroupRange, roundSchedule, speedBand, SPEED_BANDS, BATTLE_START_DISTANCE: START_DISTANCE, BATTLE_MAX_TURNS: MAX_TURNS, BATTLE_MAX_ROUNDS: MAX_ROUNDS,
+  Object.assign(RPG, { heroElements, BATTLE_AI: AI, BATTLE_ACC: ACC, effDodge, BATTLE_CC: CC, ccMult, heroCcRes, simulateBattle, simulatePartyBattle, createBattle, HERO_VISION, ENEMY_VISION, visionOf, rollEnemyGroup, enemyGroupCap, enemyGroupRange, roundSchedule, speedBand, SPEED_BANDS, BATTLE_START_DISTANCE: START_DISTANCE, BATTLE_MAX_TURNS: MAX_TURNS, BATTLE_MAX_ROUNDS: MAX_ROUNDS,
     BATTLE_FIELD: FIELD, placeHeroes, placeFoes, placeFoesLocal, fieldPos, zoneCells, randomCorner, oppositeCorner,
     makeObstacles, hasSight, OBSTACLE_KINDS, placeFoesFree, cellDist, inHeroZone: inZone });
 })(window.RPG);

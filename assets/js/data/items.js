@@ -121,6 +121,7 @@ const STAT_NAMES = {
   attackSpeedPct: "Швидкість атаки (володіння), %",
   skillPct: "Сила навичок, %",
   dodge: "Ухилення, %",
+  accuracy: "Точність",
   hpRegen: "Відновлення HP за 1 с",
   mpRegen: "Відновлення MP за 1 с",
   str: "Сила",

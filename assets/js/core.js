@@ -24,6 +24,52 @@ window.RPG = window.RPG || {};
   };
   // Випадковий елемент масиву (спільне для rarity, monstergear, dungeon, party)
   RPG.pick = arr => arr[Math.floor(Math.random() * arr.length)];
+
+  // ---------- Псевдовипадковий шанс (план бойових механік, пункт 3; рішення користувача 2026-12-11) ----------
+  // Шанс стартує з C, після кожної невдачі росте ще на C, після успіху — знову C. Середній відсоток той самий,
+  // що номінальний, але без довгих серій: 50% — не більше 3 невдач поспіль, 25% — 11, 10% — 67.
+  // prdC(p) — C для номінального шансу p (0…1): бісекція, кеш із кроком 0,01%.
+  const PRD_CACHE = new Map();
+  // Середня частка успіхів при C: 1 / (середня кількість спроб до успіху)
+  function prdRate(c) {
+    let surv = 1, trials = 0;
+    for (let n = 1; surv > 1e-12; n++) { trials += surv; surv *= Math.max(0, 1 - n * c); }
+    return 1 / trials;
+  }
+  RPG.prdC = function (p) {
+    if (!(p > 0)) return 0;
+    if (p >= 1) return 1;
+    const key = Math.max(1, Math.round(p * 10000));
+    let c = PRD_CACHE.get(key);
+    if (c === undefined) {
+      const target = key / 10000;
+      let lo = 0, hi = target;
+      for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (prdRate(mid) > target) hi = mid; else lo = mid; }
+      c = (lo + hi) / 2;
+      PRD_CACHE.set(key, c);
+    }
+    return c;
+  };
+  // Кидок pct% (0…100). store — лічильники невдач (об'єкт), key — вид кидку; без store — звичайний незалежний кидок
+  RPG.prdRoll = function (pct, store, key, rnd = Math.random) {
+    if (!(pct > 0)) return false;
+    if (pct >= 100) return true;
+    if (!store) return rnd() * 100 < pct;
+    const p = pct / 100, c = RPG.prdC(p);
+    let was = Number(store[key]);
+    // Новий лічильник (новий ворог, перший бій героя, перший ключ) стартує з випадкової «фази» серії, а не з нуля:
+    // інакше перші кидки кожного бою мали б шанс C замість номінального (крит 30% → 11,9%) і середнє зсувалось би
+    if (store[key] === undefined) {
+      const u = rnd();
+      let surv = 1, cum = 0, k = 0;
+      for (; k < 100000; k++) { cum += p * surv; if (cum >= u) break; surv *= Math.max(0, 1 - (k + 1) * c); if (surv <= 0) break; }
+      was = k;
+    }
+    const n = (Number.isFinite(was) && was > 0 ? Math.floor(was) : 0) + 1;   // яка це спроба після останнього успіху (зіпсоване — як 0)
+    const ok = rnd() < Math.min(1, c * n);
+    store[key] = ok ? 0 : n;
+    return ok;
+  };
   // Число з пробілами між тисячами: 1 500 000 (спільне для логіки й екранів)
   RPG.fmtNum = n => Number(n).toLocaleString("uk-UA");
 
@@ -65,8 +111,8 @@ window.RPG = window.RPG || {};
   // ---------- Версія гри (головне меню, праворуч унизу) ----------
   // Піднімати при КОЖНОМУ оновленні гри: VERSION — третя цифра +1 (друга — кількість відкритих світів),
   // CACHE_VERSION — те саме число, що в sw.js → CACHE ("rpg-game-vN").
-  RPG.VERSION = "0.9.57";
-  RPG.CACHE_VERSION = 297;
+  RPG.VERSION = "0.9.58";
+  RPG.CACHE_VERSION = 298;
 
   RPG.LANGS = { uk: "Українська", en: "English" };
   // Мову вже обрав lang.js (він же підключив словник); тут — запасний шлях, якщо його на сторінці немає

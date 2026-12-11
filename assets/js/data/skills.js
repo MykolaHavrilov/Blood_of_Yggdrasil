@@ -51,6 +51,8 @@
 //   extra: [15, 12, 9] (для heal) — ще 3 випадкові союзники отримують ці % (+ ріст рівня навички)
 //   group: true (для passive) — бонус діє на всю групу в бою
 //   icon: "id"        — чий значок навички показувати, доки свого немає (assets/images/skills/<icon>.webp)
+//   taunt: true (buff) — «Провокація» (план бойових механік, пункт 4): поки діє, вороги ближнього бою й танки,
+//            що дістають до героя, б'ють лише його (battle.js → pickTarget); у черзі — лише коли такі вороги поруч
 //   ДРУГА ПРОФЕСІЯ ЖРЕЦЯ (Патріарх, Єпископ; battle.js). Час — у РАУНДАХ бою, не в ходах героя:
 //   cdRounds: [n, +за рівень] — перезарядка в раундах від застосування (Відродження 10 → 5, Піднесення 4)
 //   area: "group" (для buff) — посилення на всю групу (у лабіринті — на тих, з ким є ланцюжок обзору)
@@ -343,6 +345,9 @@
     knight_stand:  { cls: "knight", weapon: "sword", kind: "buff", name: "Непохитність", mp: 6, req: 3,
                      area: "near", turns: [4, 5],
                      effects: { defensePct: [25, 3], magicDefensePct: [10, 2] }, desc: "Лицар стає стіною — для себе й союзників поруч (до 1 клітини)." },
+    knight_taunt:  { cls: "knight", weapon: "sword", kind: "buff", name: "Провокація", mp: 5, req: 5, taunt: true, effects: {},
+                     turns: [2, 2], cdRounds: [4, 0], icon: "knight_stand",
+                     desc: "Лицар викликає ворогів на себе: 2 ходи вороги ближнього бою й танки, що дістають до нього, б'ють лише його. Перезарядка 4 ходи." },
     knight_armor:  { cls: "knight", weapon: null, kind: "passive", name: "Важка броня", req: 0,
                      effects: { defensePct: [5, 1.5] }, desc: "Більше захисту назавжди." },
     // Берсерк
@@ -413,6 +418,9 @@
                      mult: [1.5, 0.06], desc: "Меч, сповнений світла (сила магії, ближній бій)." },
     paladin_bless: { cls: "paladin", weapon: "sword", kind: "heal", name: "Благословення", mp: 9, req: 3,
                      healPct: [15, 2], area: "near", desc: "Світло лікує паладина й союзників поруч (до 1 клітини)." },
+    paladin_taunt: { cls: "paladin", weapon: "sword", kind: "buff", name: "Провокація", mp: 5, req: 5, taunt: true, effects: {},
+                     turns: [2, 2], cdRounds: [4, 0], icon: "knight_stand",
+                     desc: "Паладин викликає ворогів на себе: 2 ходи вороги ближнього бою й танки, що дістають до нього, б'ють лише його. Перезарядка 4 ходи." },
     paladin_faith: { cls: "paladin", weapon: null, kind: "passive", name: "Віра", req: 0,
                      group: true, effects: { magicDefensePct: [6, 1.5] }, desc: "Магічний захист назавжди — для всієї групи в бою." },
     // Жрець

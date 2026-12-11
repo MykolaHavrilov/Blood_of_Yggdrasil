@@ -201,9 +201,11 @@
     const tags = [ROLE_NAMES[e.role] || e.role, range ? "дальність атаки: " + range : "", e.undead ? "нежить" : "", e.humanoid ? "носить спорядження під силу групи" : "", e.boss ? "бос" : ""].filter(Boolean);
     frag.append(E("p", "chronicle-p", tags.join(" · ")));
     const st = [["Атака", s.attack], ["Магія", s.magic], ["Захист", s.defense], ["Маг. захист", s.magicDefense], ["Швидкість", s.speed],
-                ["Крит, %", s.crit], ["Ухилення, %", s.dodge], ["Блок фіз., %", s.blockPhys], ["Блок маг., %", s.blockMag]]
+                ["Крит, %", s.crit], ["Ухилення, %", s.dodge], ["Точність", s.accuracy], ["Блок фіз., %", s.blockPhys], ["Блок маг., %", s.blockMag]]
       .filter(([, v]) => v).map(([k, v]) => [k, RPG.ui.fmtNum(v)]);
     frag.append(table(["Характеристика", "Без спорядження"], st));
+    // Основні атрибути ворога (data/enemies.js → enemyAttrs): за рівнем, роллю і рангом; поки з них діє лише точність
+    if (e.attrs) frag.append(table(["Атрибут", "Очки"], Object.entries(e.attrs).map(([k, v]) => [RPG.ATTRS?.[k] || k, RPG.ui.fmtNum(v)])));
     const moves = [];
     const mv = RPG.enemyMove?.(e);
     if (mv) moves.push(`Прийом «${mv.name}» (×${mv.mult}, шанс ${Math.round(mv.chance * 100)}%)`);

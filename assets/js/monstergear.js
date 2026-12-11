@@ -252,6 +252,7 @@
       else add(direct, k, gear.stats[k]);
     }
     const fromAttrs = RPG.attrBonuses(attrs);
+    delete fromAttrs.accuracy;   // точність ворога — лише від власних атрибутів за рівнем (data/enemies.js), не від речей (рішення користувача 2026-12-11)
     // Відновлення за 1 с (1 раунд бою) — від атрибутів речей, як у героя (stats.js → attrBonuses, battle.js → кінець раунду)
     if (!(own.mp > 0)) { delete fromAttrs.mp; delete fromAttrs.mpRegen; }
     for (const k in fromAttrs) add(direct, k, fromAttrs[k]);

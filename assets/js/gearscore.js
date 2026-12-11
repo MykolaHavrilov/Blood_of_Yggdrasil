@@ -41,7 +41,7 @@
     str: "primary", agi: "primary", int: "primary", vit: "primary", spi: "primary",
     attack: "secondary", magic: "secondary", defense: "secondary",
     magicDefense: "secondary", hp: "secondary", mp: "secondary",
-    crit: "auxiliary", dodge: "auxiliary", speed: "auxiliary",
+    crit: "auxiliary", dodge: "auxiliary", accuracy: "auxiliary", speed: "auxiliary",
     blockPhys: "auxiliary", blockMag: "auxiliary",
     hpRegen: "auxiliary", mpRegen: "auxiliary", attackSpeedPct: "auxiliary", skillPct: "auxiliary", critDmg: "auxiliary",
     attackPct: "primary",     // «Атака й сила магії, %» артефактів (1% ≈ основна характеристика)

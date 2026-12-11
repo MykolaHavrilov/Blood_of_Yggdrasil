@@ -1303,7 +1303,7 @@
         const runeEco = RPG.teamRuneEco ? RPG.teamRuneEco(team) : { gold: 0, lootRarity: 0 };   // руни Феху й Даждьбог усієї групи
         for (const e of result.enemies) {
           const lootOrb = RPG.godsOrb(save);              // Сфера Богів: +10 пунктів до шансу кожного предмета (20% → 30%)
-          const loot = RPG.rollLoot(e.id, lootOrb ? lootOrb.lootPct / 100 : 0);
+          const loot = RPG.rollLoot(e.id, lootOrb ? lootOrb.lootPct / 100 : 0, save);
           for (const r of RPG.rollRunes?.(e.id, { champion: e.champion }) || []) loot.items.push({ id: r, qty: 1 });   // руни (data/runes.js → RUNE_DROP)
           if (RPG.ENEMIES[e.id]?.darkSoul) {           // Темна душа: зброя ламається, може лишитися жарина (dungeon.js → darkSoulReward)
             const ds = RPG.darkSoulReward(save);

@@ -290,6 +290,22 @@
     return { commons: 0, magic: 0, epic: 0, sinceLegendary: 0 };
   }
 
+  // Захист від невезіння для есенцій і ключів данжів (пункт 3 плану, рішення користувача 2026-12-11): псевдовипадковий
+  // шанс, як у бою (core.js → prdRoll) — середнє те саме, але без довгих серій (ключ 1%: у 95% випадків — не пізніше 195-го ворога).
+  // Лічильник невдач — окремий для кожного предмета (id), у сейві: save.lootLuck.drops = { ess_fire: 3, key_cave_secret: 41, … }.
+  // Напарник (вигляд сейву, memberIndex) пише в спільний сейв
+  function dropLuck(save) {
+    let root = save;
+    while (root && root.memberIndex) root = Object.getPrototypeOf(root);
+    if (!root) return null;
+    if (!root.lootLuck || typeof root.lootLuck !== "object" || Array.isArray(root.lootLuck)) root.lootLuck = newLuck();
+    const L = root.lootLuck;
+    if (!L.drops || typeof L.drops !== "object" || Array.isArray(L.drops)) L.drops = {};
+    return L.drops;
+  }
+  // Кидок шансу chance (0…1) для предмета id із захистом від невезіння; без save — звичайний кидок
+  const luckyDrop = (save, id, chance) => RPG.prdRoll(chance * 100, save ? dropLuck(save) : null, id);
+
   function weightedRarity() {
     const total = RARITY_ORDER.reduce((s, r) => s + DROP_WEIGHTS[r], 0);
     let x = Math.random() * total;
@@ -672,7 +688,7 @@
     ELEMENT_DROP, ELEMENT_ITEM_TYPES, canHaveElement, rollDropElement,
     lootFilter, isFilteredOut, lootFilterActive,
     RARITY_ORDER, RARITIES, DROP_WEIGHTS, LUCK, LEGEND_OVERCAP, CORE_KEYS,
-    refId, hasRarity, rarityOf, makeItem, rollRarity, newLuck,
+    refId, hasRarity, rarityOf, makeItem, rollRarity, newLuck, dropLuck, luckyDrop,
     itemStats, itemStatLines, itemName, itemFullName,
     SLOT_COUNT, SLOT_POWER_BY_LEVEL, slotPower, COMMON_SLOT_CHANCE, PCT_KEYS, TEMPER_SLOT_FLAT, TEMPER_SLOT_PCT, slotKind, usesSlots, isPctKey,
     TEMPER_MAX, TEMPER_STEP, TEMPER_TOTAL, TEMPER_MILESTONES, TEMPER_MILESTONE_PCT, TEMPER_MILESTONE_CAP, temperMilestonePct: milestonePct, temperMilestoneKeys, hitMilestone, slotPositions, capTemperRef, posTemperRef, retemperRef, temperLevel, temperPct, temperKeys, canTemper, itemIconRef, refSellPrice, runesSellPrice, normalizeRef, SOCKETS, rollSockets
