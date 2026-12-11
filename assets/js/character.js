@@ -131,9 +131,9 @@ function createNewSave(name, classId = DEFAULT_CLASS, gender = null) {
 // база професії + приріст за рівні + атрибути + екіпірування
 
 const STAT_KEYS = ["hp", "mp", "attack", "magic", "defense", "magicDefense", "speed",
-                   "crit", "dodge", "accuracy", "blockPhys", "blockMag", "hpRegen", "mpRegen", "attackSpeedPct", "skillPct", "critDmg", "attackPct",
+                   "crit", "dodge", "accuracy", "ccRes", "blockPhys", "blockMag", "hpRegen", "mpRegen", "attackSpeedPct", "skillPct", "critDmg", "attackPct",
                    "atkPct", "magicPct", "defensePct", "magicDefensePct", "hpPct", "hpRegenPct", "mpRegenPct"];
-const DECIMAL_KEYS = ["crit", "dodge", "blockPhys", "blockMag", "hpRegen", "mpRegen", "attackSpeedPct",
+const DECIMAL_KEYS = ["crit", "dodge", "ccRes", "blockPhys", "blockMag", "hpRegen", "mpRegen", "attackSpeedPct",
                       "atkPct", "magicPct", "defensePct", "magicDefensePct", "hpPct", "hpRegenPct", "mpRegenPct"];
 
 // trace — необов'язковий об'єкт: якщо передати {}, у нього запишеться, з чого склалась
@@ -283,6 +283,7 @@ function calcStats(save, trace = null) {
   change("crit", "Обмеження максимуму", v => Math.min(v, CAP.crit));
   change("dodge", "Обмеження максимуму", v => Math.min(v, CAP.dodge));
   change("accuracy", "Обмеження максимуму", v => Math.min(v, CAP.accuracy));
+  change("ccRes", "Обмеження максимуму", v => Math.min(v, CAP.ccRes));
   change("speed", "Обмеження максимуму", v => Math.min(v, speedCap(save)));
   change("critDmg", "Обмеження максимуму", v => Math.min(v, CAP.critDmg));
   change("blockPhys", "Обмеження максимуму", v => Math.min(v, CAP.block));

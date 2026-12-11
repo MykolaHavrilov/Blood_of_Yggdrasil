@@ -245,6 +245,9 @@ RPG.I18N.en = {
 "Сила навичок, %": "Skill Power, %",
 "Ухилення, %": "Dodge, %",
 "Точність": "Accuracy",
+"Стійкість до контролю, %": "Control resistance, %",
+"Вбивця": "Assassin",
+"Шанс, що оглушення, заморозка чи корені не ляжуть на героя. Діє разом з опором від Витривалості (оглушення, корені) і Духу (заморозка). Буває на броні й щиті. Межа — 50%.": "Chance that a stun, freeze or roots will not land on the hero. Works together with resistance from Vitality (stun, roots) and Spirit (freeze). Found on armor and shields. Cap: 50%.",
 "Провокація": "Taunt",
 "Лицар викликає ворогів на себе: 2 ходи вороги ближнього бою й танки, що дістають до нього, б'ють лише його. Перезарядка 4 ходи.": "The knight draws enemies onto himself: for 2 turns melee enemies and tanks that can reach him attack only him. Cooldown: 4 turns.",
 "Паладин викликає ворогів на себе: 2 ходи вороги ближнього бою й танки, що дістають до нього, б'ють лише його. Перезарядка 4 ходи.": "The paladin draws enemies onto himself: for 2 turns melee enemies and tanks that can reach him attack only him. Cooldown: 4 turns.",
@@ -10778,6 +10781,69 @@ RPG.I18N.en = {
 0,
 0,
 "» опирається кризі"
+],
+[
+", (.*?) (оглушений|оглушена) і пропустить хід",
+", $1 is stunned and will skip a turn",
+0,
+0,
+" і пропустить хід"
+],
+[
+", (.*?) (скутий|скута) кригою й пропустить хід",
+", $1 is frozen and will skip a turn",
+0,
+0,
+" кригою й пропустить хід"
+],
+[
+", але (.*?) опирається кризі",
+", but $1 resists the ice",
+0,
+0,
+" опирається кризі"
+],
+[
+"^(.*?) (оглушений|оглушена) і пропускає хід$",
+"$1 is stunned and skips a turn",
+1,
+0,
+" і пропускає хід"
+],
+[
+"^(.*?) (скутий|скута) кригою й пропускає хід$",
+"$1 is frozen and skips a turn",
+1,
+0,
+" кригою й пропускає хід"
+],
+[
+"^(.*?) відступає \\(до героя (.*?) кл\\.\\)$",
+"$1 backs away ($2 cells to the hero)",
+1,
+0,
+"відступає (до героя"
+],
+[
+"(.*?) відступає \\(до героя (.*?) кл\\.\\)",
+"$1 backs away ($2 cells to the hero)",
+0,
+0,
+"відступає (до героя"
+],
+[
+"^(.*?) крадеться до (.*?) \\((.*?) кл\\.\\)$",
+"$1 sneaks toward $2 ($3 cells)",
+1,
+0,
+" крадеться до "
+],
+[
+"(.*?) крадеться до (.*?) \\((.*?) кл\\.\\)",
+"$1 sneaks toward $2 ($3 cells)",
+0,
+0,
+" крадеться до "
 ],
 [
 ", «(.*?)» скутий кригою на 1 хід!",

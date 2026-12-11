@@ -27,7 +27,9 @@
 //         Зброя визначає дальність, як у героя: лук — 3, посох у чаклуна — 2 (або природна
 //         range, якщо вона більша), решта — 1; range ворога тоді не діє (monstergear.js)
 // spawnWeight — множник шансу зустрічі (1 — звичайно, 0.1 — у 10 разів рідше)
-// role — роль у бою: tank (танк), melee (дамагер ближній), ranged (дамагер дальній, фізичний), caster (маг), healer (хілер).
+// role — роль у бою: tank (танк), melee (дамагер ближній), ranged (дамагер дальній, фізичний), caster (маг), healer (хілер),
+//        assassin (вбивця, 11.12.2026: ближній, що йде в обхід до лікаря, мага чи дальника — battle.js → assassinPrey;
+//        характеристики — як у ближнього, атрибути — з більшою Спритністю, ухилення героя зрізає повністю).
 //        Хілер кожен 3-й свій хід лікує найпораненішого монстра групи (battle.js → enemyTurn, ENEMY_HEAL).
 //
 // ПЕРЕРАХУНОК ЗА РОЛЯМИ (листопад 2026, таблиця «Професії й монстри - перерахунок.xlsx»):
@@ -1209,7 +1211,7 @@ const ENEMIES = {
       range: 1, move: { name: "Дзеркальний удар", mult: 1.55, chance: 0.25 },
       verb: "б'є",
       level: 26,
-      role: "melee",
+      role: "assassin",
       stats: { hp: 3883, mp: 0, attack: 674, defense: 73, magicDefense: 86, crit: 25, dodge: 20 },
       exp: 2028,
       gold: [60, 114],
@@ -2289,7 +2291,7 @@ const ENEMIES = {
       range: 1, move: { name: "Палаючий кинджал", mult: 1.55, chance: 0.25 },
       verb: "ріже",
       level: 33,
-      role: "melee",
+      role: "assassin",
       stats: { hp: 6591, mp: 0, attack: 1184, defense: 113, magicDefense: 136, crit: 27, dodge: 22 },
       exp: 3267,
       gold: [76, 145],
@@ -2628,7 +2630,7 @@ const ENEMIES = {
       range: 1, move: { name: "Підлий удар", mult: 1.55, chance: 0.25 },
       verb: "штрикає",
       level: 36,
-      role: "melee",
+      role: "assassin",
       stats: { hp: 9041, mp: 0, attack: 1516, defense: 119, magicDefense: 143, crit: 27, dodge: 22 },
       exp: 3888,
       gold: [83, 158],
@@ -2671,7 +2673,7 @@ const ENEMIES = {
       range: 1, move: { name: "Удар у спину", mult: 1.55, chance: 0.25 },
       verb: "б'є кинджалом",
       level: 36,
-      role: "melee",
+      role: "assassin",
       stats: { hp: 8932, mp: 0, attack: 1536, defense: 119, magicDefense: 143, crit: 27, dodge: 22 },
       exp: 3888,
       gold: [83, 158],
@@ -4126,7 +4128,7 @@ const ENEMIES = {
       range: 1, move: { name: "Крижаний дотик", mult: 1.55, chance: 0.25 },
       verb: "морозить дотиком",
       level: 49,
-      role: "melee",
+      role: "assassin",
       stats: { hp: 16625, mp: 0, attack: 3001, defense: 190, magicDefense: 224, crit: 27, dodge: 22 },
       exp: 7203,
       gold: [113, 216],
@@ -6446,7 +6448,7 @@ const ENEMIES = {
   // Як у героя: по 1 очку кожного атрибута + 3 очки за рівень, розподілені за роллю; бос — ×1,5, чемпіон — ×1,25 (getEnemy).
   // Поки з атрибутів ворога діє лише точність: 100 + 0,3 × Спритність — лише власна, без прихованих речей (monstergear.js),
   // не більше STAT_CAP.accuracy. Звичайні вороги зрізають ухилення героя щонайбільше наполовину (battle.js → enemyCut);
-  // вищу точність і повне зрізання мають лише вбивці (роль assassin — окремим кроком плану, пункт 4).
+  // вищу точність і повне зрізання мають лише вбивці (роль assassin, 11.12.2026: тіньові й кинджальники з 3 світу).
   // Здоров'я, атака й захист ворогів — як і раніше, з таблиць і перерахунків вище.
   const ENEMY_ATTRS = {
     perLevel: 3, boss: 1.5, champion: 1.25,
@@ -6456,7 +6458,7 @@ const ENEMIES = {
       tank:   { str: 0.3, agi: 0.1, int: 0, vit: 0.5, spi: 0.1 },
       caster: { str: 0, agi: 0.1, int: 0.5, vit: 0.15, spi: 0.25 },
       healer: { str: 0, agi: 0.1, int: 0.3, vit: 0.2, spi: 0.4 },
-      assassin: { str: 0.2, agi: 0.6, int: 0, vit: 0.2, spi: 0 }   // поки немає таких ворогів
+      assassin: { str: 0.2, agi: 0.6, int: 0, vit: 0.2, spi: 0 }   // alf_reflection, van_burnt_cultist, svart_greedy_kobold, svart_shadow_assassin, musp_frost_shade
     }
   };
   function enemyAttrs(e, champion = false) {

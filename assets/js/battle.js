@@ -99,7 +99,7 @@
   const HERO_VISION = { warrior: 3, knight: 3, berserker: 3, paladin: 3, shaman: 3, peasant: 3,
                         mage_fire: 4, mage_water: 4, mage_wind: 4, mage_earth: 4, priest: 4,
                         hunter: 5, rogue: 5, monk: 5 };
-  const ENEMY_VISION = { melee: 3, tank: 3, caster: 4, healer: 4, ranged: 5 };
+  const ENEMY_VISION = { melee: 3, tank: 3, caster: 4, healer: 4, ranged: 5, assassin: 5 };
   const visionOf = u => (u.side === "hero" ? HERO_VISION[u.classId] ?? HERO_VISION[RPG.classBase?.(u.classId)] ?? 3   // друга професія — як перша
     : ENEMY_VISION[u.enemy?.role] ?? 3);
 
@@ -337,7 +337,7 @@
     if (ACC.off || !(d > 0)) return d;
     return Math.max(Math.min(d, A.minDodge), d - Math.max(0, (accuracy ?? A.base) - A.base), d * (1 - maxCut));
   }
-  const enemyCut = E => ((RPG.ACCURACY?.fullCutRoles || []).includes(E.enemy?.role) ? 1 : RPG.ACCURACY?.enemyMaxCut ?? 0.5);
+  const enemyCut = E => (!AI.assassinOff && (RPG.ACCURACY?.fullCutRoles || []).includes(E.enemy?.role) ? 1 : RPG.ACCURACY?.enemyMaxCut ?? 0.5);
 
   // ---------- Вибір цілі ворогами за роллю (план бойових механік, пункт 4; рішення користувача 2026-12-11) ----------
   // Кандидати — герої, до яких ворог дістає зараз. Порядок вибору (createBattle → pickTarget):
@@ -346,33 +346,51 @@
   //  3) бос — героя, що завдав йому найбільше шкоди за бій;
   //  4) за роллю: танк і хілер — найближчий; ближній — найближчий, за рівної відстані — з найменшим HP;
   //     дальній — з найменшою часткою HP; маг — з найменшим магічним захистом (обидва — серед тих, кого бачить і дістає).
-  // AI.off = true — як до пункту 4 (усі б'ють найближчого): для порівнянь у симуляції
-  const AI = { off: false, stickTurns: 2, tauntRoles: ["melee", "tank"], tauntNear: 2 };
+  //  5) вбивця (роль assassin: тіньові й кинджальники з 3 світу) — сам, без кандидатів «у досяжності»: лікар, маг чи дальник
+  //     (герой з дальністю атаки ≥ 2 або головною роллю «хілер») з найменшим HP; немає таких — будь-хто з найменшим HP.
+  //     Іде до нього в обхід переднього ряду (журнал: «крадеться до …»); провокація на вбивць не діє (лише tauntRoles).
+  // AI.off = true — як до пункту 4 (усі б'ють найближчого); AI.assassinOff — вбивці як звичайні ближні: для порівнянь у симуляції
+  const AI = { off: false, assassinOff: false, stickTurns: 2, tauntRoles: ["melee", "tank"], tauntNear: 2 };
+
+  // ---------- Контроль звичайних ворогів (решта етапу 1; рішення користувача 2026-12-11) ----------
+  // З 4 світу (Ванагейм) танк після влучного удару оглушує героя, маг — сковує кригою: шанс chance% за атаку, на turns хід,
+  // через рятівний кидок героя (оглушення — Витривалість, крига — Дух, обидва — стійкість до контролю з речей).
+  // Боси — своїми навичками, не цим. FOE_CC.off = true — як раніше (для порівнянь у симуляції)
+  const FOE_CC = { off: false, fromWorld: 4, chance: 15, turns: 1, roles: { tank: "stun", caster: "freeze" } };
+
+  // ---------- Дальники й маги ворогів тримають відстань (решта етапу 1; рішення користувача 2026-12-11) ----------
+  // Звичайний ворог ролі ranged / caster з дальністю ≥ 2: якщо на сусідній клітинці герой, відступає до steps клітинок —
+  // туди, де поруч немає жодного героя, а хтось із героїв ще досяжний; цього ходу не б'є. Не частіше ніж раз на every своїх ходів.
+  // Боси й скуті коренями не відступають. KITE.off = true — як раніше
+  const KITE = { off: false, roles: ["ranged", "caster"], every: 3, steps: 2 };   // every: 2 — забагато легшало (замір 11.12.2026)
 
   // ---------- Рятівний кидок від контролю (план бойових механік, пункт 2; рішення користувача 2026-12-11) ----------
   // Контроль: оглушення (руна Турісаз, навички босів kind: "stun") і корені («Зв'язані кров'ю») — фізичний;
   // заморозка (навички з freeze, руна Іса) — магічний. Шанс = базовий × min(1, 2S / (S + R)):
   //   S — рівень того, хто накладає; R — рівень цілі × ранг (бос ×2, чемпіон ×1,5) × (1 + опір героя);
-  //   опір героя — Витривалість (фізичний) чи Дух (магічний) / (20 × рівень героя), не більше 1.
+  //   опір героя — Витривалість (фізичний) чи Дух (магічний) / (20 × рівень героя), не більше 1;
+  //   стійкість до контролю з речей (слот броні й щита, до 50%) — ще × (1 − стійкість), для будь-якого контролю.
   // Звичайний ворог свого рівня — базовий шанс, бос — 2/3 базового; герой без опору від боса — як зараз (100%).
   // На босах контроль на 1 хід коротший (мінімум 1). Після контролю — імунітет до будь-якого контролю:
   // ще 1 власний хід (боси — 2). «Липкі кайдани» Короля слайма (світ 1) — навчання: оглушують завжди.
-  const CC = { bossRank: 2, champRank: 1.5, attrPerLevel: 20, attrMax: 1, immune: 1, immuneBoss: 2 };
+  const CC = { bossRank: 2, champRank: 1.5, attrPerLevel: 20, attrMax: 1, immune: 1, immuneBoss: 2, gearOff: false };
   const unitLevel = U => Math.max(1, (U.side === "hero" ? U.ms?.character?.level : U.enemy?.level) || 1);
   const unitRank = U => (U.side === "hero" ? 1 : U.enemy.boss ? CC.bossRank : U.champion ? CC.champRank : 1);
   const isBoss = U => U.side === "enemy" && !!U.enemy.boss;
-  function heroCcRes(ms) {
+  // base — готові характеристики героя (RPG.calcStats): з них стійкість до контролю з речей (ccRes, %, уже з межею)
+  function heroCcRes(ms, base) {
     const a = RPG.totalAttrs ? RPG.totalAttrs(ms) : {};
     const lvl = Math.max(1, ms.character?.level || 1);
     const r = v => Math.min(CC.attrMax, Math.max(0, (v || 0) / (CC.attrPerLevel * lvl)));
-    return { phys: r(a.vit), mag: r(a.spi) };
+    return { phys: r(a.vit), mag: r(a.spi), gear: Math.min(1, Math.max(0, (base?.ccRes || 0) / 100)) };
   }
   // Множник шансу: srcLevel — рівень того, хто накладає; рівень цілі × ранг × (1 + опір). Експортується для тестів і підказок
   const ccMult = (srcLevel, targetLevel, rank = 1, res = 0) => {
     const S = Math.max(1, srcLevel || 1), R = Math.max(1, targetLevel || 1) * rank * (1 + Math.max(0, res || 0));
     return Math.min(1, 2 * S / (S + R));
   };
-  const ccFactor = (src, T, magic) => ccMult(unitLevel(src), unitLevel(T), unitRank(T), T.ccRes ? T.ccRes[magic ? "mag" : "phys"] : 0);
+  const ccFactor = (src, T, magic) => ccMult(unitLevel(src), unitLevel(T), unitRank(T), T.ccRes ? T.ccRes[magic ? "mag" : "phys"] : 0)
+    * (1 - (CC.gearOff ? 0 : T.ccRes?.gear || 0));
   // Чи ляже контроль: base — шанс у % (кидок src, вид kind), далі рятівний кидок цілі T.
   // { ok } — ліг; { resisted } — базовий кидок вдався, але ціль встояла (журнал: «опирається»); імунітет — тихо
   // CC.off = true — як до пункту 2 (лише базовий кидок, без імунітету й скорочення на босах): для порівнянь у симуляції
@@ -391,6 +409,21 @@
     return d;
   }
 
+  // Контроль звичайного ворога (FOE_CC вище) після його атаки ev по героєві H: дописує в журнал, ставить H.stun
+  function foeCc(E, H, ev) {
+    const kind = FOE_CC.roles[E.enemy.role];
+    if (FOE_CC.off || !kind || E.enemy.boss || ev.sound === "miss" || H.hp <= 0 || H.stun > 0) return ev;
+    if ((RPG.enemyWorld?.[E.id] ?? 0) + 1 < FOE_CC.fromWorld) return ev;
+    const magic = kind === "freeze", f = H.g === "f";
+    const c = ccTry(E, H, FOE_CC.chance, magic ? "foe:freeze" : "foe:stun", magic);
+    if (c.ok) {
+      H.stun = ccLand(H, FOE_CC.turns);
+      H.stunText = magic ? (f ? "скута кригою" : "скутий кригою") : (f ? "оглушена" : "оглушений");
+      ev.text += `, ${H.name} ${H.stunText} ${magic ? "й" : "і"} пропустить хід`;
+    } else if (c.resisted) ev.text += `, але ${H.name} опирається ${magic ? "кризі" : "оглушенню"}`;
+    return ev;
+  }
+
   function heroWeapon(save) {
     const ref = save.equipment.mainHand;
     const item = RPG.ITEMS[RPG.refId(ref)];
@@ -402,10 +435,11 @@
   function makeHero(ms) {
     const queue = (ms.battleQueue || []).filter(Boolean).slice(0, RPG.QUEUE_SIZE || 6);
     if (!queue.length) queue.push("attack");
+    const base = RPG.calcStats(ms);
     return {
       side: "hero", ms, name: ms.character.name, classId: ms.character.classId,
       g: RPG.heroGender ? RPG.heroGender(ms) : "m",      // стать — для тексту журналу бою
-      base: RPG.calcStats(ms), weapon: heroWeapon(ms),
+      base, weapon: heroWeapon(ms),
       speedCap: RPG.speedCap ? RPG.speedCap(ms) : RPG.STAT_CAP.speed,   // межа швидкості: 250 / 350 / 450 (character.js)
       skillLevels: { ...(ms.character.skills || {}) }, queue, qi: 0,
       hp: Math.floor(ms.character.hp), mp: Math.floor(ms.character.mp), buffs: {}, stun: 0,
@@ -418,7 +452,7 @@
       rb: runeB(ms),                                     // бойові ефекти рун (data/runes.js → runeTotals().battle)
       weaponEl: weaponElementOf(ms),                     // стихія зброї (ref.el) — для фізичних ударів і «Іскри»
       resist: heroResists(ms),                           // опір стихіям у % (броня й щит зі стихією) — захист від ударів ворогів стихій
-      ccRes: heroCcRes(ms),                              // опір контролю від Витривалості й Духу (рятівний кидок, пункт 2)
+      ccRes: heroCcRes(ms, base),                        // опір контролю: Витривалість, Дух і стійкість з речей (рятівний кидок, пункт 2)
       pos: { r: 1, c: 2 }
     };
   }
@@ -1052,6 +1086,47 @@
     // Ціль ворога E за роллю (див. AI вище); null — ні до кого не дістає
     const tauntOf = T => Object.values(T.buffs || {}).some(b => b.taunt);
     const tauntable = E => AI.tauntRoles.includes(E.enemy.role || "melee");
+    // Вбивця (AI вище, п. 5): задній ряд — герой з дальністю атаки ≥ 2 або головною роллю «хілер»
+    const isAssassin = E => !AI.off && !AI.assassinOff && E.enemy.role === "assassin";
+    // дальність героя з магічною дією: лук — 3, посох — 2, решта — 1 (rangeOf); хілер — за головною роллю професії (data/classes.js)
+    const backLine = T => rangeOf({ type: "skill", sk: { magic: true } }, T) >= 2 || (RPG.classRoles?.(T.classId) || [])[0] === "healer";
+    function assassinPrey(E) {
+      const hs = aliveH();
+      if (!hs.length) return null;
+      if (E.aiT && hs.includes(E.aiT) && E.turn - (E.aiTurn || 0) < AI.stickTurns) return E.aiT;
+      const back = hs.filter(backLine);
+      const T = (back.length ? back : hs).sort((a, b) => a.hp - b.hp || dist(E, a) - dist(E, b))[0];
+      if (E.aiT !== T) { E.aiT = T; E.aiTurn = E.turn; }
+      return T;
+    }
+    // Відступ дальника чи мага (KITE вище). Повертає нову відстань до найближчого героя або null (не відступав)
+    function kiteStep(E) {
+      if (KITE.off || E.enemy.boss || !KITE.roles.includes(E.enemy.role) || (E.range || 1) < 2) return null;
+      if (E.turn - (E.kiteTurn ?? -99) < KITE.every) return null;
+      const hs = aliveH();
+      const near = p => Math.min(...hs.map(T => cellDist(p, T.pos)));
+      if (!hs.length || near(E.pos) > 1) return null;
+      const busy = new Set(bodies().filter(x => x !== E).map(x => keyOf(x.pos)));
+      const seen = new Set([keyOf(E.pos)]);
+      let layer = [E.pos], best = null, bestD = 1;
+      for (let s = 0; s < KITE.steps; s++) {
+        const next = [];
+        for (const p of layer) for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+          if (!dr && !dc) continue;
+          const q = { r: p.r + dr, c: p.c + dc }, k = keyOf(q);
+          if (!inField(q) || seen.has(k) || walls.has(k) || busy.has(k)) continue;
+          seen.add(k);
+          next.push(q);
+          const d = near(q);
+          if (d > bestD && hs.some(T => canHitFrom(q, T, E.range))) { best = q; bestD = d; }
+        }
+        layer = next;
+      }
+      if (!best) return null;
+      E.pos = { r: best.r, c: best.c };
+      E.kiteTurn = E.turn;
+      return bestD;
+    }
     function pickTarget(E) {
       if (AI.off) return nearestInReach(E, aliveH(), E.range);
       const cand = aliveH().filter(T => canHitFrom(E.pos, T, E.range));
@@ -1436,7 +1511,10 @@
       if (H.ccImmune > 0) H.ccImmune--;                    // імунітет до контролю після оглушення (пункт 2)
       if (H.stun > 0) {
         H.stun--;
-        push({ who: "hero", text: `${H.name} ${H.g === "f" ? "застрягла" : "застряг"} у слизу й пропускає хід`, crit: false, sound: "squish" });
+        const why = H.stunText;                          // контроль звичайного ворога (foeCc); без нього — слиз Короля слайма
+        if (!H.stun) H.stunText = null;
+        if (why) push({ who: "hero", text: `${H.name} ${why} ${why.endsWith("кригою") ? "й" : "і"} пропускає хід`, crit: false });
+        else push({ who: "hero", text: `${H.name} ${H.g === "f" ? "застрягла" : "застряг"} у слизу й пропускає хід`, crit: false, sound: "squish" });
         return;
       }
       heroAct(H);
@@ -1585,7 +1663,7 @@
             if (sk.kind === "stun" && H.hp > 0) {
               // рятівний кидок героя (пункт 2): навчальний бос світу 1 — без кидка
               const c = RPG.enemyWorld?.[E.id] === 0 ? { ok: !(H.ccImmune > 0) } : ccTry(E, H, 100, "skill:stun", false);
-              if (c.ok) { H.stun = ccLand(H, 1); ev.text += `, ${H.name} ${H.g === "f" ? "застрягла" : "застряг"} у слизу й пропустить хід`; }
+              if (c.ok) { H.stun = ccLand(H, 1); H.stunText = null; ev.text += `, ${H.name} ${H.g === "f" ? "застрягла" : "застряг"} у слизу й пропустить хід`; }
               else if (c.resisted) ev.text += `, але ${H.name} опирається оглушенню`;
             }
             hit(H, ev);
@@ -1594,7 +1672,22 @@
         }
       }
 
-      const H = inReach();
+      // Дальник чи маг поруч із героєм — відступає (KITE)
+      if (!rootedNow) {
+        const d = kiteStep(E);
+        if (d !== null) { push({ who: "enemy", move: true, text: `${E.name} відступає (до героя ${d} кл.)`, crit: false }); return; }
+      }
+      // Вбивця: своя ціль (лікар / маг / дальник з найменшим HP), іде до неї в обхід
+      let H = null;
+      if (isAssassin(E)) {
+        const T = assassinPrey(E);
+        if (T && canHitFrom(E.pos, T, E.range || 1)) H = T;
+        else if (T && !rootedNow) {
+          const d = moveToward(E, [T], E.range || 1);
+          if (d !== null) { push({ who: "enemy", move: true, text: `${E.name} крадеться до ${T.name} (${d} кл.)`, crit: false }); return; }
+        }
+      }
+      if (!H) H = inReach();
       if (!H && rootedNow) {
         push({ who: "enemy", text: `«${E.name}» скутий кривавим ланцюгом і не може зрушити з місця`, crit: false });
         return;
@@ -1605,10 +1698,10 @@
         return;
       }
       const sp = E.enemy.spell;
-      if (sp && E.mp >= sp.mp && roll((sp.chance ?? 0.4) * 100, E, "spell")) { hit(H, enemyMagicHit(E, H, sp.name, sp.mp, sp.mult)); return; }
+      if (sp && E.mp >= sp.mp && roll((sp.chance ?? 0.4) * 100, E, "spell")) { hit(H, foeCc(E, H, enemyMagicHit(E, H, sp.name, sp.mp, sp.mult))); return; }
       const mv = E.move;
-      if (mv && roll((mv.chance || 0) * 100, E, "move")) { hit(H, enemyPhysHit(E, H, mv.name, mv.mult)); return; }
-      hit(H, enemyPhysHit(E, H, null, 1));
+      if (mv && roll((mv.chance || 0) * 100, E, "move")) { hit(H, foeCc(E, H, enemyPhysHit(E, H, mv.name, mv.mult))); return; }
+      hit(H, foeCc(E, H, enemyPhysHit(E, H, null, 1)));
     }
 
     let round = 0;
@@ -1799,7 +1892,7 @@
 
   // Стихії героя для сторінки «Персонаж»: { weapon: стихія зброї | null, resist: { стихія: опір у % } }
   const heroElements = ms => ({ weapon: weaponElementOf(ms), resist: heroResists(ms) });
-  Object.assign(RPG, { heroElements, BATTLE_AI: AI, BATTLE_ACC: ACC, effDodge, BATTLE_CC: CC, ccMult, heroCcRes, simulateBattle, simulatePartyBattle, createBattle, HERO_VISION, ENEMY_VISION, visionOf, rollEnemyGroup, enemyGroupCap, enemyGroupRange, roundSchedule, speedBand, SPEED_BANDS, BATTLE_START_DISTANCE: START_DISTANCE, BATTLE_MAX_TURNS: MAX_TURNS, BATTLE_MAX_ROUNDS: MAX_ROUNDS,
+  Object.assign(RPG, { heroElements, BATTLE_AI: AI, BATTLE_FOE_CC: FOE_CC, BATTLE_KITE: KITE, BATTLE_ACC: ACC, effDodge, BATTLE_CC: CC, ccMult, heroCcRes, simulateBattle, simulatePartyBattle, createBattle, HERO_VISION, ENEMY_VISION, visionOf, rollEnemyGroup, enemyGroupCap, enemyGroupRange, roundSchedule, speedBand, SPEED_BANDS, BATTLE_START_DISTANCE: START_DISTANCE, BATTLE_MAX_TURNS: MAX_TURNS, BATTLE_MAX_ROUNDS: MAX_ROUNDS,
     BATTLE_FIELD: FIELD, placeHeroes, placeFoes, placeFoesLocal, fieldPos, zoneCells, randomCorner, oppositeCorner,
     makeObstacles, hasSight, OBSTACLE_KINDS, placeFoesFree, cellDist, inHeroZone: inZone });
 })(window.RPG);

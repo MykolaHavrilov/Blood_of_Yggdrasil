@@ -32,7 +32,7 @@
   const WORLD_NAMES = ["Гардарика", "Темний ліс", "Альвгейм", "Ванагейм", "Свартальвгейм", "Йотунгейм", "Муспельгейм", "Асгард", "Ніфльгейм і Хельгейм"];
   const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"];
   const REGION_WORLD = { start: 1, city: 1, dark: 2, alf: 3, van: 4, svartgard: 5, svart: 5, jot: 6, musp: 7, asg: 8, nifl: 9 };
-  const ROLE_NAMES = { tank: "Танк", melee: "Дамагер ближнього бою", ranged: "Дамагер дальнього бою", caster: "Маг", healer: "Хілер" };
+  const ROLE_NAMES = { tank: "Танк", melee: "Дамагер ближнього бою", ranged: "Дамагер дальнього бою", caster: "Маг", healer: "Хілер", assassin: "Вбивця" };
 
   const worldOfRegion = r => RPG.worldOfRegion?.(r)?.n || REGION_WORLD[r] || 1;
   const worldName = n => RPG.WORLDS?.[n - 1]?.name || WORLD_NAMES[n - 1] || String(n);
