@@ -360,8 +360,8 @@
   //   • бій зони — коли герой заходить у неї або дальник (лук — 3, посох — 2) бачить сплячого в межах дальності й стріляє;
   //     у бою — стрілець і герої в зоні; інші йдуть до бою (до 4 клітинок за раунд) і вступають, щойно зайдуть у зону
   //     чи побачать прокинутого ворога; якщо всі в бою полягли — у бій кидаються решта живих;
-  //   • загиблі лишаються, живі йдуть далі; кінець — кімнату Б зачищено або загинули всі (зокрема від Хелли).
-  // Повертає { win, hel, reason, parts, heroes: [{ hp, mp, dead, pos }], defeated: [{ id, champion, name, exp }], battles, ticks }
+  //   • загиблі лишаються, живі йдуть далі; кінець — кімнату Б зачищено або загинули всі (зокрема на технічній межі раундів — battle.js → MAX_ROUNDS).
+  // Повертає { win, stall, reason, parts, heroes: [{ hp, mp, dead, pos }], defeated: [{ id, champion, name, exp }], battles, ticks }
   //   parts — по черзі: { type: "move", frames: [[{ r, c } | null для кожного героя], …] },
   //                     { type: "battle", no, zone, why: "enter" | "shot", shooter, heroIdx, result } (result — як simulatePartyBattle),
   //                     { type: "spawn", zone, specs, pos } — вороги зони з'явилися (сплячі),
@@ -491,7 +491,7 @@
     const rest = opts.dungeon ? 0 : (opts.rest ?? (opts.locationId ? mazeRest(opts.locationId) : 0));
     const zones = {};              // зона → { specs, pos, cleared }
     const parts = [], defeated = [];
-    let frames = null, battleNo = 0, ticks = 0, hel = false, win = false, reason = "";
+    let frames = null, battleNo = 0, ticks = 0, stall = false, win = false, reason = "";
     const frame = () => {
       if (!frames) { frames = []; parts.push({ type: "move", frames }); }
       frames.push(H.map(h => (h.dead ? null : { ...h.pos })));
@@ -599,7 +599,7 @@
         if (r.heroes[k].martyrUsed) h.martyrUsed = true;
         if (last) h.pos = { ...last.heroes[k].pos };
       });
-      if (r.hel) hel = true;
+      if (r.stall) stall = true;
       if (r.win) { Z.cleared = true; defeated.push(...r.enemies.map(e => ({ id: e.id, champion: e.champion, name: e.name, exp: e.exp }))); }
       parts.push({ type: "battle", no: ++battleNo, zone: z, why, specs: Z.specs, shooter: shooter ? shooter.i : null, heroIdx: liveH.map(h => h.i), result: r });
       const rested = r.win && alive().length && rest > 0 && z !== "Б" ? restAfter() : null;
@@ -618,7 +618,7 @@
       const t = trigger();
       if (t) {
         const r = fight(t);
-        if (!alive().length) { reason = r.hel ? "hel" : "wiped"; break; }
+        if (!alive().length) { reason = r.stall ? "stall" : "wiped"; break; }
         if (t.z === "Б" && r.win) { win = true; reason = "cleared"; break; }
         continue;
       }
@@ -642,7 +642,7 @@
       if (stuck > 20) { reason = "stuck"; break; }
     }
     if (!reason) reason = "ticks";
-    return { win, hel, reason, parts, defeated, battles: battleNo, ticks,
+    return { win, stall, reason, parts, defeated, battles: battleNo, ticks,
       heroes: H.map(h => ({ hp: h.hp, mp: h.mp, dead: h.dead, pos: { ...h.pos } })) };
   }
 

@@ -198,7 +198,7 @@
   const COMMON_SLOT_CHANCE = 0.45;
   const MAIN_FLAT = ["attack", "magic", "defense", "magicDefense", "hp", "mp"];
   // Відсоткові характеристики (у підказці — зі знаком %; гартування — +0,5 за рівень)
-  const PCT_KEYS = ["crit", "dodge", "ccRes", "blockPhys", "blockMag", "skillPct", "critDmg", "attackPct",
+  const PCT_KEYS = ["crit", "dodge", "ccRes", "critRes", "blockPhys", "blockMag", "skillPct", "critDmg", "attackPct",
                     "atkPct", "magicPct", "defensePct", "magicDefensePct", "hpPct", "hpRegenPct", "mpRegenPct"];
   // Гартування до +25 (v0.9.24): слот 1 — +4% (число) або +0,4 (відсоток) за рівень понад звичайне гартування (на +25 — +100% / +10)
   const TEMPER_SLOT_FLAT = 4;     // слот 1, число: +4% за рівень гартування (понад звичайне гартування)
@@ -650,6 +650,7 @@
     if (hasRarity(ref.id)) {
       if (!RARITIES[ref.r]) ref.r = "common";
       if (RPG.ITEMS[ref.id].rarityFixed) { ref.r = RPG.ITEMS[ref.id].rarityFixed; ref.sockets = 0; delete ref.runes; }
+      if (RPG.ITEMS[ref.id].type === "artifact" && ref.aff?.critRes == null && RPG.rollArtifactCritRes) (ref.aff ||= {}).critRes = RPG.rollArtifactCritRes(ref.id);
       ref.qty = 1;
       if (typeof ref.sockets !== "number") rollSockets(ref);          // речі зі старих сейвів — один розіграш
       else if (ref.sockets > 0) {

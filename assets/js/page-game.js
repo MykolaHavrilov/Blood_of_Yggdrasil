@@ -1134,7 +1134,7 @@
       const paid = run.win ? battles.filter(p => p.result.win && (!dun || p.zone === "Б")) : [];
       // Зведений результат для нагород (як від simulatePartyBattle): локація — усі зони разом, данж — кімната Б
       const result = {
-        win: run.win, hel: run.hel, heroes: run.heroes, rounds: last ? last.result.rounds : 0,
+        win: run.win, stall: run.stall, heroes: run.heroes, rounds: last ? last.result.rounds : 0,
         enemies: paid.flatMap(p => p.result.enemies), events: last ? last.events : [],
         enemyIds: run.win ? battles.flatMap(p => p.result.enemyIds || []) : (last?.result.enemyIds || [])
       };
@@ -1422,7 +1422,7 @@
         if (keys.got) { summary.push(`${keys.name} ×${keys.got} — у кишеню для ключів!`); got[keys.name] = (got[keys.name] || 0) + keys.got; }
         if (keys.full) summary.push(`Кишеня для ключів: ${keys.name} — уже ${RPG.KEY_MAX}/${RPG.KEY_MAX}, нові не випадають, поки не використаєте хоча б один.`);
       } else {
-        // Уся група загинула (зокрема від Хелли після ліміту раундів — battle.js → MAX_ROUNDS): штраф кожному, відродження в Храмі
+        // Уся група загинула (зокрема на технічній межі раундів — battle.js → MAX_ROUNDS): штраф кожному, відродження в Храмі
         deaths = team.map(ms => ({ ms, d: RPG.applyDeath(ms, result.enemyIds) }));
         RPG.pray(save);   // ті, хто поліг раніше, теж прокидаються в Храмі
       }
@@ -1482,7 +1482,7 @@
           `${group ? ms.character.name + ": " : ""}штраф досвіду −${d.expPct}% (${fmtNum(d.expLost)} EXP)` +
           (d.levelDown ? `, рівень знижено до ${d.newLevel}${d.pointsLost ? ` (−${d.pointsLost} очок атрибутів)` : ""}` : "") +
           (d.lostItems.length ? `, втрачено: ${d.lostItems.map(ref => RPG.itemFullName(ref)).join(", ")}` : ""));
-        if (result.hel) lines.unshift(`Бій тривав ${RPG.BATTLE_MAX_ROUNDS} раундів — Хелла своїми чарами допомогла вбити героїв.`);
+        if (result.stall) lines.unshift(`Бій тривав ${RPG.BATTLE_MAX_ROUNDS} раундів — ніхто не здолав іншого, виснажені герої гинуть.`);
         if (dun) lines.push("Данж провалено: ворота зачинилися, ключ використано.");
         lines.push(`${group ? "Уся група відродилася" : "Ви відродилися"} ${RPG.respawnPlace(save).where} з ${Math.round(RPG.RESPAWN_HP_PCT * 100)}% здоров'я і без мани.`);
         outcome = { title: group ? "Група загинула" : "Загибель", lines, state: "lose" };

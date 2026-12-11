@@ -6472,6 +6472,29 @@ const ENEMIES = {
     (RPG.ACCURACY?.base ?? 100) + attrs.agi * (RPG.ACCURACY?.perAgi ?? 0.3)));
   for (const e of Object.values(ENEMIES)) { e.attrs = enemyAttrs(e); e.stats.accuracy = enemyAccuracy(e.attrs); }
 
+  // ---------- СТІЙКІСТЬ ДО КРИТУ ВОРОГІВ (11.12.2026, план бойових механік, пункт 7; рішення користувача) ----------
+  // На стільки відсотків слабшає сила криту героя по ворогу (battle.js → critMul), не нижче звичайного удару.
+  // Бос — 30, танк і чемпіон — по 15 (чемпіон-танк — 15, береться більше, не сума); решта — без неї. Від прихованих речей — ні.
+  const ENEMY_CRIT_RES = { boss: 30, tank: 15, champion: 15 };
+  const enemyCritRes = (e, champion = false) => Math.max(e.boss ? ENEMY_CRIT_RES.boss : 0, e.role === "tank" ? ENEMY_CRIT_RES.tank : 0,
+    champion ? ENEMY_CRIT_RES.champion : 0);
+  for (const e of Object.values(ENEMIES)) { const v = enemyCritRes(e); if (v) e.stats.critRes = v; }
+
+  // ---------- Фази босів (план бойових механік, пункт 5; рішення користувача 2026-12-11) ----------
+  // Пороги здоров'я, %, на яких бос переходить у нову фазу (battle.js → BOSS: +15% атаки й магії за перехід, навички частіше).
+  // Боси брам світів (data/worlds.js → gate.boss) і остання форма Хелли — 3 переходи, решта босів (данжі, Темні душі) — 1.
+  // Навчальний Король слайм (світ 1) — без фаз. Свої пороги — поле phases у даних боса
+  const BOSS_PHASES = { normal: [50], gate: [75, 50, 25] };
+  const PHASE_GATE_EXTRA = ["nifl_boss_hel_final_form"];
+  const PHASE_NONE = ["slime_king"];
+  function bossPhases(id) {
+    const e = ENEMIES[id];
+    if (!e?.boss || PHASE_NONE.includes(id)) return [];
+    if (e.phases) return e.phases;
+    const gate = PHASE_GATE_EXTRA.includes(id) || Object.values(RPG.WORLDS || {}).some(w => w.gate?.boss === id);
+    return gate ? BOSS_PHASES.gate : BOSS_PHASES.normal;
+  }
+
   // ---------- ЧЕТВЕРТИЙ ПЕРЕРАХУНОК (06.12.2026, рішення користувача): перехід на професію без бонусів ----------
   // Професія більше не дає разових +10 очок атрибутів (classes.js → changeBonus прибрано), а від Селянина переходить
   // лише здобуте до 15 рівня (carryLevel). Еталонні герої балансу світів 3–9 — професії свого рівня (взяті з 15 рівня
@@ -6997,6 +7020,7 @@ const ENEMIES = {
     for (const k of CHAMPION.statKeys) if (stats[k]) stats[k] = Math.round(stats[k] * CHAMPION.statMult);
     const attrs = enemyAttrs(base, true);                 // чемпіон — більше очок атрибутів, отже й точність вища
     stats.accuracy = enemyAccuracy(attrs);
+    stats.critRes = enemyCritRes(base, true);
     return { ...base, stats, attrs, champion: true, baseName: base.name, name: `Чемпіон: ${base.name}` };
   }
 
@@ -7393,7 +7417,7 @@ const ENEMIES = {
     e.loot.push({ id: ess, chance: d.chance, qty: [...d.qty] });
   }
 
-  Object.assign(RPG, { ENEMY_SPEED, enemySpeed, enemyWorld, ENEMY_ATTRS, enemyAttrs, PROF_LOSS, profLossPct,
+  Object.assign(RPG, { ENEMY_SPEED, enemySpeed, enemyWorld, ENEMY_ATTRS, enemyAttrs, ENEMY_CRIT_RES, enemyCritRes, BOSS_PHASES, bossPhases, PROF_LOSS, profLossPct,
     MONSTER_MOVES, RANGE_NAMES, enemyRange, enemyMove,
     ENEMIES, LOCATIONS, DUNGEONS, DEFAULT_LOCATION, RESPAWN_LOCATION, GUILD_SHOP, isAlfheimOpen, isVanaheimOpen, isSvartalfheimOpen, isJotunheimOpen, isMuspelheimOpen, isAsgardOpen, isNiflheimOpen, HEL_ESCAPE_BOSS, HEL_ESCAPE_TEXT, GAME_END_BOSS, ENDING, DARK_LOC_MAT,
     CHAMPION, rollChampion, rollChampionDrop, championBounty,

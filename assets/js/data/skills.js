@@ -284,7 +284,9 @@
 
   // ---------- Активні навички та бафи ----------
   // kind: "attack" — удар (mult: [база, +за рівень], hits — скільки ударів,
-  //                  magic — від сили магії, critBonus — додатковий шанс криту, %)
+  //                  magic — від сили магії, critBonus — додатковий шанс криту, %,
+  //                  critDmgBonus — додаткова сила криту, % (11.12.2026: навички Розбійника, Мисливця й Убивці, 5% → 10% на 10 рівні —
+  //                  компенсація стійкості до криту босів і танків, план бойових механік, пункт 7; рішення користувача))
   //       "buff"   — посилення героя на кілька ходів (effects: { ключ: [база, +за рівень] })
   // dot  — отрута: шкода щоходу протягом 3 ходів ворога
   // debuff — послаблення ворога: defensePct (до кінця бою) або attackPct (на кілька ходів)
@@ -360,7 +362,7 @@
                        effects: { crit: [2, 0.5], attackPct: [3, 1] }, desc: "Крит і атака назавжди." },
     // Розбійник
     rogue_deadly:  { cls: "rogue", weapon: "dagger", kind: "attack", name: "Смертельний удар", mp: 6, req: 1,
-                     mult: [1.5, 0.06], critBonus: [35, 3], desc: "Удар у вразливе місце з величезним шансом криту." },
+                     mult: [1.5, 0.06], critBonus: [35, 3], critDmgBonus: [5, 5 / 9], desc: "Удар у вразливе місце з величезним шансом криту." },
     rogue_shadow:  { cls: "rogue", weapon: "dagger", kind: "buff", name: "Тінь", mp: 5, req: 3,
                      effects: { dodge: [10, 1.5] }, shadow: { pct: 3, turns: 6 },
                      desc: "Розбійник зливається з тінню, з'являється за спиною найслабшого ворога (до 3 клітин) і б'є отруйним клинком." },
@@ -368,10 +370,10 @@
                      effects: { crit: [3, 0.6] }, desc: "Шанс криту назавжди." },
     // Мисливець
     hunter_volley: { cls: "hunter", weapon: "bow", kind: "attack", name: "Залп", mp: 8, req: 1,
-                     hits: 3, mult: [0.6, 0.03], vsDefDown: 2,
+                     hits: 3, mult: [0.6, 0.03], vsDefDown: 2, critDmgBonus: [5, 5 / 9],
                      desc: "Три стріли майже одночасно. По ворогу зі зниженим захистом — удвічі сильніше." },
     hunter_pierce: { cls: "hunter", weapon: "bow", kind: "attack", name: "Пробивна стріла", mp: 6, req: 3,
-                     mult: [1.2, 0.05], debuff: { defensePct: [12, 3] }, desc: "Стріла пробиває броню — захист ворога падає до кінця бою." },
+                     mult: [1.2, 0.05], debuff: { defensePct: [12, 3] }, critDmgBonus: [5, 5 / 9], desc: "Стріла пробиває броню — захист ворога падає до кінця бою." },
     hunter_eye:    { cls: "hunter", weapon: null, kind: "passive", name: "Зіркість мисливця", req: 0,
                      effects: { attackPct: [4, 1.2] }, desc: "Атака назавжди." },
     // Маг вогню
@@ -479,7 +481,7 @@
     // «Спритні руки» — у кожній гілці своя (однакова) навичка: поле cls — одна професія.
     // Убивця — шкода по одній цілі
     assassin_heart: { cls: "assassin", weapon: "dagger", kind: "attack", name: "Удар у серце", mp: 15, req: 20,
-                     icon: "rogue_deadly", mult: [2.4, 0.8 / 9], execute: { below: 30, mult: 2 }, cooldown: 2,
+                     icon: "rogue_deadly", mult: [2.4, 0.8 / 9], execute: { below: 30, mult: 2 }, cooldown: 2, critDmgBonus: [5, 5 / 9],
                      desc: "Удар кинджалом просто в серце. Якщо в цілі лишилось менше 30% здоров'я — шкода подвійна." },
     assassin_step: { cls: "assassin", weapon: "dagger", kind: "buff", name: "Крок крізь тінь", mp: 12, req: 20,
                      icon: "rogue_shadow", blink: 4, cdRounds: [4, 0], effects: {},
@@ -663,6 +665,7 @@
       const m = Math.round(skillValue(sk.mult, s) * 100);
       parts.push(`${sk.hits ? sk.hits + " × " : ""}${m}% ${sk.magic ? "сили магії" : "атаки"}`);
       if (sk.critBonus) parts.push(`+${skillValue(sk.critBonus, s)}% до криту`);
+      if (sk.critDmgBonus) parts.push(`+${skillValue(sk.critDmgBonus, s)}% до сили криту`);
       if (sk.dot) parts.push(`${sk.school === "fire" ? "підпал" : "отрута"} ${skillValue(sk.dot, s)} шкоди × 3 ходи`);
       if (sk.debuff?.defensePct) parts.push(`захист ворога −${skillValue(sk.debuff.defensePct, s)}%`);
       if (sk.debuff?.attackPct) parts.push(`атака ворога −${skillValue(sk.debuff.attackPct, s)}% на ${skillTurns(s)} ходи`);

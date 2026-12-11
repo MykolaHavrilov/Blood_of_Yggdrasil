@@ -11,6 +11,8 @@
 //   магічний    — те саме + одна основна характеристика (Сила / Спритність / Інтелект / Витривалість / Дух);
 //   епічний     — те саме + одна другорядна характеристика в % (ухилення, блок, сила навичок);
 //   легендарний — як епічний, але всі числа більші.
+//   Ще в кожного (11.12.2026, план бойових механік, пункт 7; рішення користувача) — «Стійкість до криту, %» поверх цих бонусів
+//   (CRIT_RES за рідкістю); артефакти зі старих сейвів отримують її один раз (rarity.js → normalizeRef).
 // «Атака, %» (attackPct) — character.js → calcStats множить на неї атаку й силу магії.
 //
 // Падають з ворогів від 31 рівня (світ 4 і далі), з малим шансом (DROP; data/enemies.js → rollLoot).
@@ -39,6 +41,7 @@
     attr: { magic: [2, 6], epic: [4, 8], legendary: [6, 10] },                   // основна характеристика
     sec:  { epic: [1, 5], legendary: [4, 8] }                                    // другорядна, %
   };
+  const CRIT_RES = { common: [1, 3], magic: [2, 4], epic: [3, 6], legendary: [5, 8] };   // стійкість до криту, %
   const PRICE = { common: 300, magic: 800, epic: 2000, legendary: 5000 };
 
   // 8 видів: рідкість, назва-предмет, опис (іконка — icon_artifact_<номер>)
@@ -114,8 +117,11 @@
     aff[a.main] = rnd(RANGES.main[r]);
     if (a.attr) aff[a.attr] = rnd(RANGES.attr[r]);
     if (a.sec) aff[a.sec] = rnd(RANGES.sec[r]);
+    aff.critRes = rollArtifactCritRes(id);
     return aff;
   }
+  // Стійкість до криту артефакта (і для старих сейвів — rarity.js → normalizeRef)
+  function rollArtifactCritRes(id) { return rnd(CRIT_RES[RPG.ITEMS[id]?.rarityFixed] || CRIT_RES.common); }
 
   // Чи є в героя комірки артефактів: лише з професією (тір 2 і вище)
   function hasArtifactSlots(save) {
@@ -136,6 +142,6 @@
 
   Object.assign(RPG, {
     ARTIFACTS: { SLOT_COUNT, MIN_LEVEL, DROP, RANGES, KINDS, MAIN, CLASS_ART, IDS: ART_IDS, BY_CLASS },
-    rollArtifactAffixes, hasArtifactSlots, rollArtifactDrop
+    rollArtifactAffixes, rollArtifactCritRes, ART_CRIT_RES: CRIT_RES, hasArtifactSlots, rollArtifactDrop
   });
 })(window.RPG);

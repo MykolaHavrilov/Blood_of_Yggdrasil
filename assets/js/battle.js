@@ -84,7 +84,10 @@
 // ============================================================
 
 (function (RPG) {
-  const MAX_ROUNDS = 100;   // раундів у бою; без переможця — Хелла вбиває героїв (поразка, звичайний штраф)
+  // Технічна межа бою (раундів): коли ніхто нікого не може поранити — поразка, звичайний штраф. До 11.12.2026 було 100 раундів
+  // і «Хелла добиває героїв»; це правило прибрано (план бойових механік, пункт 5; рішення користувача) — затяжні бої тепер
+  // закінчують лють боса й штраф до лікування (LONG нижче)
+  const MAX_ROUNDS = 300;
   const MAX_TURNS = 3;           // найбільше ходів одного учасника (героя чи ворога) за раунд
   const SPELL_COST = 4;
   const SPELL_MULT = 1.6;
@@ -313,7 +316,7 @@
   // Герої в лабіринті тримають лічильники весь прохід (opts.prd, maze.js); вороги — свої в кожному бою
   const roll = (pct, U, kind) => RPG.prdRoll(pct || 0, U ? (U.prd ||= {}) : null, kind);
 
-  // mult — сила криту (герой: calcStats → critDmg / 100; вороги — CRIT_MULT)
+  // mult — сила криту (герой: critMul; вороги: foeCritMul), уже за мінусом стійкості до криту цілі
   function finishHit(dmg, crit, blocked, mult = CRIT_MULT) {
     if (crit) dmg *= mult;
     if (blocked) dmg *= 0.5;
@@ -323,7 +326,16 @@
   // Сума одного ефекту всіх бафів героя (напр. critDmg)
   const buffSum = (H, k) => { let v = 0; for (const b of Object.values(H.buffs || {})) v += b.effects?.[k] || 0; return v; };
   // Чим б'є герой: сила криту з речей + бафи («Благословення влучності»), не вище межі
-  const critMul = H => Math.min((H.base.critDmg || CRIT_MULT * 100) + buffSum(H, "critDmg"), RPG.STAT_CAP?.critDmg || 500) / 100;
+  // Стійкість до криту цілі T (план бойових механік, пункт 7; рішення користувача 2026-12-11): сила криту − стійкість у відсотках,
+  // не нижче звичайного удару (×1). Ворог — data/enemies.js → ENEMY_CRIT_RES (бос 30, танк і чемпіон 15); герой — речі й артефакти
+  // (stats.js → CAP.critRes = 40). Шанс криту й гарантований крит («Крок крізь тінь») не змінюються.
+  // CRIT_RES.off — як раніше: без стійкості й без додаткової сили криту навичок (critDmgBonus — компенсація класам криту)
+  const CRIT_RES = { off: false };
+  const critResOf = T => (CRIT_RES.off || !T ? 0 : (T.side === "hero" ? T.base?.critRes : T.enemy?.stats?.critRes) || 0);
+  const withCritRes = (mult, T) => Math.max(1, mult - critResOf(T) / 100);
+  // extra — додаткова сила криту навички, % (data/skills.js → critDmgBonus)
+  const critMul = (H, T, extra = 0) => withCritRes(Math.min((H.base.critDmg || CRIT_MULT * 100) + buffSum(H, "critDmg") + (CRIT_RES.off ? 0 : extra), RPG.STAT_CAP?.critDmg || 500) / 100, T);
+  const foeCritMul = H => withCritRes(CRIT_MULT, H);
 
   // ---------- Точність проти ухилення (план бойових механік, пункт 1; рішення користувача 2026-12-11) ----------
   // Ухилення цілі зрізається на (точність нападника − 100), але не нижче minDodge (5%); ціль без ухилення так і лишається без нього.
@@ -536,7 +548,7 @@
   function leech(H, dmg) {
     if (!H.lifesteal || H.hp <= 0 || dmg <= 0) return 0;
     const before = H.hp;
-    H.hp = Math.min(H.base.hp, H.hp + Math.round(dmg * H.lifesteal / 100));
+    H.hp = Math.min(H.base.hp, H.hp + Math.round(dmg * H.lifesteal / 100 * healNow));   // затяжний бій (LONG) — слабше
     return H.hp - before;
   }
   const leechTxt = n => (n ? `, вампіризм +${n} HP` : "");
@@ -631,8 +643,31 @@
     return mult < 1 ? Math.max(1, Math.round(dmg * mult)) : dmg;
   }
   const atkDownOf = E => (E.atkDown.turns > 0 ? E.atkDown.pct : 0);
-  // Множник шкоди ворога: послаблення атаки (Крижаний спис…) і «Розкладання» Отруйника, поки ворог отруєний
-  const foeDmgMul = E => (1 - atkDownOf(E) / 100) * (1 - weakenOf(E) / 100);
+
+  // ---------- Фази боса, реакції, лють і затяжний бій (план бойових механік, пункт 5; рішення користувача 2026-12-11) ----------
+  // Фази: на порогах HP (data/enemies.js → bossPhases: боси брам світів і остання форма Хелли — 75/50/25%, решта — 50%,
+  //   навчальний Король слайм — без фаз) бос отримує +15% атаки й магії за кожен перехід, а з першого переходу його навички
+  //   йдуть кожен 2-й власний хід замість 3-го.
+  // Реакції — лише боси, поза чергою, не більше 1 за раунд; бос, що спить, оглушений чи скутий, не реагує:
+  //   кругова атака — після ходу героя поруч із босом 3+ героїв: удар по всіх сусідах ×0,6 атаки;
+  //   помста — загинув союзник боса: +20% атаки на 2 власні ходи.
+  // Лють (лише боси): з 15-го раунду +10% атаки й магії, ще +10% на 30, 45, 60, 75 і 90 раунді (до +60%).
+  // BOSS.off — як раніше (без фаз, реакцій і люті)
+  const BOSS = { off: false, phasePct: 15, every: 3, phaseEvery: 2, sweep: { near: 3, mult: 0.6 }, revenge: { pct: 20, turns: 2 },
+                 enrage: { from: 15, every: 15, step: 10, max: 60 } };
+  // Затяжний бій — у кожному бою, для всіх (герої, вороги, боси): з 40-го раунду лікування −25%, з 50-го −50%, з 80-го −100%.
+  //   «Лікування» — усе відновлення HP: навички й бафи лікування, «Ангел-хранитель», «Кара й милість», лікування хілерів і босів,
+  //   вампіризм, відновлення HP за раунд. Мана — без змін.
+  //   З 80-го раунду відродження неможливе: оберіг «Відродження», «Мученицький вінець» (і виклик чи відродження ворогів,
+  //   якщо колись з'являться — перевіряти reviveBanned). LONG.off — як раніше
+  const LONG = { off: false, healCut: [[80, 100], [50, 50], [40, 25]], noReviveFrom: 80 };
+  const healCutAt = r => (LONG.off ? 0 : LONG.healCut.find(([from]) => r >= from)?.[1] || 0);
+  let healNow = 1;                 // множник лікування поточного раунду (ставить runRound; бої йдуть по одному, синхронно)
+  const bossPct = (E, magic) => (BOSS.off || !E.enemy.boss ? 0
+    : (E.phase || 0) * BOSS.phasePct + (E.enrage || 0) + (!magic && E.turn <= (E.revengeTill || 0) ? BOSS.revenge.pct : 0));
+  // Множник шкоди ворога: послаблення атаки (Крижаний спис…), «Розкладання» Отруйника, поки ворог отруєний, і сила боса
+  // (фази, лють, помста — bossPct; magic — магічна шкода, на неї помста не діє)
+  const foeDmgMul = (E, magic = false) => (1 - atkDownOf(E) / 100) * (1 - weakenOf(E) / 100) * (1 + bossPct(E, magic) / 100);
 
   // ---------- Друга професія Розбійника (data/skills.js: venom, venomPct, weaken, execute, blink, onKill) ----------
   // Найсильніша пасивка героя з полем field: { v, sk } (рівень навички вже враховано)
@@ -713,7 +748,7 @@
     const blocked = roll(sk.magic ? es.blockMag : es.blockPhys, E, sk.magic ? "blockMag" : "block");
     const el = skillEl(H, sk), em = elemMul(el, E);
     const raw = (sk.magic ? h.magic : h.attack) * mult * skillMul(H) * variance() * runeEliteMult(H, E) * em;
-    const dmg = finishHit(mitigate(raw, sk.magic ? enemyMagDef(E) : penDef(H, E)), crit, blocked, critMul(H));
+    const dmg = finishHit(mitigate(raw, sk.magic ? enemyMagDef(E) : penDef(H, E)), crit, blocked, critMul(H, E, RPG.skillValue(sk.critDmgBonus, lvl)));
     E.hp = Math.max(0, E.hp - dmg);
     const lh = leech(H, dmg);
     const rt = sk.magic ? "" : runeOnHit(H, E, dmg);
@@ -837,7 +872,7 @@
     const parts = targets.map((T, i) => {
       const pct = (pcts ? pcts[i] / 100 : main) * k;
       const before = T.hp;
-      T.hp = Math.min(T.base.hp, T.hp + Math.round(T.base.hp * pct));
+      T.hp = Math.min(T.base.hp, T.hp + Math.round(T.base.hp * pct * healNow));
       return targets.length === 1 && T === H ? `+${T.hp - before} HP` : `${T.name} +${T.hp - before} HP`;
     });
     return { who: "hero", text: `${H.name} — «${sk.name}» (−${sk.mp} MP): ${parts.join(", ")}`, crit: false, heal: true };
@@ -853,7 +888,7 @@
     const crit = critRoll(H, h.crit);
     const blocked = roll(es.blockPhys, E, "block");
     const em = elemMul(H.weaponEl, E);
-    const dmg = finishHit(mitigate(h.attack * variance() * runeEliteMult(H, E) * em, penDef(H, E)), crit, blocked, critMul(H));
+    const dmg = finishHit(mitigate(h.attack * variance() * runeEliteMult(H, E) * em, penDef(H, E)), crit, blocked, critMul(H, E));
     E.hp = Math.max(0, E.hp - dmg);
     const fire = runeFire(H, E);
     const lh = leech(H, dmg + fire);
@@ -880,7 +915,7 @@
       const crit = critRoll(H, h.crit);
       anyCrit = anyCrit || crit;
       const blocked = roll(es.blockPhys, E, "block");
-      const dmg = finishHit(mitigate(atk * DUAL_MULT * variance() * runeEliteMult(H, E) * elemMul(H.weaponEl, E), penDef(H, E)), crit, blocked, critMul(H));
+      const dmg = finishHit(mitigate(atk * DUAL_MULT * variance() * runeEliteMult(H, E) * elemMul(H.weaponEl, E), penDef(H, E)), crit, blocked, critMul(H, E));
       E.hp = Math.max(0, E.hp - dmg);
       const fire = runeFire(H, E);
       healed += leech(H, dmg + fire);
@@ -895,7 +930,7 @@
     const crit = critRoll(H, h.crit);
     const blocked = roll(E.enemy.stats.blockMag, E, "blockMag");
     const em = elemMul(H.weaponEl, E);
-    const dmg = finishHit(mitigate(h.magic * SPELL_MULT * variance() * runeEliteMult(H, E) * em, enemyMagDef(E)), crit, blocked, critMul(H));
+    const dmg = finishHit(mitigate(h.magic * SPELL_MULT * variance() * runeEliteMult(H, E) * em, enemyMagDef(E)), crit, blocked, critMul(H, E));
     E.hp = Math.max(0, E.hp - dmg);
     const lh = leech(H, dmg);
     let text = `${H.name} кидає «Іскру» (−${SPELL_COST} MP) в «${E.name}»: ${dmg} шкоди${elemNote(H.weaponEl, em)}${leechTxt(lh)}`;
@@ -911,7 +946,7 @@
     const crit = roll(E.enemy.stats.crit, E, "crit");
     const blocked = roll(hero.blockMag, H, "blockMag");
     const em = heroElemTake(H, E);
-    const dmg = heroTakes(H, runeUndead(H, E, finishHit(mitigate((E.enemy.stats.magic || 0) * mult * foeDmgMul(E) * em * variance(), hero.magicDefense), crit, blocked)), true);
+    const dmg = heroTakes(H, runeUndead(H, E, finishHit(mitigate((E.enemy.stats.magic || 0) * mult * foeDmgMul(E, true) * em * variance(), hero.magicDefense), crit, blocked, foeCritMul(H))), true);
     H.hp = Math.max(0, H.hp - dmg);
     let text = `${E.name} — «${name}» (−${mp} MP) по ${H.name}: ${dmg} магічної шкоди${elemNote(E.element, em)}`;
     if (blocked) text += ` (${H.name} частково блокує)`;
@@ -928,7 +963,7 @@
     const crit = roll(E.enemy.stats.crit, E, "crit");
     const blocked = roll(hero.blockPhys, H, "block");
     const em = heroElemTake(H, E);
-    const dmg = heroTakes(H, runeUndead(H, E, finishHit(mitigate(E.enemy.stats.attack * (mult || 1) * foeDmgMul(E) * em * variance(), hero.defense), crit, blocked)), false);
+    const dmg = heroTakes(H, runeUndead(H, E, finishHit(mitigate(E.enemy.stats.attack * (mult || 1) * foeDmgMul(E) * em * variance(), hero.defense), crit, blocked, foeCritMul(H))), false);
     H.hp = Math.max(0, H.hp - dmg);
     const verb = E.enemy.verb || "кусає";
     let text = moveName
@@ -1276,6 +1311,7 @@
     //   4) інакше — лікар чекає ("wait"), поки походять інші, і після кожної дії перевіряє знову
     //      (answerWaitingHealers). Повертає "done" | "wait" | "skip".
     function heroHeal(H, act) {
+      if (healNow <= 0) return "skip";              // затяжний бій (LONG): лікування не діє — навичка минає
       let { targets, pcts } = healTargets(H, act);
       if (!targets.some(hurt)) {
         if (hurt(H)) { targets = [H]; pcts = null; }
@@ -1378,7 +1414,7 @@
       if (roll(effDodge(es.dodge, h.accuracy), E, "dodge")) text = `${H.name} виринає з тіні за спиною «${E.name}», але той ухиляється`;
       else {
         const crit = critRoll(H, h.crit);
-        const dmg = finishHit(mitigate(h.attack * skillMul(H) * variance() * elemMul(H.weaponEl, E), enemyDefense(E)), crit, roll(es.blockPhys, E, "block"), critMul(H));
+        const dmg = finishHit(mitigate(h.attack * skillMul(H) * variance() * elemMul(H.weaponEl, E), enemyDefense(E)), crit, roll(es.blockPhys, E, "block"), critMul(H, E));
         E.hp = Math.max(0, E.hp - dmg);
         text = `${H.name} виринає з тіні за спиною «${E.name}»: ${dmg} шкоди${crit ? " (крит)" : ""}${leechTxt(leech(H, dmg))}`;
         if (E.hp > 0) {
@@ -1423,6 +1459,7 @@
     // локації чи данжу, хоч скільки там боїв — рішення 2026-12-07; maze.js переносить martyrUsed між зонами).
     // Встає на тій самій клітинці; загибеллю не вважається (у підсумку бою він живий). Хелла (finish) — не рятує.
     function saveFromDeath(H) {
+      if (reviveBanned()) return false;            // затяжний бій (LONG): з 80-го раунду відродження неможливе
       const rid = Object.keys(H.buffs).find(id => H.buffs[id].revive);
       let pct = 0, why = "";
       if (rid) {
@@ -1447,12 +1484,12 @@
     // Лише поки живий хтось із цією навичкою (найсильніша з них; лікування — з його «Силою навичок»)
     const ANGEL_BELOW = 0.25;
     function guardianAngel(H) {
-      if (H.angelUsed || H.hp <= 0 || H.hp >= H.base.hp * ANGEL_BELOW) return;
+      if (H.angelUsed || H.hp <= 0 || H.hp >= H.base.hp * ANGEL_BELOW || healNow <= 0) return;   // лікування вже не діє (LONG) — береже на потім
       const { v, from } = bestPassive("angel", heroes.filter(a => a.hp > 0));
       if (!v) return;
       H.angelUsed = true;
       const before = H.hp;
-      H.hp = Math.min(H.base.hp, H.hp + Math.round(H.base.hp * v / 100 * skillMul(from)));
+      H.hp = Math.min(H.base.hp, H.hp + Math.round(H.base.hp * v / 100 * skillMul(from) * healNow));
       push({ who: "info", text: `«${RPG.SKILLS.bishop_angel?.name || "Ангел-хранитель"}» (${from.name}) береже ${H.name}: +${H.hp - before} HP`,
              actor: null, target: ref(H), heal: true, sound: "heal" });
     }
@@ -1529,7 +1566,7 @@
           if (heroHeal(H, a) === "skip") { H.qi++; continue; }
           return;
         }
-        if (a.type === "skill" && a.sk.area === "revive" && !reviveTarget(H, a)) { H.qi++; continue; }   // оберіг уже на всіх
+        if (a.type === "skill" && a.sk.area === "revive" && (reviveBanned() || !reviveTarget(H, a))) { H.qi++; continue; }   // оберіг уже на всіх або відродження вже неможливе
         if (a.type === "skill" && a.sk.blink && !blinkPlan(H, a)) { H.qi++; continue; }                  // нікого поруч — далі з черги
         if (a.type === "skill" && a.sk.taunt && (AI.off || tauntOf(H) || !targetE().some(E => tauntable(E) && dist(E, H) <= AI.tauntNear))) { H.qi++; continue; }
         act = a;
@@ -1568,7 +1605,7 @@
           const W = groupOf(H).filter(hurt).sort(byWound)[0];
           if (W) {
             const before = W.hp;
-            W.hp = Math.min(W.base.hp, W.hp + Math.round(ev.dealt * sk.healShare / 100));
+            W.hp = Math.min(W.base.hp, W.hp + Math.round(ev.dealt * sk.healShare / 100 * healNow));
             ev.text += `; милість: ${W === H ? "собі" : W.name} +${W.hp - before} HP`;
           }
         }
@@ -1622,38 +1659,34 @@
       if (rootedNow) E.rooted--;
       E.turn++;
       const inReach = () => pickTarget(E);           // ціль за роллю (пункт 4)
-      const hit = (H, ev) => {
-        cur.target = H;
-        push(ev);
-        if (H.hp <= 0) { if (!saveFromDeath(H) && multi && aliveH().length) push({ who: "info", text: `${H.name} падає без сил…` }); }
-        else guardianAngel(H);
-      };
+      const hit = foeHit;
 
       // Хілер (data/enemies.js → role: "healer"): кожен 3-й свій хід лікує найпораненішого монстра групи (і себе)
       if (E.enemy.role === "healer" && E.turn % 3 === 0) {
         const cost = Math.max(1, Math.round((E.enemy.stats.mp || 0) * ENEMY_HEAL.mpPct));
         const ally = aliveE().filter(A => A.hp < A.enemy.stats.hp * ENEMY_HEAL.below)
           .sort((x, y) => x.hp / x.enemy.stats.hp - y.hp / y.enemy.stats.hp)[0];
-        if (ally && E.mp >= cost) {
+        if (ally && E.mp >= cost && healNow > 0) {
           E.mp -= cost;
           const before = ally.hp;
           const cut = healMulOf(ally) < 1;
-          ally.hp = Math.min(ally.enemy.stats.hp, ally.hp + Math.round(ally.enemy.stats.hp * ENEMY_HEAL.pct * healMulOf(ally)));
+          ally.hp = Math.min(ally.enemy.stats.hp, ally.hp + Math.round(ally.enemy.stats.hp * ENEMY_HEAL.pct * healMulOf(ally) * healNow));
           push({ who: "enemy", text: `${E.name} лікує ${ally === E ? "себе" : `«${ally.name}»`} (−${cost} MP): +${ally.hp - before} HP${cut ? " (отрута заважає)" : ""}`, crit: false, sound: "heal" });
           return;
         }
       }
 
-      // Навички боса: кожен 3-й власний хід, по черзі
+      // Навички боса: кожен 3-й власний хід (з першої фази — кожен 2-й, BOSS), по черзі
       const skills = E.enemy.skills || [];
-      if (skills.length && E.turn % 3 === 0) {
-        const sk = skills[(E.turn / 3 - 1) % skills.length];
-        if (E.mp >= sk.mp) {
+      if (skills.length && E.turn % (E.phase > 0 && !BOSS.off ? BOSS.phaseEvery : BOSS.every) === 0) {
+        E.skillNo = (E.skillNo || 0) + 1;                // котра це черга навичок (щоразу наступна — як раніше за E.turn / 3)
+        const sk = skills[(E.skillNo - 1) % skills.length];
+        if (E.mp >= sk.mp && !(sk.kind === "heal" && healNow <= 0)) {   // лікування вже не діє (LONG) — звичайна атака
           if (sk.kind === "heal") {
             E.mp -= sk.mp;
             const before = E.hp;
             const cut = healMulOf(E) < 1;
-            E.hp = Math.min(E.enemy.stats.hp, E.hp + Math.round(E.enemy.stats.hp * sk.healPct * healMulOf(E)));
+            E.hp = Math.min(E.enemy.stats.hp, E.hp + Math.round(E.enemy.stats.hp * sk.healPct * healMulOf(E) * healNow));
             push({ who: "enemy", text: `${E.name} — «${sk.name}» (−${sk.mp} MP): відновлює ${E.hp - before} HP${cut ? " (отрута заважає)" : ""}`, crit: false, sound: "heal" });
             return;
           }
@@ -1704,6 +1737,71 @@
       hit(H, foeCc(E, H, enemyPhysHit(E, H, null, 1)));
     }
 
+    // Удар ворога по герою H (подія ev): у журнал; якщо герой упав — порятунок від загибелі, інакше «Ангел-хранитель»
+    function foeHit(H, ev) {
+      cur.target = H;
+      push(ev);
+      if (H.hp <= 0) { if (!saveFromDeath(H) && multi && aliveH().length) push({ who: "info", text: `${H.name} падає без сил…` }); }
+      else guardianAngel(H);
+    }
+
+    // ---------- Фази боса, реакції, лють і затяжний бій (BOSS, LONG — угорі файлу; пункт 5 плану) ----------
+    const reviveBanned = () => !LONG.off && round >= LONG.noReviveFrom;
+    const PHASE_WORD = ["", "другу", "третю", "четверту", "п'яту"];
+    // Початок раунду: лікування слабшає (LONG), боси лютують (BOSS.enrage)
+    function longRound() {
+      healNow = 1 - healCutAt(round) / 100;
+      if (!LONG.off) {
+        const cut = LONG.healCut.find(([from]) => round === from);
+        if (cut) push({ who: "info", text: cut[1] >= 100 ? "Бій затягнувся: лікування більше не діє, відродження неможливе."
+                                                         : `Бій затягнувся: лікування слабшає на ${cut[1]}%.` });
+      }
+      if (BOSS.off) return;
+      const R = BOSS.enrage, pct = round < R.from ? 0 : Math.min(R.max, Math.floor(round / R.every) * R.step);
+      for (const E of foes) {
+        if (!E.enemy.boss || E.hp <= 0 || pct <= (E.enrage || 0)) continue;
+        E.enrage = pct;
+        if (!E.asleep) push({ who: "enemy", text: `${E.name} лютує: +${pct}% атаки й магії`, crit: false, actor: ref(E), target: null });
+      }
+    }
+    // Бос E може відповісти поза чергою: живий, не спить, не оглушений і не скутий, цього раунду ще не відповідав
+    const canReact = E => E.enemy.boss && E.hp > 0 && !E.asleep && !(E.stunned > 0) && !(E.frozen > 0) && E.reactRound !== round;
+    // Після кожного ходу (u — хто ходив): переходи фаз, помста за союзника, кругова атака
+    function bossAfterSlot(u) {
+      if (BOSS.off || !going()) return;
+      for (const E of foes) {
+        if (!E.enemy.boss || E.hp <= 0) continue;
+        const ph = RPG.bossPhases ? RPG.bossPhases(E.id) : [];
+        const n = ph.filter(p => E.hp <= E.enemy.stats.hp * p / 100).length;
+        if (n <= (E.phase || 0)) continue;
+        const first = !E.phase;
+        E.phase = n;
+        push({ who: "enemy", text: `${E.name} входить у ${PHASE_WORD[n] || n + 1 + "-у"} фазу: +${n * BOSS.phasePct}% атаки й магії${first ? ", навички частіше" : ""}`,
+               crit: false, actor: ref(E), target: null, sound: "dark" });
+      }
+      const fallen = foes.filter(f => f.hp <= 0 && !f.fallen && !f.enemy.boss);
+      for (const f of fallen) {
+        f.fallen = true;
+        const E = foes.find(canReact);
+        if (!E) continue;
+        E.reactRound = round;
+        E.revengeTill = E.turn + BOSS.revenge.turns;
+        push({ who: "enemy", text: `${E.name} мститься за «${f.name}»: +${BOSS.revenge.pct}% атаки на ${BOSS.revenge.turns} ходи`, crit: false, actor: ref(E), target: null });
+      }
+      if (u.side !== "hero" || !going()) return;
+      for (const E of foes) {
+        if (!canReact(E)) continue;
+        const near = aliveH().filter(H => dist(H, E) <= 1);
+        if (near.length < BOSS.sweep.near) continue;
+        E.reactRound = round;
+        push({ who: "enemy", text: `${E.name} відповідає круговою атакою: поруч ${near.length} героїв`, crit: false, actor: ref(E), target: null });
+        cur.actor = E;
+        for (const H of near) if (H.hp > 0) foeHit(H, enemyPhysHit(E, H, "Кругова атака", BOSS.sweep.mult));
+        cur.actor = cur.target = null;
+        if (!going()) return;
+      }
+    }
+
     let round = 0;
     let queue = null, nowT = 0, roundLow = 1;     // черга слотів поточного раунду (null — між раундами)
     // Герой i, що був поза зоною (opts.away), вступає в бій (pos — його клітинка). Посеред раунду
@@ -1727,6 +1825,7 @@
       round++;
       for (const h of heroes) h.roundNo = round;
       push({ who: "round", text: `Раунд ${round} · до найближчого ворога ${minDist()} кл.` });
+      longRound();                         // затяжний бій і лють босів (пункт 5)
       const acted = new Set();
       roundActed = acted;
       queue = roundSchedule([...aliveH(), ...awakeE()]);
@@ -1750,6 +1849,7 @@
           for (const [x, hp] of sleepers) if (x.asleep && (x.hp < hp || hitNow === x)) wake(x, "атака");
           wakeByHeroes();
         }
+        bossAfterSlot(u);                  // фази, помста, кругова атака босів (пункт 5)
         answerWaitingHealers();            // лікар, що чекав, перевіряє поранених знову
         if (opts.afterSlot) opts.afterSlot(api);
       }
@@ -1758,7 +1858,7 @@
       if (going()) for (const h of heroes) {
         if (h.hp <= 0 || h.away) continue;
         const rg = h.regen || (h.regen = RPG.regenPerSecond ? RPG.regenPerSecond(h.base) : { hp: 0, mp: 0 });
-        h.rgHp = (h.rgHp || 0) + rg.hp; h.rgMp = (h.rgMp || 0) + rg.mp;
+        h.rgHp = (h.rgHp || 0) + rg.hp * healNow; h.rgMp = (h.rgMp || 0) + rg.mp;   // затяжний бій (LONG) — HP слабше
         const dh = Math.floor(h.rgHp), dm = Math.floor(h.rgMp);
         if (dh > 0) { h.hp = Math.min(h.base.hp, h.hp + dh); h.rgHp -= dh; }
         if (dm > 0) { h.mp = Math.min(h.base.mp, h.mp + dm); h.rgMp -= dm; }
@@ -1767,21 +1867,21 @@
       if (going()) for (const E of foes) {
         if (E.hp <= 0) continue;
         const st = E.enemy.stats;
-        E.rgHp = (E.rgHp || 0) + ((st.hpRegen || 0) + st.hp * (st.hpRegenPct || 0) / 100) * healMulOf(E);   // «Чаша Сігюн» — слабше
+        E.rgHp = (E.rgHp || 0) + ((st.hpRegen || 0) + st.hp * (st.hpRegenPct || 0) / 100) * healMulOf(E) * healNow;   // «Чаша Сігюн», затяжний бій — слабше
         E.rgMp = (E.rgMp || 0) + (st.mpRegen || 0) + (st.mp || 0) * (st.mpRegenPct || 0) / 100;
         const dh = Math.floor(E.rgHp), dm = Math.floor(E.rgMp);
         if (dh > 0) { E.hp = Math.min(st.hp, E.hp + dh); E.rgHp -= dh; }
         if (dm > 0) { E.mp = Math.min(st.mp || 0, E.mp + dm); E.rgMp -= dm; }
       }
       // Лікування бафами (regen — «Піднесення» Єпископа): у кінці раунду, поки бафф висить
-      if (going()) {
+      if (going() && healNow > 0) {
         const healed = new Map();                  // id бафа → ["Ім'я +N HP"]
         for (const h of heroes) {
           if (h.hp <= 0 || h.away) continue;
           for (const [id, b] of Object.entries(h.buffs)) {
             if (!b.regen || h.hp >= h.base.hp) continue;
             const before = h.hp;
-            h.hp = Math.min(h.base.hp, h.hp + Math.round(h.base.hp * b.regen / 100));
+            h.hp = Math.min(h.base.hp, h.hp + Math.round(h.base.hp * b.regen / 100 * healNow));
             if (!healed.has(id)) healed.set(id, []);
             healed.get(id).push(`${h.name} +${h.hp - before} HP`);
           }
@@ -1805,14 +1905,15 @@
       }
     }
 
-    // Кінець бою: переможець, Хелла після ліміту раундів, підсумок
+    // Кінець бою: переможець, технічна межа раундів, підсумок
     function finish() {
       const win = awakeE().length === 0;
-      // Ліміт раундів без переможця: Хелла добиває героїв — це звичайна поразка
-      const hel = !win && aliveH().length > 0;
-      if (hel) {
+      // Технічна межа (MAX_ROUNDS) без переможця: ніхто нікого не може здолати — звичайна поразка
+      // (до 11.12.2026: 100 раундів і «Хелла добиває героїв»)
+      const stall = !win && aliveH().length > 0;
+      if (stall) {
         for (const h of heroes) h.hp = 0;
-        push({ who: "info", text: "Хелла своїми чарами допомогла вбити героїв." });
+        push({ who: "info", text: `Бій тривав ${round} раундів — ніхто не здолав іншого, виснажені герої гинуть.` });
       }
       const draw = false;
       const many = foes.length > 1;
@@ -1821,7 +1922,7 @@
       else push({ who: "info", text: multi ? "Уся група загинула…" : `${heroes[0].name} ${heroes[0].g === "f" ? "загинула" : "загинув"}…` });
 
       return {
-        win, draw, hel, rounds: round, events,
+        win, draw, stall, rounds: round, events,
         heroes: heroes.map(h => ({ hp: h.hp, mp: h.mp, dead: h.hp <= 0, ...(h.martyrUsed ? { martyrUsed: true } : {}) })),
         enemies: foes.map(f => ({ id: f.id, champion: f.champion, name: f.enemy.name, exp: f.enemy.exp,
                                   maxHp: f.enemy.stats.hp, maxMp: f.enemy.stats.mp || 0 })),   // (bestiary.js — здоров'я й мана в боях)
@@ -1892,7 +1993,7 @@
 
   // Стихії героя для сторінки «Персонаж»: { weapon: стихія зброї | null, resist: { стихія: опір у % } }
   const heroElements = ms => ({ weapon: weaponElementOf(ms), resist: heroResists(ms) });
-  Object.assign(RPG, { heroElements, BATTLE_AI: AI, BATTLE_FOE_CC: FOE_CC, BATTLE_KITE: KITE, BATTLE_ACC: ACC, effDodge, BATTLE_CC: CC, ccMult, heroCcRes, simulateBattle, simulatePartyBattle, createBattle, HERO_VISION, ENEMY_VISION, visionOf, rollEnemyGroup, enemyGroupCap, enemyGroupRange, roundSchedule, speedBand, SPEED_BANDS, BATTLE_START_DISTANCE: START_DISTANCE, BATTLE_MAX_TURNS: MAX_TURNS, BATTLE_MAX_ROUNDS: MAX_ROUNDS,
+  Object.assign(RPG, { heroElements, BATTLE_AI: AI, BATTLE_CRIT_RES: CRIT_RES, BATTLE_BOSS: BOSS, BATTLE_LONG: LONG, healCutAt, bossPct, critMul, foeCritMul, BATTLE_FOE_CC: FOE_CC, BATTLE_KITE: KITE, BATTLE_ACC: ACC, effDodge, BATTLE_CC: CC, ccMult, heroCcRes, simulateBattle, simulatePartyBattle, createBattle, HERO_VISION, ENEMY_VISION, visionOf, rollEnemyGroup, enemyGroupCap, enemyGroupRange, roundSchedule, speedBand, SPEED_BANDS, BATTLE_START_DISTANCE: START_DISTANCE, BATTLE_MAX_TURNS: MAX_TURNS, BATTLE_MAX_ROUNDS: MAX_ROUNDS,
     BATTLE_FIELD: FIELD, placeHeroes, placeFoes, placeFoesLocal, fieldPos, zoneCells, randomCorner, oppositeCorner,
     makeObstacles, hasSight, OBSTACLE_KINDS, placeFoesFree, cellDist, inHeroZone: inZone });
 })(window.RPG);

@@ -261,7 +261,7 @@
     const last = zb[zb.length - 1];
     const specs = run.win ? zb.flatMap(p => p.specs) : [];
     // зведений результат (як від simulatePartyBattle): вороги всіх зон — лише коли прохід пройдено
-    const result = { win: run.win, hel: run.hel, heroes: run.heroes,
+    const result = { win: run.win, stall: run.stall, heroes: run.heroes,
       enemies: run.win ? zb.flatMap(p => p.result.enemies) : [],
       enemyIds: run.win ? zb.flatMap(p => p.result.enemyIds || []) : (last.result.enemyIds || []) };
     result.heroes.forEach((h, k) => { team[k].character.hp = Math.max(0, h.hp); team[k].character.mp = Math.max(0, h.mp); if (h.dead) team[k].character.hp = 0; });
@@ -325,7 +325,7 @@
       // трави (Лісопилка) і мінерали (Шахта) для алхімії — alchemy.js → alchYields, 8–12 кожного
       for (const id of RPG.alchYields?.(loc) || []) bagAddStack(bag, id, RPG.randInt(RPG.ALCH_YIELD[0], RPG.ALCH_YIELD[1]));
     }
-    if (!result.win) return { wiped: true, enemyIds: result.enemyIds, hel: !!result.hel, dur };   // поразка (зокрема Хелла після ліміту раундів)
+    if (!result.win) return { wiped: true, enemyIds: result.enemyIds, stall: !!result.stall, dur };   // поразка (зокрема на технічній межі раундів)
     return { win: true, dur };
   }
 
