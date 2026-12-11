@@ -440,31 +440,31 @@
     // Навички Жреця гілкам лишаються, але після переходу їх треба вчити заново (character.js → promoteClass).
     // Патріарх — хіл і атака
     patriarch_revive: { cls: "patriarch", weapon: "staff", kind: "buff", area: "revive", name: "Відродження", mp: 30, req: 20,
-                     icon: "priest_prayer", turns: [4, 4], revive: [45, 25 / 9], cdRounds: [10, -5 / 9], effects: {},
+                     turns: [4, 4], revive: [45, 25 / 9], cdRounds: [10, -5 / 9], effects: {},
                      desc: "Оберіг на 4 раунди на іншого героя групи (не на себе), якого б'є найбільше ворогів (порівну або нікого — на ведучого групи, далі — на найслабшого). " +
                      "Якщо він загине, поки оберіг висить, — одразу встане з 45% → 70% здоров'я й мани, і загибеллю це не вважається." },
     patriarch_word: { cls: "patriarch", weapon: "staff", kind: "attack", magic: true, name: "Слово віри", mp: 20, req: 20,
-                     icon: "priest_light", mult: [1, 0.4 / 9], splash: 2, vsUndead: 50, cooldown: 2,
+                     mult: [1, 0.4 / 9], splash: 2, vsUndead: 50, cooldown: 2,
                      desc: "Свята хвиля від цілі накриває поле 5 × 5: однакова шкода кожному ворогові до 2 клітинок від цілі. Нежить отримує на 50% більше." },
     patriarch_judgment: { cls: "patriarch", weapon: "staff", kind: "attack", magic: true, name: "Кара й милість", mp: 15, req: 20,
-                     icon: "priest_light", mult: [1.8, 0.6 / 9], healShare: 50, cooldown: 2,
+                     mult: [1.8, 0.6 / 9], healShare: 50, cooldown: 2,
                      desc: "Святий удар по одному ворогу. Половина завданої шкоди лікує найпораненішого союзника." },
     patriarch_martyr: { cls: "patriarch", weapon: null, kind: "passive", name: "Мученицький вінець", req: 0,
-                     icon: "priest_grace", martyr: [40, 30 / 9], effects: {},
+                     martyr: [40, 30 / 9], effects: {},
                      desc: "Раз за прохід локації чи данжу (хоч скільки там боїв), коли патріарх мав би загинути, він сам встає з 40% → 70% здоров'я. Діє окремо від «Відродження» і загибеллю не вважається." },
     // Єпископ — хіл і бафер
     bishop_exalt:  { cls: "bishop", weapon: "staff", kind: "buff", area: "group", name: "Піднесення", mp: 25, req: 20,
-                     icon: "priest_grace", turns: [3, 3], power: [10, 15 / 9], regen: [3, 4 / 9], cdRounds: [4, 0], effects: {},
+                     turns: [3, 3], power: [10, 15 / 9], regen: [3, 4 / 9], cdRounds: [4, 0], effects: {},
                      desc: "Уся група на 3 раунди: атака або сила магії +10% → 25% (за професією, паладину й шаману — обидві) " +
                      "і лікування 3% → 7% здоров'я в кінці кожного раунду. Два Піднесення не додаються — діє сильніше." },
     bishop_veil:   { cls: "bishop", weapon: null, kind: "passive", name: "Покров", req: 0, group: true,
-                     icon: "priest_grace", dmgCut: [4, 6 / 9], effects: {},
+                     dmgCut: [4, 6 / 9], effects: {},
                      desc: "Уся шкода по групі — і фізична, і магічна — менша на 4% → 10%. Рахується після захисту, тож діє й на межі захисту." },
     bishop_blessing: { cls: "bishop", weapon: "staff", kind: "buff", area: "group", name: "Благословення влучності", mp: 20, req: 20,
-                     icon: "priest_light", turns: [3, 3], cdRounds: [5, 0], effects: { crit: [5, 7 / 9], critDmg: [5, 7 / 9] },
+                     turns: [3, 3], cdRounds: [5, 0], effects: { crit: [5, 7 / 9], critDmg: [5, 7 / 9] },
                      desc: "Уся група на 3 раунди: шанс криту +5 → 12 пунктів і сила криту +5% → 12%." },
     bishop_angel:  { cls: "bishop", weapon: null, kind: "passive", name: "Ангел-хранитель", req: 0, group: true,
-                     icon: "priest_prayer", angel: [25, 20 / 9], effects: {},
+                     angel: [25, 20 / 9], effects: {},
                      desc: "Раз за бій кожен союзник, у якого після удару лишилось менше 25% здоров'я, одразу лікується на 25% → 45%. Поки єпископ живий." },
     // ---------- Друга професія Розбійника (data/classes.js → assassin, poisoner) ----------
     // Навички Розбійника гілкам лишаються, але після переходу їх треба вчити заново (character.js → promoteClass).

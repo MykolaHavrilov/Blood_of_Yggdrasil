@@ -142,7 +142,7 @@
   // характеристики, зброя й атрибути за рівні — як у батьківської. Своє — навички (data/skills.js, cls — id гілки).
   // Для решти гра вважає гілку батьківською професією (classLine / classIs / classBase): комплект і зброя професії,
   // артефакти, навички Тренера (їх треба вчити заново), обзір у бою, умови древа.
-  // Отримати: квест другої професії з 50 рівня (Ульф Сто Клинків — ще не в грі) або адмінка «Змінити професію».
+  // Отримати: обмін знаків в Ульфа Сто Клинків на 50 рівні (prof2.js) або адмінка «Змінити професію».
   // emblem — чий значок показувати, доки своїх картинок немає (спрайт героя бере батьківський сам — heroSpriteId).
   const SECOND_LEVEL = 50;
   function second(parent, name, description) {
@@ -158,6 +158,8 @@
     assassin:  second("rogue", "Убивця", "Шкода по одній цілі: знаходить найслабшого, з'являється з тіні й добиває."),
     poisoner:  second("rogue", "Отруйник", "Шкода в часі по кількох ворогах: отрути, що складаються, і вороги, які від них слабшають.")
   });
+  // Гілки, що вже мають свій значок ui/cls_<id>.webp, — без підміни батьківським
+  for (const id of ["patriarch", "bishop"]) delete CLASSES[id].emblem;
 
   // Шлях професії вгору від гілки: classLine("patriarch") → ["patriarch", "priest"]; першої професії — [id]
   function classLine(id) {
@@ -337,7 +339,9 @@
     "warrior", "warrior_f", "knight", "knight_f", "berserker", "berserker_f", "rogue", "rogue_f", "hunter", "hunter_f",
     "mage_fire", "mage_fire_f", "mage_water", "mage_water_f", "mage_wind", "mage_wind_f", "mage_earth", "mage_earth_f",
     "paladin", "paladin_f", "priest", "priest_f", "monk", "monk_f",
-    "shaman", "shaman_f"
+    "shaman", "shaman_f",
+    // друга професія (гілка без свого файлу бере батьківську — heroSpriteId → classLine)
+    "patriarch", "patriarch_f", "bishop", "bishop_f"
   ]);
   // Гілка без своєї картинки — картинка батьківської професії (Патріарх → Жрець)
   function heroSpriteId(classId, gender) {
