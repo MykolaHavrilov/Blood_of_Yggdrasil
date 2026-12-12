@@ -554,10 +554,59 @@
           box.append(mt);
         }
         // Лавка Захара — книга «Кров Іггдрасиля — Боги пантеонів», продається власникам дому (data/books.js → GODS_BOOK)
-        renderNpcCard(box, "steward", RPG.GODS_BOOK ? { shop: b => stewardShop(b) } : {});
+        renderNpcCard(box, "steward", {
+          ...(RPG.GODS_BOOK ? { shop: b => stewardShop(b) } : {}),
+          ...(RPG.ordersState ? { panels: [{ id: "orders", label: "Замовлення", render: b => mayorOrders(b) }] } : {})
+        });
         return;
       }
       hallBoard(box);
+    }
+    // Замовлення Мерії (orders.js): зброя й броня за видом і тіром; нагорода — досвід × рідкість, золото як у скупника
+    function mayorOrders(box) {
+      const st = RPG.ordersState(save), O = RPG.ORDERS;
+      box.append(el("h3", null, "Замовлення Мерії"));   // до заголовка чіпляється (i) з поясненням нижче
+      // сталий текст (для перекладу): множники — orders.js → ORDERS.mult, temperPct
+      box.append(noteP("Мерія закуповує зброю, щити й броню для варти. Золотом платить, як скупник, а досвідом — щедро, і що рідкісніша річ, " +
+        "то більше: звичайна ×1, магічна ×1,25, епічна ×1,5, легендарна ×2; +5% за кожен рівень гартування. " +
+        "Зламаних, нерозпізнаних і замкнених речей, прикрас і комплектів професій не беруть. Руни з гнізд вам повернуть."));
+      const orders = [...(st.star && !st.star.done ? [{ ...st.star, id: "star" }] : []), ...st.list];
+      for (const o of orders) {
+        const star = o.id === "star";
+        const head = el("div", "order-head");
+        const title = el("strong");
+        if (star) title.append(el("span", "quest-stars", "★"), " ");
+        title.append(RPG.orderName(o));
+        head.append(title, el("small", null, `${fmtNum(RPG.orderBaseExp(o.tier))} EXP × рідкість`));
+        if (star) head.append(el("small", null, `Рідкість «${RPG.RARITIES[o.rarity].name}» — досвід ×${O.starMult}; вища теж годиться, але без ×${O.starMult}`));
+        const wrap = el("div", "stack order" + (star ? " order-star" : ""));
+        wrap.append(head);
+        const cands = RPG.orderCandidates(save, o.id);
+        if (!cands.length) wrap.append(el("small", "order-none", "Підхожих речей в інвентарі немає."));
+        for (const c of cands) {
+          const r = el("div", "shop-row order-item");
+          const icon = itemIcon(c.ref, "order-icon");
+          if (icon) r.append(icon);
+          const info = el("div", "tool-info");
+          const nm = el("strong", null, RPG.itemFullName(c.ref));
+          nm.classList.add("rt-" + RPG.rarityOf(c.ref));
+          info.append(nm, el("small", null, `+${fmtNum(c.reward.exp)} EXP · +${fmtNum(c.reward.gold)} зол.` + (c.reward.exact ? ` (×${O.starMult})` : "")));
+          r.append(info, button("Здати", "wf wf-button", async () => {
+            const res = RPG.turnInOrder(save, o.id, c.index);
+            if (!res.ok) { showMsg(msg, res.reason, true); return; }
+            await RPG.saveGame(save);
+            showMsg(msg, `Мерія прийняла «${res.name}» (${RPG.orderName(res.order)}): ${res.expText}, +${fmtNum(res.gold)} золота.` +
+              (res.runes.length ? ` Руни з гнізд повернулись: ${res.runes.map(id => RPG.ITEMS[id].name).join(", ")}.` : ""));
+            renderAll();
+          }));
+          wrap.append(r);
+        }
+        box.append(wrap);
+      }
+      if (st.star?.done) box.append(el("p", "status", "Зірковий запит на сьогодні виконано — новий буде опівночі."));
+      const next = RPG.ordersNextAt(), left = Math.max(0, next - Date.now());
+      box.append(el("p", "status", `${st.list.length ? "Нові замовлення" : "Усе здано. Нові замовлення"} — о ${String(new Date(next).getHours()).padStart(2, "0")}:00 ` +
+        `(через ${Math.floor(left / 3600000)} год ${Math.floor(left / 60000) % 60} хв).`));
     }
     function stewardShop(box) {
       const B = RPG.GODS_BOOK, has = RPG.hasGodsBook(save), owner = (save.houses || []).length > 0;

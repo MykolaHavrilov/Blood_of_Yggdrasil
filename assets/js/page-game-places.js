@@ -622,8 +622,9 @@
     // ---------- Картка NPC на сторінці: портрет з ім'ям, «Поговорити з …» (розмова — у вікні поверх екрана) ----------
     // і, якщо в NPC можна щось купити, — «Лавка» («Навчання» в Тренера): товари розкриваються під кнопками, повторний натиск ховає.
     // npcId — з data/npcs.js; для NPC без розмови (Гільдія авантюристів) — будь-який ключ і opts.portrait / opts.name.
-    // opts: { shop(box) — що показати в лавці, shopLabel — назва кнопки (за замовчуванням «Лавка») }
-    const shopOpen = new Set();          // у кого зараз розкрита лавка (лишається між перемальовуваннями екрана)
+    // opts: { shop(box) — що показати в лавці, shopLabel — назва кнопки (за замовчуванням «Лавка»),
+    //         panels: [{ id, label, render(box) }] — ще розділи, що розкриваються так само (Замовлення Мерії в Захара) }
+    const shopOpen = new Set();          // у кого зараз розкрита лавка / розділ: "npcId" або "npcId:id" (лишається між перемальовуваннями екрана)
     function renderNpcCard(box, npcId, opts = {}) {
       const npc = RPG.NPCS[npcId];
       const card = el("div", "stack npc-card");
@@ -637,10 +638,14 @@
       }
       const row = el("div", "row npc-actions");
       if (npc) row.append(button(npc.talk || "Поговорити", "wf wf-button npc-talk-btn", () => showNpcWindow(npcId)));
-      const open = !!opts.shop && shopOpen.has(npcId);
-      if (opts.shop) {
-        const b = button(opts.shopLabel || "Лавка", "wf " + (open ? "wf-button is-selected" : "wf-secondary") + " npc-shop-btn", () => {
-          if (open) shopOpen.delete(npcId); else shopOpen.add(npcId);
+      const panels = [
+        ...(opts.shop ? [{ key: npcId, label: opts.shopLabel || "Лавка", render: opts.shop, cls: "npc-shop-btn" }] : []),
+        ...(opts.panels || []).map(p => ({ key: `${npcId}:${p.id}`, label: p.label, render: p.render, cls: "npc-panel-btn" }))
+      ];
+      for (const p of panels) {
+        const open = shopOpen.has(p.key);
+        const b = button(p.label, "wf " + (open ? "wf-button is-selected" : "wf-secondary") + " " + p.cls, () => {
+          if (open) shopOpen.delete(p.key); else shopOpen.add(p.key);
           renderPlace();
         });
         b.setAttribute("aria-expanded", String(open));
@@ -648,9 +653,10 @@
       }
       card.append(row);
       box.append(card);
-      if (open) {
+      for (const p of panels) {
+        if (!shopOpen.has(p.key)) continue;
         const shop = el("div", "stack npc-shop");
-        opts.shop(shop);
+        p.render(shop);
         box.append(shop);
       }
     }
@@ -684,6 +690,17 @@
       if (res?.text) wrap.append(el("p", "npc-result" + (res.error ? " is-error" : ""), res.text));
       const text = typeof node.text === "function" ? node.text(save, npcCtx) : node.text;
       wrap.append(el("p", "npc-line", text));
+      // шкала роздратування (торг за нагороду доручень — commissions.js → commMood): { ticks, max, offended }
+      const mood = typeof node.mood === "function" ? node.mood(save, npcCtx) : null;
+      if (mood) {
+        const m = el("div", "npc-mood" + (mood.offended ? " is-offended" : ""));
+        const pips = el("span", "npc-mood-pips");
+        for (let i = 0; i < mood.max; i++) pips.append(el("span", "npc-mood-pip" + (i < mood.ticks ? " is-on" : "")));
+        pips.setAttribute("role", "img");
+        pips.setAttribute("aria-label", `${mood.ticks} з ${mood.max}`);
+        m.append(el("span", "npc-mood-label", "Роздратування"), pips);
+        wrap.append(m);
+      }
       const replies = el("div", "npc-replies");
       for (const r of node.replies) {
         if (r.show && !r.show(save, npcCtx)) continue;

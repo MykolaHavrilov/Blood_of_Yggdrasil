@@ -32,9 +32,10 @@
 | `rarity.js`, `gearscore.js`, `monstergear.js` | рідкість речей, оцінка GS, спорядження ворогів | `data/items` |
 | `dungeon.js`, `expedition.js`, `travel.js` | данжі, експедиції, дорога по мапі | `data/enemies`, `routes`, `battle.js` |
 | `quests.js` | завдання гільдії (зірки складності 1–3) та сюжетні квести, знаки «!»/«?», трекер | `character.js` |
-| `commissions.js` | особливі доручення NPC світів 1–9 з квестовими предметами (вплітає розмови в `data/npcs.js`) | `quests.js`, `data/npcs.js` |
+| `commissions.js` | особливі доручення NPC світів 1–9 з квестовими предметами і торгом за нагороду (вплітає розмови в `data/npcs.js`) | `quests.js`, `data/npcs.js` |
 | `prof2.js` | квести другої професії 45–49 (майстри на локаціях, лист і обмін знаків в Ульфа, вибір гілки) | `data/prof2.js`, `quests.js`, `character.js` |
 | `hearts.js` | серця бойових локацій: смуга від перемог, нагорода за кожне повне, мандрівний торговець на 30 хв | `quests.js`, `character.js`, `data/profsets.js` |
+| `orders.js` | Замовлення Мерії: зброя й броня за видом і тіром, досвід × рідкість, «зірковий» запит раз на добу | `quests.js`, `rarity.js`, `character.js` |
 | `craft.js` | кузня: кування, переплавка, розбір | `data/recipes`, `books`, `runes` |
 | `maze.js` | поле-лабіринт: перевірка карти, шлях A → Б, генератор `makeMaze`, прохід `simulateMaze` — кожен бій на локації, данж і бій експедиції | `data/mazes.js`, `battle.js` |
 | `journal.js`, `bestiary.js` | журнал бою, книга ворогів | — |

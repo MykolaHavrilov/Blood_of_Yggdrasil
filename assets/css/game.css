@@ -1864,3 +1864,17 @@ main > a.location { display: flex; margin-bottom: 10px; }
 .quest-take { display: flex; gap: 4px; flex: none; }
 .quest-take .quest-take-star { min-width: 2.6em; padding-inline: 8px; letter-spacing: 1px; }
 .quest-stars-help { font-size: .86rem; }
+/* Замовлення Мерії (orders.js): у картці Розпорядника Захара — розділ «Замовлення» */
+.order { gap: 6px; padding: 8px 10px; border: 1px solid var(--border, rgba(255,255,255,.15)); border-radius: 8px; }
+.order-star { border-color: var(--gold); }
+.order-head { display: flex; flex-direction: column; }
+.order-head small, .order-none { color: var(--text-dim); }
+.order-star .order-head strong { color: var(--gold); }
+.order-item { align-items: center; }
+.order-icon { width: 32px; height: 32px; flex: none; }
+/* Торг за нагороду доручень (commissions.js → commMood): шкала роздратування у вікні розмови */
+.npc-mood { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; font-size: .88rem; color: var(--text-dim); }
+.npc-mood-pips { display: inline-flex; gap: 4px; }
+.npc-mood-pip { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--gold); background: transparent; }
+.npc-mood-pip.is-on { background: #d0573f; border-color: #ff8a7a; }
+.npc-mood.is-offended .npc-mood-label { color: #ff8a7a; }

@@ -17,7 +17,14 @@
 // Особливі предмети: Андваранаут (поки в торбі: золото з боїв +50%, після бою −5% здоров'я; хтось поліг — перстень зникає),
 // Загорнутий молот (без доручення: падає раз із Трима; можна в скриню; поки в торбі — дорога вдвічі довша; здати на Кінці Біфросту).
 //
-// Стан: save.story.comm = { q: { [id]: { st: "active"|"failed"|"done", at, until, first, got: {}, ttl: { item: [мітки] } } },
+// Торг за нагороду (етап 5, пункт 13; рішення користувача 2026-12-12): перед дорученням можна попросити +10 / +20 / +30%
+//   (HAGGLE). Шанс згоди — 90 / 60 / 30%, мінус 20 п.п. за кожну поділку роздратування NPC, плюс 10 п.п. з рангом Торгової
+//   гільдії Скруджа; числом не показується — лише шкала роздратування у вікні розмови. Відмова — поділка; третя — NPC до
+//   опівночі (місцевий час) не дає доручень (взяті тривають), а з новою добою роздратування минає. Одна згода на доручення.
+//   Надбавка йде на золото нагороди, а без золота — на досвід (варіанти вибору — кожен окремо); речі й перки не змінюються.
+//   Провалене чи скасоване доручення — торг знову з нуля.
+// Стан: save.story.comm = { q: { [id]: { st: "active"|"failed"|"done", at, until, first, got: {}, ttl: { item: [мітки] }, bonus } },
+//   deal: { [id]: % } — погоджена, ще не взяте доручення; mood: { [npcId]: { day, ticks } } — роздратування за добу,
 //   free: { forge, temper, train } — безплатні послуги, perk: { tavern, modgud, bifrost, roots, ravens, hel },
 //   buff: { mead: until }, hammer: "got"|"done", notes: [{ title, lines }] }
 //
@@ -227,7 +234,7 @@
     const r = root(save);
     r.story ??= {};
     const s = r.story.comm ??= {};
-    s.q ??= {}; s.free ??= {}; s.perk ??= {}; s.buff ??= {}; s.notes ??= [];
+    s.q ??= {}; s.free ??= {}; s.perk ??= {}; s.buff ??= {}; s.notes ??= []; s.deal ??= {}; s.mood ??= {};
     return s;
   }
   const qOf = (save, id) => cstate(save).q[id] || null;
@@ -344,6 +351,52 @@
   }
 
   // ---------- Взяти / відмовитись / здати ----------
+  // ---------- Торг за нагороду (пункт 13) ----------
+  const HAGGLE = { steps: [10, 20, 30], chance: [90, 60, 30], tick: 20, maxTicks: 3, rankBonus: 10 };
+  const dayOf = now => Math.floor((now - new Date(now).getTimezoneOffset() * 60000) / (24 * HOUR));
+  // Роздратування NPC за поточну добу: { ticks, offended }
+  function commMood(save, npcId, now = Date.now()) {
+    const m = cstate(save).mood[npcId];
+    const ticks = m && m.day === dayOf(now) ? Math.min(HAGGLE.maxTicks, Math.max(0, m.ticks | 0)) : 0;
+    return { ticks, max: HAGGLE.maxTicks, offended: ticks >= HAGGLE.maxTicks };
+  }
+  // На що піде надбавка: "gold" | "exp" | "mixed" (варіанти вибору — хто на золото, хто на досвід) | null — торгуватися нема за що
+  function haggleKind(c) {
+    const rws = c.choices ? choicesOf(c).map(ch => ch.reward) : [c.reward];
+    const gold = rws.some(rw => rw.gold), exp = rws.some(rw => !rw.gold && rw.expPct);
+    return gold && exp ? "mixed" : gold ? "gold" : exp ? "exp" : null;
+  }
+  const HAGGLE_WHAT = { gold: "золота", exp: "досвіду", mixed: "золота чи досвіду" };
+  // Нагорода з надбавкою pct %: золото, а без нього — досвід
+  function bonusReward(rw, pct) {
+    if (!pct) return rw;
+    if (rw.gold) return { ...rw, gold: Math.round(rw.gold * (1 + pct / 100)) };
+    if (rw.expPct) return { ...rw, expPct: rw.expPct * (1 + pct / 100) };
+    return rw;
+  }
+  const hasTradeRank = save => RPG.scroogeSellRate?.(root(save)) != null;
+  function haggleChance(save, c, step, now = Date.now()) {
+    const m = commMood(save, c.giver, now);
+    return Math.max(0, Math.min(100, HAGGLE.chance[step] - m.ticks * HAGGLE.tick + (hasTradeRank(save) ? HAGGLE.rankBonus : 0)));
+  }
+  // Попросити надбавку: step — 0…2 (HAGGLE.steps). → { ok, agreed, pct, ticks, offended } або { ok: false, reason }
+  function commHaggle(save, id, step, rng = Math.random, now = Date.now()) {
+    const c = BY_ID[id], r = root(save), s = cstate(r);
+    if (!c) return { ok: false, reason: "Такого доручення немає." };
+    const st = qOf(r, id)?.st;
+    if (st === "active") return { ok: false, reason: "Доручення вже взято — торгуватися пізно." };
+    if (st === "done") return { ok: false, reason: "Доручення вже виконано." };
+    if ((r.character.level || 1) < c.level) return { ok: false, reason: `Доручення — з ${c.level} рівня.` };
+    if (!haggleKind(c)) return { ok: false, reason: "У цій нагороді немає ні золота, ні досвіду — торгуватися нема за що." };
+    if (s.deal[id]) return { ok: false, reason: `Ви вже домовились: +${s.deal[id]}%.` };
+    const pct = HAGGLE.steps[step];
+    if (pct == null) return { ok: false, reason: "Такої надбавки немає." };
+    if (commMood(r, c.giver, now).offended) return { ok: false, reason: "Сьогодні про доручення з вами не говоритимуть — приходьте завтра." };
+    if (rng() * 100 < haggleChance(r, c, step, now)) { s.deal[id] = pct; return { ok: true, agreed: true, pct }; }
+    const ticks = commMood(r, c.giver, now).ticks + 1;
+    s.mood[c.giver] = { day: dayOf(now), ticks };
+    return { ok: true, agreed: false, pct, ticks, offended: ticks >= HAGGLE.maxTicks };
+  }
   function canSee(save, c) {
     const q = qOf(save, c.id);
     return q?.st !== "done" && (root(save).character.level || 1) >= c.level;
@@ -355,9 +408,12 @@
     if (qOf(r, id)?.st === "done") return { ok: false, reason: "Доручення вже виконано." };
     if ((r.character.level || 1) < c.level) return { ok: false, reason: `Доручення — з ${c.level} рівня.` };
     if (c.noDeath && anyDead(r)) return { ok: false, reason: "Спершу відродіть полеглих у Храмі." };
+    if (commMood(r, c.giver, now).offended) return { ok: false, reason: "Сьогодні про доручення з вами не говоритимуть — приходьте завтра." };
     clearItems(r, c);
-    cstate(r).q[id] = { st: "active", at: now, until: c.timeMs ? now + c.timeMs : null, first: null, got: {}, ttl: {} };
-    return { ok: true };
+    const s = cstate(r), bonus = s.deal[id] || 0;
+    delete s.deal[id];
+    s.q[id] = { st: "active", at: now, until: c.timeMs ? now + c.timeMs : null, first: null, got: {}, ttl: {}, ...(bonus ? { bonus } : {}) };
+    return { ok: true, bonus };
   }
   function commAbandon(save, id) {
     const c = BY_ID[id], r = root(save);
@@ -431,7 +487,7 @@
     const chs = c.choices ? choicesOf(c) : null;
     const ch = chs ? chs[choice] : null;
     if (chs && !ch) return { ok: false, reason: "Оберіть нагороду." };
-    const rw = ch ? ch.reward : c.reward;
+    const rw = bonusReward(ch ? ch.reward : c.reward, qOf(r, id).bonus || 0);   // торг (пункт 13): надбавка до золота чи досвіду
     if (!rewardFits(r, rw)) return { ok: false, reason: "Звільніть місце в інвентарі для нагороди." };
     clearItems(r, c);
     cstate(r).q[id].st = "done";
@@ -560,7 +616,7 @@
       if (qOf(r, c.id)?.st === "done") continue;
       const title = `«${c.name}»`;
       if (isActive(r, c.id)) out.push({ npc: c.giver, kind: complete(r, c) ? "ready" : "taken", title });
-      else if (lvl >= c.level) out.push({ npc: c.giver, kind: "new", title });
+      else if (lvl >= c.level) { if (!commMood(r, c.giver).offended) out.push({ npc: c.giver, kind: "new", title }); }
       else if (c.level - lvl <= (RPG.QUEST_MARK?.soonLevels ?? 3)) out.push({ npc: c.giver, kind: "soon", title: `${title} — з ${c.level} рівня` });
     }
     return out;
@@ -662,15 +718,21 @@
       const node = {
         text: save => {
           const q = qOf(save, c.id);
+          if (q?.st !== "active" && commMood(save, c.giver).offended) return "«Досить з мене торгу! Приходьте завтра — тоді й поговоримо про доручення.»";
+          const deal = cstate(save).deal[c.id];
           if (q?.st !== "active") return c.offer + (q?.st === "failed" ? " Спробуєте ще раз?" : "") +
-            ` (Умови: ${[...have(save, c).map(h => `${h.name} ×${h.need}`), ...condText(c)].join("; ")}. Нагорода: ${rewardText(c)}.)`;
+            ` (Умови: ${[...have(save, c).map(h => `${h.name} ×${h.need}`), ...condText(c)].join("; ")}. Нагорода: ${rewardText(c)}` +
+            (deal ? `; за торгом — ще +${deal}% ${HAGGLE_WHAT[haggleKind(c)]}` : "") + ".)";
           const p = have(save, c).map(h => `${h.name}: ${h.have}/${h.need}`).join(", ");
           const st = commProgress(save, c.id).split(" · ").slice(1).join(" · ");
           return complete(save, c) ? `«Ну, показуйте.» Зібрано все: ${p}.${st ? " (" + st + ")" : ""}`
             : `«Як справи з дорученням?» Поки що: ${p}.${st ? " Час: " + st + "." : ""} Умови: ${condText(c).join("; ") || "без строку"}.`;
         },
+        mood: save => (!isActive(save, c.id) && haggleKind(c) ? commMood(save, c.giver) : null),   // шкала роздратування (торг)
         replies: [
-          { text: "Беруся.", show: save => !isActive(save, c.id), action: save => {
+          { text: "Торгуватися.", to: `comm_${c.id}_haggle`,
+            show: save => !isActive(save, c.id) && !!haggleKind(c) && !cstate(save).deal[c.id] && !commMood(save, c.giver).offended },
+          { text: "Беруся.", show: save => !isActive(save, c.id) && !commMood(save, c.giver).offended, action: save => {
             const r = commAccept(save, c.id);
             return r.ok ? { text: `Доручення «${c.name}» взято. Прогрес — ліворуч від імені й у журналі квестів («Персонаж»).`, to: `comm_${c.id}` }
               : { text: r.reason, error: true, to: `comm_${c.id}` };
@@ -688,6 +750,25 @@
         ]
       };
       npc.nodes[`comm_${c.id}`] = node;
+      // Торг: три кроки надбавки; шанс не показується — лише шкала роздратування
+      npc.nodes[`comm_${c.id}_haggle`] = {
+        text: () => `«І скільки ж ви хочете?» Надбавка піде на ${{ gold: "золото", exp: "досвід", mixed: "золото, а де його немає — на досвід" }[haggleKind(c)] || "нагороду"} цього доручення. ` +
+          "Що більше просите, то менше шансів на згоду, а кожна відмова дратує.",
+        mood: save => commMood(save, c.giver),
+        replies: [
+          ...HAGGLE.steps.map((pct, step) => ({ text: `Попросити +${pct}% ${HAGGLE_WHAT[haggleKind(c)] || ""}`.trim(),
+            show: save => !cstate(save).deal[c.id] && !commMood(save, c.giver).offended,
+            action: save => {
+              const r = commHaggle(save, c.id, step);
+              if (!r.ok) return { text: r.reason, error: true, to: `comm_${c.id}` };
+              if (r.agreed) return { text: `«Гаразд, +${r.pct}% — по руках.» Надбавку додано до нагороди цього доручення.`, to: `comm_${c.id}` };
+              return r.offended
+                ? { text: "«Досить! Сьогодні я з вами справ не маю.» Роздратування дійшло краю — доручень від нього до завтра не буде.", error: true, to: "start" }
+                : { text: `«Ні, це забагато.» Роздратування: ${r.ticks} з ${HAGGLE.maxTicks}.`, error: true, to: `comm_${c.id}_haggle` };
+            } })),
+          { text: "Передумати.", to: `comm_${c.id}` }
+        ]
+      };
       if (c.choices) {
         npc.nodes[`comm_${c.id}_pick`] = {
           text: "Що берете?",
@@ -714,7 +795,7 @@
   RPG.EXP_BONUS_EXTRA?.push(save => (meadLeft(save) ? [{ label: "Квасірів мед", pct: MEAD.pct }] : []));
 
   Object.assign(RPG, {
-    COMMISSIONS, COMM_PERKS: PERKS, HAMMER, commState: cstate, commTick, commOnKill, commAccept, commAbandon, commTurnIn, commChoices: choicesOf,
+    COMMISSIONS, COMM_PERKS: PERKS, HAMMER, HAGGLE, commMood, commHaggle, commHaggleKind: haggleKind, commHaggleChance: haggleChance, commBonusReward: bonusReward, commState: cstate, commTick, commOnKill, commAccept, commAbandon, commTurnIn, commChoices: choicesOf,
     commProgress, commCounter, commTimer, commQuestLog, commPopNotes, commGoldMult, commExpMult, commAfterBattle, commTravelMult, commFoeMods,
     commPriceMult, commFreeLeft: freeLeft, commDropHelp: dropHelp, commEnemyWhere: enemyWhere, commUseFree: useFree, commJumps, hammerHere, hammerReturn, commMeadLeft: meadLeft
   });

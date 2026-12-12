@@ -3,7 +3,7 @@
 // а без інтернету — з кешу. Картинки: спершу кеш.
 // Оновлення гри (новий CACHE) НЕ качає все заново: при встановленні файли, вміст яких не змінився
 // (звірка з HASHES — відбитком SHA-1), копіюються зі старого кешу; з сервера беруться лише нові й змінені.
-const CACHE = "rpg-game-v302";
+const CACHE = "rpg-game-v304";
 const PRECACHE = [
   "./",
   "./assets/css/game.css",
@@ -953,6 +953,7 @@ const PRECACHE = [
   "./assets/js/commissions.js",
   "./assets/js/prof2.js",
   "./assets/js/hearts.js",
+  "./assets/js/orders.js",
   "./index.html",
   "./manifest.webmanifest",
   "./pages/about.html",
@@ -1058,7 +1059,7 @@ const PRECACHE = [
 // Відбитки вмісту файлів гри (перші 10 знаків SHA-1). Пише tools/release.js (для GitHub — tools/sync-github.js з файлів клону).
 // Руками не правити: застарілий відбиток означає лише, що файл завантажиться з сервера заново.
 const HASHES = {
-  "./assets/css/game.css": "5eae023108",
+  "./assets/css/game.css": "88d5082c65",
   "./assets/css/main.css": "f9b8701ab5",
   "./assets/css/theme.css": "aec950e9b8",
   "./assets/fonts/alegreya-sans-400.woff": "180d1ae835",
@@ -2458,8 +2459,8 @@ const HASHES = {
   "./assets/js/battle.js": "b7d73f3d6c",
   "./assets/js/bestiary.js": "449150d423",
   "./assets/js/character.js": "71c377387b",
-  "./assets/js/commissions.js": "422254a1d6",
-  "./assets/js/core.js": "78c3f0cd7b",
+  "./assets/js/commissions.js": "20f1c783a4",
+  "./assets/js/core.js": "8b805022eb",
   "./assets/js/craft.js": "10d9233d50",
   "./assets/js/data/artifacts.js": "9e8ba8ef76",
   "./assets/js/data/books.js": "eab67a2c5d",
@@ -2486,19 +2487,20 @@ const HASHES = {
   "./assets/js/hearts.js": "6c1febd267",
   "./assets/js/i18n.js": "3765660c22",
   "./assets/js/i18n/en-chronicle.js": "2585f55eb2",
-  "./assets/js/i18n/en.js": "cf11042e2a",
+  "./assets/js/i18n/en.js": "132d8f1ee4",
   "./assets/js/journal.js": "53946483a4",
   "./assets/js/lang.js": "5a987e42a1",
   "./assets/js/map_layout.js": "c211351402",
   "./assets/js/maze.js": "57aef1c540",
   "./assets/js/menu.js": "270c845e3c",
   "./assets/js/monstergear.js": "30a9f6ee33",
+  "./assets/js/orders.js": "b8f271d206",
   "./assets/js/page-character.js": "aa1303b1d2",
   "./assets/js/page-game-alchemy.js": "f94cb08b4c",
-  "./assets/js/page-game-city.js": "5669617f56",
+  "./assets/js/page-game-city.js": "081a2369e9",
   "./assets/js/page-game-guild.js": "b8bd40d85c",
   "./assets/js/page-game-home.js": "3c08d9c175",
-  "./assets/js/page-game-places.js": "5799dbf5f0",
+  "./assets/js/page-game-places.js": "32ba841729",
   "./assets/js/page-game-shop.js": "852528f96c",
   "./assets/js/page-game.js": "da8f685465",
   "./assets/js/page-inventory.js": "9ca48e3a32",
@@ -2509,20 +2511,20 @@ const HASHES = {
   "./assets/js/pwa.js": "15b20df697",
   "./assets/js/quests.js": "518dacdf26",
   "./assets/js/rarity.js": "d36b643aaf",
-  "./assets/js/save.js": "f572d359ee",
+  "./assets/js/save.js": "f59086154f",
   "./assets/js/stats.js": "e31d73df0f",
   "./assets/js/travel.js": "d960c4cb35",
   "./assets/js/ui.js": "af0b78616b",
   "./index.html": "2054476733",
   "./manifest.webmanifest": "128ea6a72d",
   "./pages/about.html": "cd6a982e57",
-  "./pages/character.html": "d634e5f684",
-  "./pages/game.html": "0b339b0acb",
-  "./pages/inventory.html": "ba5aa06c2c",
-  "./pages/load.html": "c0c1d82940",
-  "./pages/maps.html": "63482eebd7",
-  "./pages/new-game.html": "3dd320a6f6",
-  "./pages/settings.html": "cd084896e5"
+  "./pages/character.html": "66cb9e9b71",
+  "./pages/game.html": "dbc489c0f1",
+  "./pages/inventory.html": "d388b77dc4",
+  "./pages/load.html": "8bd787adfc",
+  "./pages/maps.html": "a7e5b5850f",
+  "./pages/new-game.html": "fc3d3fb56c",
+  "./pages/settings.html": "42bb01fe65"
 };
 
 // Шлях файлу в грі ("./assets/…") за адресою запиту; null — чужий сайт, запит з параметрами або поза грою
