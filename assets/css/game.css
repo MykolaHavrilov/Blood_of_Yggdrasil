@@ -561,6 +561,69 @@ body.buy-locked .popover .wf-button { pointer-events: none; opacity: .55; }
 .quest-tip-list { margin: 4px 0 0; padding-left: 16px; display: grid; gap: 4px; font-size: .86rem; }
 .quest-entry-where { font-size: .8rem; opacity: .75; font-style: italic; }
 .quest-entry.is-ready .quest-entry-where { color: #8fd694; opacity: 1; font-style: normal; font-weight: 600; }
+.quest-entry-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+/* «📌» — показувати завдання в трекері на екрані «Локація» */
+.quest-pin { flex: none; padding: 0 4px; border: 1px solid transparent; border-radius: 4px; background: none; font-size: .95rem; line-height: 1.4;
+  cursor: pointer; filter: grayscale(1); opacity: .45; }
+.quest-pin:hover, .quest-pin:focus-visible { opacity: .85; outline: none; border-color: var(--border-color); }
+.quest-pin.is-on { filter: none; opacity: 1; }
+.quest-pin-help { margin: 0 0 6px; font-size: .82rem; }
+
+/* ---------- Знаки «!» / «?» завдань (quests.js → npcMark, spotMarks, regionMarks) ----------
+   золотий «!» — нове завдання, золотий «?» — можна здати, сріблястий «!» — скоро, сірий «?» — взято, ще не виконано */
+.quest-mark {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 24px; height: 24px; padding: 0; border: 1px solid rgba(0, 0, 0, .65); border-radius: 50%;
+  font: 700 1rem/1 var(--font-head, serif); cursor: default;
+}
+button.quest-mark { cursor: pointer; }
+.quest-mark.mark-new, .quest-mark.mark-ready {
+  color: #3a2604; background: radial-gradient(circle at 35% 30%, #fff0b8, #e2b33c 58%, #a47714);
+  box-shadow: 0 0 8px rgba(255, 200, 70, .75);
+}
+.quest-mark.mark-soon { color: #262a30; background: radial-gradient(circle at 35% 30%, #ffffff, #c9ced5 58%, #8b929b); box-shadow: 0 0 6px rgba(220, 230, 240, .45); }
+.quest-mark.mark-taken { color: #1f1f1f; background: radial-gradient(circle at 35% 30%, #cfcfcf, #8d8d8d 58%, #5d5d5d); }
+.npc-head .quest-mark { width: 30px; height: 30px; font-size: 1.2rem; }
+.loc-card { position: relative; }
+.loc-card > .quest-mark { position: absolute; top: -8px; right: -6px; width: 22px; height: 22px; font-size: .9rem; }
+.npc-tabs .wf { position: relative; }
+.npc-tabs .wf > .quest-mark { position: absolute; top: -7px; right: -5px; z-index: 1; width: 20px; height: 20px; font-size: .8rem; }
+.map-world > .quest-mark { width: 17px; height: 17px; margin-left: 6px; font-size: .72rem; vertical-align: -2px; }
+.map-spot > .quest-mark { position: absolute; left: 50%; top: 0; z-index: 3; width: 26px; height: 26px; border: 2px solid #2a1a06; font-size: 1.05rem;
+  transform: translate(-50%, -85%); }
+
+/* ---------- Трекер завдань на екрані «Локація» (page-game.js → renderTracker): натиск — журнал квестів ---------- */
+.quest-tracker {
+  display: grid; gap: 4px; width: 100%; padding: 8px 12px; text-align: left;
+  border: 1px solid var(--border-color); border-left: 3px solid var(--gold); border-radius: var(--radius-sm, 6px);
+  background: rgba(0, 0, 0, .28); color: inherit; font: inherit; font-size: .86rem; cursor: pointer;
+}
+.quest-tracker:hover, .quest-tracker:focus-visible { outline: none; border-color: var(--gold); }
+.quest-tracker-head { font-family: var(--font-head); font-size: .82rem; color: var(--gold); }
+.quest-tracker-list { display: grid; gap: 2px; }
+.quest-tracker-row { display: flex; justify-content: space-between; gap: 10px; }
+.quest-tracker-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quest-tracker-progress { flex: none; font-variant-numeric: tabular-nums; opacity: .9; }
+.quest-tracker-row.is-ready .quest-tracker-title, .quest-tracker-row.is-ready .quest-tracker-progress { color: #8fd694; font-weight: 600; }
+
+/* Серце локації (hearts.js): смуга в трекері, на картках «Локації» й мандрівний торговець */
+.heart-bar {
+  --heart: 0%;
+  position: relative; flex: 1 1 60px; min-width: 40px; height: 8px; align-self: center;
+  border-radius: 999px; background: rgba(255, 255, 255, .1); overflow: hidden;
+}
+.heart-bar-fill { position: absolute; inset: 0 auto 0 0; width: var(--heart); background: linear-gradient(90deg, #a83a3a, #e06a6a); }
+.quest-tracker-row.quest-tracker-heart .quest-tracker-title { flex: none; color: #f08a8a; font-weight: 400; }
+.loc-card .heart-line { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: .76rem; opacity: .9; }
+.loc-card .heart-line .heart-bar { height: 6px; }
+.heart-merchant {
+  gap: 6px; margin: 0 0 12px; padding: 8px 12px;
+  border: 1px solid var(--border-color); border-left: 3px solid #e06a6a; border-radius: var(--radius-sm, 6px); background: rgba(0, 0, 0, .28);
+}
+.heart-merchant-head { align-items: center; gap: 10px; flex-wrap: wrap; }
+.heart-merchant-time { font-variant-numeric: tabular-nums; opacity: .85; margin-right: auto; }
+.heart-merchant .hint { margin: 0; font-size: .82rem; opacity: .85; }
+.is-fighting .heart-merchant { display: none; }
 
 .char-carousel { display: grid; grid-template-rows: auto 1fr auto; gap: 10px; min-width: 0; overflow: hidden; }
 .carousel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -1793,3 +1856,11 @@ main > a.location { display: flex; margin-bottom: 10px; }
 .p2-branch { padding: 12px 14px; }
 .p2-branch > .wf-button { margin-top: auto; }   /* «Обрати» — внизу обох карток */
 .p2-branch-skills { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: .94em; }
+/* Зірки завдань Артеміди (quests.js → QUEST_STARS): у Гільдії, журналі й трекері */
+.quest-stars { flex: none; color: var(--gold); letter-spacing: 1px; white-space: nowrap; }
+.quest-tracker-row .quest-stars { font-size: .8rem; }
+.quest-tracker-row .quest-stars + .quest-tracker-title, .quest-entry-head .quest-stars + .quest-entry-title { flex: 1; margin-left: -4px; }
+.quest-entry-head .quest-stars { line-height: 1.5; }
+.quest-take { display: flex; gap: 4px; flex: none; }
+.quest-take .quest-take-star { min-width: 2.6em; padding-inline: 8px; letter-spacing: 1px; }
+.quest-stars-help { font-size: .86rem; }

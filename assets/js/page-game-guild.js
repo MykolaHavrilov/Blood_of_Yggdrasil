@@ -24,7 +24,9 @@
       const tabs = el("div", "row npc-tabs");
       const guildTabs = [["admin", "Адміністратор Артеміда"], ["trader", "Торговець Тадеуш"], ["trainer", "Тренер Брут"]];
       for (const [id, name] of guildTabs) {
-        tabs.append(button(name, "wf " + (guildNpc === id ? "wf-button" : "wf-link"), () => { guildNpc = id; renderPlace(); }));
+        const b = button(name, "wf " + (guildNpc === id ? "wf-button" : "wf-link"), () => { guildNpc = id; renderPlace(); });
+        if (id === "admin") { const m = RPG.ui.questMarkBadge(RPG.npcMark?.(save, "guild_admin")); if (m) b.prepend(m); }   // знак «!» / «?» Артеміди
+        tabs.append(b);
       }
       box.append(tabs);
       const npc = el("div", "stack npc-panel");
@@ -36,7 +38,7 @@
       const [pic, who] = GUILD_NPC[guildNpc];
       // Тадеуш і Брут — без розмов: лише «Лавка» / «Навчання», що розкривають товари й навички під кнопкою (page-game-places.js → renderNpcCard)
       if (guildNpc === "admin") {
-        npc.append(RPG.ui.npcHead(pic, who));   // портрет у рамці + табличка з ім'ям (game-common.js)
+        npc.append(RPG.ui.npcHead(pic, who, "", RPG.ui.npcMarkButton(save, "guild_admin")));   // портрет у рамці + знак «!» / «?» + табличка з ім'ям (game-common.js)
         giveRunePouch(); renderProfTalk(npc); renderQuestBoard(npc);
       }
       else if (guildNpc === "trader") G.renderNpcCard(npc, "guild_trader", { portrait: pic, name: who, shop: b => {
@@ -171,8 +173,12 @@
       for (const quest of qs.active) {
         const done = RPG.isQuestComplete(save, quest);
         const r = el("div", "shop-row quest-row" + (done ? " quest-done" : ""));
-        const info = el("span", "shop-name", `${RPG.questTitle(quest)} — ${RPG.questProgress(save, quest)}/${quest.need}`);
+        const info = el("span", "shop-name");
+        info.append(el("span", "quest-stars", "★".repeat(RPG.questStars(quest))), ` ${RPG.questTitle(quest)} — ${RPG.questProgress(save, quest)}/${quest.need}`);
         info.append(el("small", null, ` · нагорода: ${RPG.describeReward(quest.reward)}`));
+        if (RPG.questStars(quest) >= 3 && quest.kind === "kill") {
+          info.append(el("small", null, quest.leader ? " · ватажка переможено" : RPG.isQuestComplete(save, quest) ? "" : quest.have >= quest.need ? " · чекає ватажок-чемпіон" : " · наприкінці — ватажок-чемпіон"));
+        }
         if (RPG.questWhere(quest)) info.append(el("small", "quest-where", ` · де: ${RPG.questWhere(quest)}`));
         const turnIn = button("Здати", "wf wf-button", async () => {
           const res = RPG.turnInQuest(save, quest.id);
@@ -196,20 +202,35 @@
       }
 
       box.append(el("h3", null, "Нові завдання"));
+      // Зірки (quests.js → QUEST_STARS): складність обирають, коли беруть завдання; змінити потім не можна
+      const maxS = RPG.questMaxStars(save);
+      box.append(el("p", "status keep quest-stars-help",
+        "Складність обирають, коли беруть завдання, — потім лише відмовитись. ★ — як є; ★★ — цілей ×1,5, досвід і золото ×2; " +
+        "★★★ — цілей ×2, досвід і золото ×3, ще зілля світу. На 2–3 зірки завдання «убити» робить усі бої на своїй локації «Важким боєм», " +
+        "а на 3 зірки наприкінці чекає ватажок-чемпіон" + (maxS < 3 ? ". 3 зірки — лише героям з професією." : ".")));
+      const full = qs.active.length >= RPG.questMaxActive(save);
       for (const quest of qs.offers) {
         const r = el("div", "shop-row quest-row");
         const info = el("span", "shop-name", RPG.questTitle(quest));
         info.append(el("small", null, ` · нагорода: ${RPG.describeReward(quest.reward)}`));
         if (RPG.questWhere(quest)) info.append(el("small", "quest-where", ` · де: ${RPG.questWhere(quest)}`));
-        const take = button("Взяти", "wf wf-button", async () => {
-          const res = RPG.acceptQuest(save, quest.id);
-          if (!res.ok) { showMsg(msg, res.reason, true); return; }
-          await RPG.saveGame(save);
-          showMsg(msg, `Взято завдання: ${RPG.questTitle(quest)}.`);
-          renderAll();
-        });
-        take.disabled = qs.active.length >= RPG.questMaxActive(save);
-        r.append(info, take);
+        const takes = el("span", "quest-take");
+        for (let s = 1; s <= 3; s++) {
+          const t = button("★".repeat(s), "wf " + (s === 1 ? "wf-button" : "wf-secondary") + " quest-take-star", async () => {
+            const res = RPG.acceptQuest(save, quest.id, s);
+            if (!res.ok) { showMsg(msg, res.reason, true); return; }
+            await RPG.saveGame(save);
+            showMsg(msg, `Взято завдання ${"★".repeat(s)}: ${RPG.questTitle(res.quest)}.`);
+            renderAll();
+          });
+          const sq = RPG.starQuest(quest, s);
+          t.title = s > maxS ? "3 зірки — лише героям з професією"
+            : `Взяти на ${s} ${s === 1 ? "зірку" : "зірки"}: ${RPG.questTitle(sq)}; нагорода: ${RPG.describeReward(sq.reward)}`;
+          t.setAttribute("aria-label", t.title);
+          t.disabled = full || s > maxS;
+          takes.append(t);
+        }
+        r.append(info, takes);
         box.append(r);
       }
     }

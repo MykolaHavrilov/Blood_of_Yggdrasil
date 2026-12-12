@@ -905,6 +905,26 @@
       mastersBox = box;
     }
 
+    // Мандрівний торговець повного серця локації (hearts.js): 30 хв, матеріали локації й зілля світу; «Лавка» — розгорнути крамницю
+    let merchantBox = null, merchantOpen = false, merchantTimer = 0;
+    function renderHeartMerchant() {
+      clearTimeout(merchantTimer);
+      const hv = combat && !fighting && RPG.heartView ? RPG.heartView(save, locId) : null;
+      if (!hv?.merchant) { merchantBox?.remove(); merchantBox = null; merchantOpen = false; return; }
+      const box = el("section", "stack heart-merchant");
+      const head = el("div", "row heart-merchant-head");
+      head.append(el("strong", null, "🧳 Мандрівний торговець"), el("span", "heart-merchant-time", `ще ${RPG.heartTimer(hv.leftMs)}`));
+      const toggle = button(merchantOpen ? "Сховати лавку" : "Лавка", "wf wf-secondary", () => { merchantOpen = !merchantOpen; renderHeartMerchant(); });
+      toggle.setAttribute("aria-expanded", String(merchantOpen));
+      head.append(toggle);
+      box.append(head, el("p", "hint", `Серце локації заповнене — торговець привіз матеріали локації й зілля світу. Здобич купує на ${Math.round(RPG.HEART.sellBonus * 100)} пунктів дорожче, ніж інші. Коли піде, серце знову порожнє.`));
+      if (merchantOpen) { const shop = el("div", "stack"); G.renderShop(shop, RPG.heartShopHere(save) || [], { stock: true }); box.append(shop); }
+      if (merchantBox) merchantBox.replaceWith(box); else $("mode-tabs").before(box);
+      merchantBox = box;
+      // Хвилина минула — оновити час; торговець пішов — прибрати картку
+      merchantTimer = setTimeout(() => { if (!fighting) { renderHeartMerchant(); renderTracker(); } }, Math.min(60000, Math.max(1000, hv.leftMs % 60000 || 60000)));
+    }
+
     // Експедиція (expedition.js): панель стану під назвою локації
     const activeExpN = () => (RPG.expeditionList?.(save) || []).filter(e => !e.done).length;
     let expBox = null, expWasActive = activeExpN();
@@ -918,10 +938,60 @@
       expWasActive = active;
     }
 
+    // Трекер завдань (бойова локація): до 3 позначених «📌» у журналі; без позначок — завдання, що рахуються на цій локації.
+    // Натиск — увесь журнал квестів у вікні (там же позначки). Здати завдання — лише у видавця.
+    let trackerBox = null;
+    const PROGRESS_RE = /\d[\d\s\u00a0]*\/\s*\d[\d\s\u00a0]*/;
+    function trackerProgress(q) {
+      const out = [];
+      for (const l of q.lines) {
+        const t = typeof l === "string" ? l : l?.text || "";
+        if (t.startsWith("Ватажок-чемпіон:")) { out.push("ватажок"); continue; }   // 3 зірки: лічильник повний, чекає ватажка
+        const m = !t.startsWith("Нагорода") && t.match(PROGRESS_RE);
+        if (m) out.push(m[0].replace(/\s+/g, " ").trim());
+      }
+      return out.slice(0, 3).join(" · ");
+    }
+    function renderTracker() {
+      const tr = combat ? RPG.questTracker?.(save, locId) : null;
+      if (!tr?.list.length && !tr?.heart) { trackerBox?.remove(); trackerBox = null; return; }
+      const box = el("button", "quest-tracker");
+      box.type = "button";
+      box.setAttribute("aria-label", "Трекер завдань — відкрити журнал квестів");
+      box.append(el("span", "quest-tracker-head", tr.pinned ? "📌 Завдання" : tr.list.length ? "Завдання на цій локації" : "Ця локація"));
+      const list = el("span", "quest-tracker-list");
+      const hv = tr.heart && RPG.heartView(save, locId);
+      if (hv) {
+        const row = el("span", "quest-tracker-row quest-tracker-heart" + (hv.merchant ? " is-ready" : ""));
+        const bar = el("span", "heart-bar");
+        bar.append(el("span", "heart-bar-fill"));
+        bar.style.setProperty("--heart", hv.pct + "%");
+        row.append(el("span", "quest-tracker-title", "❤ Серце локації"), bar,
+          el("span", "quest-tracker-progress", hv.merchant ? `торговець · ${RPG.heartTimer(hv.leftMs)}` : hv.pct + "%"));
+        list.append(row);
+      }
+      for (const q of tr.list) {
+        const row = el("span", "quest-tracker-row" + (q.ready ? " is-ready" : ""));
+        row.append(...(q.stars ? [el("span", "quest-stars", "★".repeat(q.stars))] : []), el("span", "quest-tracker-title", q.title), el("span", "quest-tracker-progress", q.ready ? "✔ готово" : trackerProgress(q)));
+        list.append(row);
+      }
+      box.append(list);
+      box.addEventListener("click", () => RPG.ui.showQuestLog(save, renderTracker));
+      if (trackerBox) trackerBox.replaceWith(box); else $("mode-tabs").before(box);
+      trackerBox = box;
+    }
+    // Щойно виконане завдання — короткий напис (і запис у журналі подій), один раз на завдання
+    function noteQuestsReady() {
+      for (const q of RPG.questsJustReady?.(save) || []) showMsg(msg, `✔ Завдання виконано: ${q.title}. Здати: ${q.where}.`);
+    }
+
     function renderAll() {
+      noteQuestsReady();
       renderExpedition();
       renderCombatPortal();
       renderCombatMasters();
+      renderHeartMerchant();
+      renderTracker();
       drawHero();
       renderQuickSlots();
       if (combat) renderQueue();
@@ -1346,7 +1416,7 @@
           }
           // Перемогу над ворогом записуємо кожному героєві, що бився (і найманим — «Розвиток» на сторінці «Персонаж»)
           for (const ms of team) ms.character.kills = (ms.character.kills || 0) + 1;
-          summary.push(...RPG.questOnKill(save, e.id, null, { champion: e.champion }).map(s => "Завдання: " + s));
+          summary.push(...RPG.questOnKill(save, e.id, null, { champion: e.champion, loc: dun ? null : locId }).map(s => "Завдання: " + s));   // loc — ватажок завдання на 3 зірки
           if (e.champion) {
             // Трофей чемпіона: одна річ (легендарна 5% → епічна 25% → магічна 50%)
             const drop = RPG.rollChampionDrop(e.id);
@@ -1486,6 +1556,20 @@
         if (!dun || dunNext?.done) RPG.noteVictory(save, locId, result.enemyIds, dun ? dun.name : null);
         else RPG.noteKills(save, result.enemyIds);
       }
+      // Серце локації (hearts.js): перемога, чемпіони, пройдений данж; повне — нагорода (уперше) і мандрівний торговець на 30 хв
+      const heartLines = [];
+      let heartToast = "";
+      if (result.win && RPG.heartAdd) {
+        const hr = RPG.heartAdd(save, locId, { wins: 1, champions: result.enemies.filter(x => x.champion).length, dungeon: !!dunNext?.done });
+        if (hr?.full) {
+          heartToast = `❤ Серце локації «${locData.name}» заповнене! Мандрівний торговець пробуде тут ${RPG.HEART.merchantMs / 60000} хв.`;
+          heartLines.push(heartToast);
+          if (hr.reward) {
+            heartLines.push(`Нагорода серця: ${hr.reward.expText}, ${fmtNum(hr.reward.gold)} золота` + (hr.reward.got.length ? `, ${hr.reward.got.join(", ")}` : ""));
+            if (hr.reward.waiting) heartLines.push("Частина нагороди серця не вмістилась — чекає вільного місця в інвентарі (видається після наступного бою тут).");
+          }
+        } else if (hr?.pending.length) heartLines.push(`Нагорода серця: ${hr.pending.join(", ")}`);
+      }
       // Смертельний режим: хто втратив останнє життя — напарник іде з групи, головний герой — кінець гри (party.js)
       const hc = RPG.hardcoreResolve?.(save);
       const lifeLines = [];
@@ -1527,7 +1611,7 @@
         outcome = { title: dun ? `Данж «${dun.name}» пройдено!` : "Перемога!", lines, state: "win" };
       }
       if (masteryLines.length) outcome.lines.push("Володіння: " + masteryLines.join("; "));
-      outcome.lines.push(...lifeLines);
+      outcome.lines.push(...heartLines, ...lifeLines);
       outcome.lines.push(...prePotion, ...postPotion);
       const fightTitle = `${team.map(ms => ms.character.name).join(", ")}: ${mode === "dungeon" ? "данж «" + dungeonInfo.name + "»" : "лабіринт"}`;
       const zonesWon = M.battles.filter(p => p.result.win).length;
@@ -1610,6 +1694,8 @@
 
       renderAll();
       setFighting(false);
+      renderHeartMerchant();                 // картка торговця серця ховається на час бою — тепер знову
+      if (heartToast) showMsg(msg, heartToast);
       // Данж перейшов до бою з босом (або завершився) — після джингла грає відповідна тема
       if (RPG.audio && dun) setTimeout(playLocationMusic, 5500);
       if (!fighters().length) startBtn.disabled = true;

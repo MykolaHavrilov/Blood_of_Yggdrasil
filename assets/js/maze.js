@@ -495,8 +495,20 @@
     if (ENCOUNTER.off || novice) {
       return RPG.rollEnemyGroup(locationId, save.character.level, RPG.enemyGroupRange(members), members, { novice, power });
     }
-    const type = rollEncounter();
+    // завдання Артеміди на 2–3 зірки тут — «Важкий бій» на весь прохід (quests.js → questEncounter)
+    const type = RPG.questEncounter?.(save, locationId) || rollEncounter();
     const specs = encounterFoes(locationId, save.character.level, members.length, type, { power, count: RPG.difficultyOf?.(save).count });
+    // 3 зірки з повним лічильником — ватажок-чемпіон (quests.js → questLeaderAt): ворог цілі стає чемпіоном;
+    //   на панелі такого немає — перший ворог стає ворогом цілі з цієї локації
+    const leader = specs.length && RPG.questLeaderAt?.(save, locationId);
+    if (leader) {
+      let k = specs.findIndex(f => leader.match(f.id));
+      if (k < 0) {
+        const id = (RPG.LOCATIONS?.[locationId]?.enemies || []).find(e => leader.match(e) && !RPG.ENEMIES?.[e]?.boss);
+        if (id) { specs[0].id = id; k = 0; }
+      }
+      if (k >= 0) Object.assign(specs[k], { champion: true, leader: true });
+    }
     if (RPG.equipFoes) RPG.equipFoes(specs, members);
     // тип бою і MAZE_POWER, під який зібрано панель (група змінилась до бою — locationMazeOpts перераховує)
     return Object.assign(specs, { encounter: type, mazePower: power });
@@ -512,7 +524,7 @@
     const novice = !!RPG.noviceGuard?.(save, locationId);
     const power = mazePower(locationId, size);
     // бюджет зустрічі: тип — з панелі ворогів (firstFoes.encounter), інакше новий кидок; Ферма новачка — як раніше
-    const encounter = ENCOUNTER.off || novice ? null : (firstFoes?.encounter || rollEncounter());
+    const encounter = ENCOUNTER.off || novice ? null : (firstFoes?.encounter || RPG.questEncounter?.(save, locationId) || rollEncounter());
     const count = RPG.difficultyOf?.(save).count;
     if (encounter) {
       let first = firstFoes;

@@ -254,37 +254,59 @@
   function p2QuestLog(save) {
     const out = [];
     const all = RPG.partyMembers ? RPG.partyMembers(save) : [save];
-    for (const ms of all) {
+    all.forEach((ms, mi) => {
       const info = p2Info(save, ms);
-      if (!info || (!info.letter && !info.canLetter)) continue;
+      if (!info || (!info.letter && !info.canLetter)) return;
       const who = all.length > 1 ? ` (${ms.character.name})` : "";
       const ulf = `${ULF.name} — ${ULF.where}`;
+      const key = `p2:${mi}:${info.letter ? info.allDone ? "exchange" : `${info.st.done}.${info.st.task || 0}` : "letter"}`;
       if (!info.letter) {
-        out.push({ title: `«Друга професія»: лист Ульфа${who}`, special: true,
+        out.push({ key, title: `«Друга професія»: лист Ульфа${who}`, special: true,
           lines: [`${ULF.name} дає лист героям від ${LETTER_LEVEL} рівня.`], where: ulf, ready: true });
-        continue;
+        return;
       }
       if (info.allDone) {
-        out.push({ title: `«Друга професія»: обмін знаків${who}`, special: true,
+        out.push({ key, title: `«Друга професія»: обмін знаків${who}`, special: true,
           lines: [`Знаки наставників: ${QUESTS}/${QUESTS}`, info.canExchange ? "Ульф чекає зі знаками." : `Обмін — з ${EXCHANGE_LEVEL} рівня.`],
           where: ulf, ready: info.canExchange });
-        continue;
+        return;
       }
       const q = info.quest, n = `${info.st.done + 1}/${QUESTS}`;
       if (!info.task) {
-        out.push({ title: `«${q.title}», квест ${n}${who}`, special: true,
+        out.push({ key, title: `«${q.title}», квест ${n}${who}`, special: true,
           lines: [levelOf(ms) >= q.level ? "Квест можна взяти." : `З ${q.level} рівня.`, `Знак: ${info.chain.signs[info.st.done]}`],
           where: masterWhere(q.master), ready: levelOf(ms) >= q.level });
-        continue;
+        return;
       }
-      out.push({ title: `«${q.title}», квест ${n}, завдання ${info.st.task}/${TASKS}${who}`, special: true,
+      out.push({ key, title: `«${q.title}», квест ${n}, завдання ${info.st.task}/${TASKS}${who}`, special: true,
         lines: [taskLabel(info.task) + ".",
           ...info.progress.map(p => p.tip ? { text: `${p.label}: ${p.have}/${p.need}`, tip: p.tip } : `${p.label}: ${p.have}/${p.need}`),
           `Нагорода: ${TASK_EXP_PCT}% досвіду рівня і ${RPG.fmtNum ? RPG.fmtNum(taskGold(ms)) : taskGold(ms)} золота`],
         where: masterWhere(q.master), ready: info.complete });
-    }
+    });
     return out;
   }
+  // Де стоїть майстер другої професії (quests.js → npcPlace): { loc } або { region: "svartgard", spot: район }
+  function p2NpcAt(npc) {
+    const m = MASTERS[String(npc).replace(/^p2_/, "")];
+    return !m ? null : m.at.loc ? { loc: m.at.loc } : { region: "svartgard", spot: m.at.district };
+  }
+  // Знаки «!» / «?» другої професії (quests.js → QUEST_MARK_SOURCES): лист і обмін — в Ульфа, квести — у майстрів
+  RPG.QUEST_MARK_SOURCES?.push(save => {
+    const out = [], all = RPG.partyMembers ? RPG.partyMembers(save) : [save];
+    for (const ms of all) {
+      const info = p2Info(save, ms);
+      if (!info || (!info.letter && !info.canLetter)) continue;
+      const who = all.length > 1 ? ` (${ms.character.name})` : "";
+      if (!info.letter) { out.push({ npc: "p2_ulf", kind: "new", title: `«Друга професія»: лист Ульфа${who}` }); continue; }
+      if (info.allDone) { out.push({ npc: "p2_ulf", kind: info.canExchange ? "ready" : "taken", title: `«Друга професія»: обмін знаків${who}` }); continue; }
+      const q = info.quest, npc = "p2_" + q.master, title = `«${q.title}»${who}`, lv = levelOf(ms);
+      if (info.task) out.push({ npc, kind: info.complete ? "ready" : "taken", title });
+      else if (lv >= q.level) out.push({ npc, kind: "new", title });
+      else if (q.level - lv <= (RPG.QUEST_MARK?.soonLevels ?? 3)) out.push({ npc, kind: "soon", title: `${title} — з ${q.level} рівня` });
+    }
+    return out;
+  });
 
   // ---------- Розмови ----------
   // Хто з групи (вдома) розмовляє з майстром key: герої, у чиєму ланцюжку є квест цього майстра. ctx.p2m[key] — обраний.
@@ -475,7 +497,7 @@
   Object.assign(RPG, {
     PROF2_LETTER_LEVEL: LETTER_LEVEL, PROF2_EXCHANGE_LEVEL: EXCHANGE_LEVEL, PROF2_DROP_CHANCE: DROP_CHANCE, PROF2_DROP_CHANCE_CHAMPION: DROP_CHANCE_CHAMPION,
     PROF2_TASK_EXP_PCT: TASK_EXP_PCT, PROF2_QUEST_EXP_PCT: QUEST_EXP_PCT, PROF2_GOLD_PER_LEVEL: GOLD_PER_LEVEL, PROF2_ULF: ULF,
-    p2State, p2Chain, p2Info, p2GiveLetter, p2Start, p2TurnIn, p2OnKill, p2Exchange, p2Hint, p2PalaceOpen, p2QuestLog,
+    p2State, p2Chain, p2Info, p2GiveLetter, p2Start, p2TurnIn, p2OnKill, p2Exchange, p2Hint, p2PalaceOpen, p2QuestLog, p2NpcAt,
     p2MastersAt, p2Client: client, p2UlfView: ulfView, p2TaskLabel: taskLabel, p2MasterWhere: masterWhere
   });
 })(window.RPG);

@@ -241,7 +241,7 @@
     // --- Відречений у тіні за вівтарем (секретний квест «Шлях відреченого» → Шаман потойбіччя) ---
     function renderRenouncer(box) {
       const card = el("div", "stack npc-card");
-      card.append(RPG.ui.npcHead("npc_renouncer", "Відречений"));
+      card.append(RPG.ui.npcHead("npc_renouncer", "Відречений", "", RPG.ui.npcMarkButton(save, "shaman")));
       const row = el("div", "row npc-actions");
       row.append(button("Поговорити з Відреченим", "wf wf-button npc-talk-btn", () => {
         document.querySelector(".npc-window")?.remove();
@@ -627,7 +627,7 @@
     function renderNpcCard(box, npcId, opts = {}) {
       const npc = RPG.NPCS[npcId];
       const card = el("div", "stack npc-card");
-      card.append(RPG.ui.npcHead(opts.portrait || npc?.portrait, opts.name || npc?.name, npc?.counter?.(save) || ""));
+      card.append(RPG.ui.npcHead(opts.portrait || npc?.portrait, opts.name || npc?.name, npc?.counter?.(save) || "", RPG.ui.npcMarkButton(save, npcId)));
       if (npc?.counter) {                                      // лічильник доручення (Скрудж) — щосекунди
         const t = setInterval(() => {
           const c = card.querySelector(".npc-counter");
@@ -672,7 +672,7 @@
       const node = npc.nodes[npcNode[npcId]] || npc.nodes.start;
       const wrap = el("div", "npc-dialog");
       // портрет у рамці + табличка з ім'ям (game-common.js); npc.counter — лічильник ліворуч від імені (доручення Скруджа)
-      wrap.append(RPG.ui.npcHead(npc.portrait, npc.name, npc.counter?.(save) || ""));
+      wrap.append(RPG.ui.npcHead(npc.portrait, npc.name, npc.counter?.(save) || "", RPG.ui.npcMarkButton(save, npcId)));
       if (npc.counter) {                                       // відлік часу доручення — щосекунди, поки розмова на екрані
         const t = setInterval(() => {
           const c = wrap.querySelector(".npc-counter");

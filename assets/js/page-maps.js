@@ -271,6 +271,7 @@
     const tabs = el("div", "map-worlds");
     tabs.setAttribute("role", "group");
     tabs.setAttribute("aria-label", "Світи");
+    const worldMarks = RPG.regionMarks?.(save) || {};   // знаки «?» / «!» біля світу, де є що здати чи взяти (quests.js)
     for (const r of RPG.REGION_CHAIN) {
       if (!RPG.MAP_REGIONS[r]) continue;
       const open = RPG.isRegionOpen(save, r);
@@ -285,6 +286,8 @@
         if (r === region) tab.setAttribute("aria-current", "page");
       }
       if (r === here.region) tab.setAttribute("aria-label", `${RPG.MAP_REGIONS[r].name} — ви тут`);
+      const wm = open ? RPG.ui.questMarkBadge(worldMarks[r]) : null;
+      if (wm) tab.append(wm);
       tabs.append(tab);
     }
     mapBox.before(tabs);
@@ -335,11 +338,14 @@
     img.after(pathLayer);
 
     let tip = null, hero = null, timerTag = null;
+    const spotMarks = RPG.spotMarks?.(save, region) || {};   // знаки «!» / «?» місць цього світу або районів міста (quests.js)
     for (const id of ids) {
       const pos = ZONES[id], p = place(id);
       const spot = button("", "map-spot" + (cityId ? " map-district" : "") + (isSite(id) ? " map-site" : ""));
       spot.dataset.loc = id;
       if (isSite(id)) spot.innerHTML = `<span class="site-badge">${SITE_ICON[RPG.LOCATIONS[id].type]}</span>`;
+      const sm = RPG.ui.questMarkBadge(spotMarks[id]);
+      if (sm) spot.append(sm);
       Object.assign(spot.style, { left: pos.x + "%", top: pos.y + "%", width: pos.w + "%", height: pos.h + "%" });
       if (SITE_BUILDINGS.has(id)) {           // зона кліку — по будівлі
         const w = SITE_BLD_W * 0.8;
@@ -470,9 +476,21 @@
       for (const id of ids) {
         const p = place(id), st = placeState(id);
         const cell = button("", "wf loc-card " + (st.kind === "closed" ? "wf-locked" : "wf-link"));
+        const lm = RPG.ui.questMarkBadge(spotMarks[id]);   // той самий знак «!» / «?», що й на мапі
+        if (lm) cell.append(lm);
         cell.append(el("strong", null, p.name));
         cell.append(el("span", "loc-desc", st.kind === "open" || st.kind === "site" ? p.typeLabel
           : st.kind === "closed" && !RPG.isTraveling(save) ? "Закрито" : st.text));
+        // Серце бойової локації (hearts.js): смуга з 0% ще до першого бою; повне — мандрівний торговець
+        const hv = st.kind !== "closed" && !cityId && RPG.heartView?.(save, id);
+        if (hv) {
+          const line = el("span", "heart-line"), bar = el("span", "heart-bar");
+          bar.append(el("span", "heart-bar-fill"));
+          bar.style.setProperty("--heart", hv.pct + "%");
+          line.append(el("span", null, "❤"), bar, el("span", null, hv.merchant ? `торговець · ${RPG.heartTimer(hv.leftMs)}` : hv.pct + "%"));
+          line.title = hv.merchant ? "Серце локації заповнене — тут мандрівний торговець" : `Серце локації: ${hv.pct}% (на повне — ${hv.wins} перемог)`;
+          cell.append(line);
+        }
         if (selected === id) cell.classList.add("is-selected");
         if (st.kind === "closed") cell.setAttribute("aria-disabled", "true");
         cell.addEventListener("click", () => { selected = id; tipPinned = true; render(); });

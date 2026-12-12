@@ -184,7 +184,7 @@
   const isObj = v => !!v && typeof v === "object" && !Array.isArray(v);
   const isRef = v => typeof v === "string" || (isObj(v) && typeof v.id === "string");
   // Поля save.story, що мають бути об'єктами (решта — позначки true/false), і лічильники в них (quests.js)
-  const STORY_OBJ = ["blueprints", "board", "coal", "comm", "explore", "gate", "houseQuest", "profession", "scrooge", "shaman", "veles"];
+  const STORY_OBJ = ["blueprints", "board", "coal", "comm", "explore", "gate", "hearts", "houseQuest", "profession", "scrooge", "shaman", "veles"];
   const STORY_NUM = { gate: ["part", "kills"], explore: ["part", "kills"], profession: ["part", "kills"], coal: ["part"],
     shaman: ["stage", "kills"], veles: ["stage"] };
   const QUEST_KINDS = ["kill", "bring"];

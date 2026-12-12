@@ -1973,7 +1973,7 @@ const SHOP_SELL_RATE = 1.5;
 const SHOP_BUY_RATE = 0.5;
 // save — для доручення Скруджа (quests.js → SCROOGE): провал — купівля в усіх крамницях ×1,2; 1 ранг торговця — продаж за 55%
 const shopPriceMult = save => (RPG.scroogePriceMult?.(save) || 1) * (RPG.commPriceMult?.(save) || 1);   // ображений Скрудж; бард у шинку (commissions.js)
-const shopBuyRate = save => RPG.scroogeSellRate?.(save) || SHOP_BUY_RATE;
+const shopBuyRate = save => (RPG.scroogeSellRate?.(save) || SHOP_BUY_RATE) + (RPG.heartSellBonus?.(save) || 0);   // торговець серця локації — +5 пунктів (hearts.js)
 function shopSellPrice(id, save) { return Math.ceil((ITEMS[id]?.price || 0) * SHOP_SELL_RATE * shopPriceMult(save)); }
 function shopBuyPrice(id, save)  { return Math.max(1, Math.floor((ITEMS[id]?.price || 0) * shopBuyRate(save))); }
 

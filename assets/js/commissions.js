@@ -541,6 +541,30 @@
   function commCounter(save, npcId) {
     return giverOf(npcId).map(c => commProgress(save, c.id)).filter(Boolean).join(" | ");
   }
+  // Лише час доручень NPC (строк, «тане…») — ліворуч від імені поруч зі знаком; кількість — у підказці до знака
+  function commTimer(save, npcId) {
+    return giverOf(npcId).map(c => commProgress(save, c.id).split(" · ").slice(1).join(" · ")).filter(Boolean).join(" | ");
+  }
+  // Чи падає щось для доручення з ворогів цієї локації (трекер «місцевих» завдань)
+  function commLocal(c) {
+    return loc => {
+      const foes = locFoes(loc);
+      return (c.drops || []).some(d => d.loc === loc || (d.ids || []).some(id => foes.includes(id)) || (!!d.prefix && foes.some(id => id.startsWith(d.prefix))));
+    };
+  }
+  // Знаки «!» / «?» доручень (quests.js → QUEST_MARK_SOURCES): взяте — «?», доступне — «!», за 1–3 рівні — сріблястий «!»
+  RPG.QUEST_MARK_SOURCES?.push(save => {
+    const r = root(save), lvl = r.character.level || 1, out = [];
+    commTick(r);
+    for (const c of COMMISSIONS) {
+      if (qOf(r, c.id)?.st === "done") continue;
+      const title = `«${c.name}»`;
+      if (isActive(r, c.id)) out.push({ npc: c.giver, kind: complete(r, c) ? "ready" : "taken", title });
+      else if (lvl >= c.level) out.push({ npc: c.giver, kind: "new", title });
+      else if (c.level - lvl <= (RPG.QUEST_MARK?.soonLevels ?? 3)) out.push({ npc: c.giver, kind: "soon", title: `${title} — з ${c.level} рівня` });
+    }
+    return out;
+  });
   function condText(c) {
     const out = [];
     if (c.timeMs) out.push(`строк — ${c.timeMs >= HOUR ? c.timeMs / HOUR + " год" : c.timeMs / MIN + " хв"} від взяття`);
@@ -610,11 +634,11 @@
     const out = [];
     for (const c of COMMISSIONS) {
       if (!isActive(save, c.id)) continue;
-      out.push({ title: `«${c.name}»`, special: true, where: npcPlace[c.giver] || c.giver, ready: complete(save, c),
+      out.push({ key: "comm:" + c.id, local: commLocal(c), title: `«${c.name}»`, special: true, where: npcPlace[c.giver] || c.giver, ready: complete(save, c),
         lines: [...have(save, c).map(h => itemLine(save, c, h)), ...condText(c), commProgress(save, c.id) && `Стан: ${commProgress(save, c.id)}`,
           `Нагорода: ${rewardText(c)}`].filter(Boolean) });
     }
-    if (count(save, HAMMER.item) || cstate(save).hammer === "got") out.push({ title: "«Загорнутий молот»", special: true, where: "Асгард — Кінець Біфросту", ready: hammerHere(save),
+    if (count(save, HAMMER.item) || cstate(save).hammer === "got") out.push({ key: "comm:hammer", title: "«Загорнутий молот»", special: true, where: "Асгард — Кінець Біфросту", ready: hammerHere(save),
       lines: ["Повернути молот власникові: принести на Кінець Біфросту в інвентарі (можна тримати в скрині).", "Поки молот у торбі, дорога вдвічі довша."] });
     return out;
   }
@@ -678,7 +702,9 @@
       if (!npc.commCounter) {                        // лічильник ліворуч від імені — один на NPC (усі його доручення)
         const old = npc.counter;
         npc.commCounter = true;
-        npc.counter = save => [old?.(save), commCounter(save, c.giver)].filter(Boolean).join(" · ");
+        const oldProgress = npc.progress;
+        npc.counter = save => [old?.(save), commTimer(save, c.giver)].filter(Boolean).join(" · ");                 // поруч зі знаком — лише час
+        npc.progress = save => [oldProgress?.(save), commCounter(save, c.giver)].filter(Boolean).join(" · ");     // у підказці знака — «3/10 · 42:10»
       }
     }
   }
@@ -689,7 +715,7 @@
 
   Object.assign(RPG, {
     COMMISSIONS, COMM_PERKS: PERKS, HAMMER, commState: cstate, commTick, commOnKill, commAccept, commAbandon, commTurnIn, commChoices: choicesOf,
-    commProgress, commCounter, commQuestLog, commPopNotes, commGoldMult, commExpMult, commAfterBattle, commTravelMult, commFoeMods,
+    commProgress, commCounter, commTimer, commQuestLog, commPopNotes, commGoldMult, commExpMult, commAfterBattle, commTravelMult, commFoeMods,
     commPriceMult, commFreeLeft: freeLeft, commDropHelp: dropHelp, commEnemyWhere: enemyWhere, commUseFree: useFree, commJumps, hammerHere, hammerReturn, commMeadLeft: meadLeft
   });
 })(window.RPG);

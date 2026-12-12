@@ -521,7 +521,109 @@
   // Портрет — під круглою рамкою (ui/ui_portrait_frame.webp; «таємничі» — темна рамка), ім'я — на табличці (ui/ui_nameplate.webp)
   const NPC_DARK = new Set(["npc_stranger", "npc_renouncer"]);
   // counter — лічильник ліворуч від імені (доручення Скруджа: «0/100 000»)
-  function npcHead(portrait, name, counter = "") {
+  // ---------- Знаки «!» / «?» завдань (quests.js → npcMark, spotMarks, regionMarks) ----------
+  // view — { kind: ready | new | taken | soon, sign, label, lines }; extra — ще рядки підказки (поступ доручення)
+  function questMarkTip(view, extra = []) {
+    const box = el("div", "info-body quest-mark-tip");
+    box.append(el("p", "stat-info-head", view.label));
+    const list = el("ul", "quest-tip-list");
+    for (const t of [...view.lines, ...extra]) list.append(el("li", null, t));
+    box.append(list);
+    return box;
+  }
+  // Знак-кнопка (картка NPC, розмова, вкладки): наведення — попередній перегляд, клік / дотик — закріпити підказку
+  function questMarkButton(view, extra) {
+    if (!view) return null;
+    const b = el("button", `quest-mark mark-${view.kind}`, view.sign);
+    b.type = "button";
+    b.setAttribute("aria-label", `${view.label} — детальніше`);
+    RPG.bindTip(b, () => questMarkTip(view, (typeof extra === "function" ? extra() : extra) || []), null);
+    return b;
+  }
+  // Значок без дій — усередині кнопок (райони міста, місця й вкладки мапи); підказка — у title
+  function questMarkBadge(view) {
+    if (!view) return null;
+    const s = el("span", `quest-mark mark-${view.kind}`, view.sign);
+    s.title = view.lines.join("\n");
+    s.setAttribute("aria-label", view.label);
+    return s;
+  }
+  // Знак NPC для шапки картки: поступ доручень (npc.progress, напр. «3/10 · 42:10») — у підказці знака
+  function npcMarkButton(save, npcId) {
+    const view = RPG.npcMark?.(save, npcId);
+    if (!view) return null;
+    const npc = RPG.NPCS?.[npcId];
+    return questMarkButton(view, () => { const p = npc?.progress?.(save); return p ? [`Поступ: ${p}`] : []; });
+  }
+
+  // ---------- Запис журналу квестів (сторінка «Персонаж», вікно журналу з трекера на екрані «Локація») ----------
+  // q — запис quests.js → questLog; save і onPin — кнопка «📌» (позначити для трекера), якщо в запису є key
+  function questEntry(q, save = null, onPin = null) {
+    const item = el("div", "quest-entry" + (q.ready ? " is-ready" : "") + (q.special ? " is-special" : ""));
+    const head = el("div", "quest-entry-head");
+    if (q.stars) head.append(el("span", "quest-stars", "★".repeat(q.stars)));   // зірки завдання Артеміди (quests.js → QUEST_STARS)
+    head.append(el("strong", "quest-entry-title", q.title));
+    if (save && q.key && RPG.toggleQuestPin) {
+      const on = RPG.isQuestPinned(save, q.key);
+      const pin = el("button", "quest-pin" + (on ? " is-on" : ""), "📌");
+      pin.type = "button";
+      pin.setAttribute("aria-pressed", String(on));
+      pin.setAttribute("aria-label", on ? "Прибрати з трекера" : "Показувати в трекері на екрані «Локація»");
+      pin.title = pin.getAttribute("aria-label");
+      pin.addEventListener("click", async () => {
+        const r = RPG.toggleQuestPin(save, q.key);
+        if (!r.ok) { showMsg(null, r.reason, true); return; }
+        await RPG.saveGame(save);
+        onPin?.();
+      });
+      head.append(pin);
+    }
+    item.append(head);
+    for (const line of q.lines) {
+      if (typeof line === "string") { item.append(el("span", "quest-entry-line", line)); continue; }
+      // рядок квестового предмета з «i»: де шукати й з яких ворогів падає (commissions.js → commDropHelp)
+      const row = el("span", "quest-entry-line quest-entry-item", line.text);
+      if (line.tip?.lines?.length) {
+        const b = el("button", "info-tip stat-i");
+        b.type = "button";
+        b.setAttribute("aria-label", line.tip.title + " — детальніше");
+        b.append(el("span", "info-i", "i"));
+        RPG.bindTip(b, () => {
+          const box = el("div", "info-body stat-info quest-tip");
+          box.append(el("p", "stat-info-head", line.tip.title));
+          const list = el("ul", "quest-tip-list");
+          for (const t of line.tip.lines) list.append(el("li", null, t));
+          box.append(list);
+          return box;
+        }, null);
+        row.append(b);
+      }
+      item.append(row);
+    }
+    item.append(el("span", "quest-entry-where", (q.ready ? "✔ Готово — здати: " : "Здати: ") + q.where));
+    return item;
+  }
+  // Увесь журнал квестів у вікні; onChange — після зміни позначок «📌» (перемалювати трекер)
+  function showQuestLog(save, onChange = null) {
+    document.querySelector(".quest-all-dialog")?.remove();
+    const { dlg, closeBtn } = noticeDialog("quest-all-dialog");
+    const head = el("h3");
+    const list = el("div", "quest-log quest-log-all");
+    const draw = () => {
+      const log = RPG.questLog(save);
+      head.textContent = `Квести · ${log.length}`;
+      list.replaceChildren(...log.map(q => questEntry(q, save, () => { draw(); onChange?.(); })));
+      if (!log.length) list.append(el("p", "status keep", "Розпочатих квестів немає. Завдання дає Артеміда, адміністратор гільдії — Дубова Застава, Південний район."));
+    };
+    draw();
+    dlg.append(closeBtn("Закрити"), head,
+      el("p", "status keep quest-pin-help", `📌 — показувати завдання в трекері на екрані «Локація» (до ${RPG.QUEST_TRACK?.max || 3}). Без позначок трекер показує завдання, що рахуються на цій локації.`),
+      list);
+    document.body.append(dlg);
+    dlg.showModal();
+  }
+
+  function npcHead(portrait, name, counter = "", mark = null) {
     const head = el("div", "npc-head");
     if (portrait) {                                   // без портрета (ще не намальований) — лише табличка з ім'ям
       const pic = el("span", "npc-pic" + (NPC_DARK.has(portrait) ? " is-dark" : ""));
@@ -532,6 +634,7 @@
       pic.append(img);
       head.append(pic);
     }
+    if (mark) head.append(mark);                      // знак «!» / «?» завдань — ліворуч від імені, перед часом доручення
     if (counter) head.append(el("span", "npc-counter", counter));
     if (name) head.append(el("strong", "npc-name", name));
     return head;
@@ -2192,7 +2295,7 @@
     return { get, set: k => { if (!radios[k]) return; key = k; radios[k].checked = true; draw(); } };
   }
 
-  RPG.ui = { difficultyPicker, guildFeeRange, scoreBox, showScore, showBuriedPage, hardcoreCheck, showGameOver, showGameOverPage, showEnding, showHardcoreLosses, gameOverContent, expeditionPanel, fmtHours, perunText, perunGreeting, $, el, noteP, link, button, setBar, fmtNum, fmtDate, fmtStat, MSG_SEC, toastParent, raiseToasts, clearToasts, toastHost, showMsg, showNoGame, requireSave, showKeyPocket, showRunePouch, showLootFilter, renderFilterBtn, whenNoDialog, queueDialog, noticeClose, noticeDialog, showNotice, scroogeNotice, commNotice, npcHead, journalReward, meetStranger, showParchment, BOOK, bookMotionOff, bookWide, bookBlobs, bookAnimUrl, playBookAnim, dropBookAnim, chronicleSection, showChronicle, forgeBookTable, forgeBookAuto, forgeBookSection, dataBookSection, openLibraryBook, showDataBook, showForgeBook, fieldLootAdd, showFieldLoot, TRAVEL_HREFS, blockLink, lockNavForTravel, unlockNavAfterTravel, showTravelBanner, showExpeditionBanner, startRegenTimer, itemLabel, rarityName, itemIcon, rarityTextClass, miniPlaceholder, fillItemCell, socketMarks, lockMark, lockButton, SLOT_SHORT, fillEquipCell, smallIcon, slotClass, renderHeroDoll, renderHeroGs, miniBar, renderPartyList, memberTabs, groupMemberTabs, classTreeLayout, showClassTree, renderHeroBars, expInfo, bindExpInfo, describeStats, describeEffect, useResultText, locImage, TYPE_NAMES, RARITY_NAMES, itemInfo, MSG_MAX };
+  RPG.ui = { difficultyPicker, guildFeeRange, scoreBox, showScore, showBuriedPage, hardcoreCheck, showGameOver, showGameOverPage, showEnding, showHardcoreLosses, gameOverContent, expeditionPanel, fmtHours, perunText, perunGreeting, $, el, noteP, link, button, setBar, fmtNum, fmtDate, fmtStat, MSG_SEC, toastParent, raiseToasts, clearToasts, toastHost, showMsg, showNoGame, requireSave, showKeyPocket, showRunePouch, showLootFilter, renderFilterBtn, whenNoDialog, queueDialog, noticeClose, noticeDialog, showNotice, scroogeNotice, commNotice, npcHead, questMarkTip, questMarkButton, questMarkBadge, npcMarkButton, questEntry, showQuestLog, journalReward, meetStranger, showParchment, BOOK, bookMotionOff, bookWide, bookBlobs, bookAnimUrl, playBookAnim, dropBookAnim, chronicleSection, showChronicle, forgeBookTable, forgeBookAuto, forgeBookSection, dataBookSection, openLibraryBook, showDataBook, showForgeBook, fieldLootAdd, showFieldLoot, TRAVEL_HREFS, blockLink, lockNavForTravel, unlockNavAfterTravel, showTravelBanner, showExpeditionBanner, startRegenTimer, itemLabel, rarityName, itemIcon, rarityTextClass, miniPlaceholder, fillItemCell, socketMarks, lockMark, lockButton, SLOT_SHORT, fillEquipCell, smallIcon, slotClass, renderHeroDoll, renderHeroGs, miniBar, renderPartyList, memberTabs, groupMemberTabs, classTreeLayout, showClassTree, renderHeroBars, expInfo, bindExpInfo, describeStats, describeEffect, useResultText, locImage, TYPE_NAMES, RARITY_NAMES, itemInfo, MSG_MAX };
   RPG.ui.classEmblem = classEmblem;
   RPG.ui.meetRenouncer = meetRenouncer;   // «Шлях відреченого»
 })(window.RPG);

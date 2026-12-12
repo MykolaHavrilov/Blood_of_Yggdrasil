@@ -1973,6 +1973,7 @@ function currentShop(save) {
   const loc = RPG.getLocation(save.location.map);
   if (loc.type === "tavern") return loc.shop || [];
   if (loc.type === "city") return save.location.map === "city" ? (RPG.GUILD_SHOP || []) : null;   // торговець Гільдії — лише в Дубовій Заставі
+  if (loc.type === "combat") return RPG.heartShopHere?.(save) || null;   // мандрівний торговець повного серця локації (hearts.js)
   return null;
 }
 
@@ -2304,7 +2305,7 @@ function districtLockText(d) {
 function buyItem(save, id, qty = 1) {
   const shop = currentShop(save);
   if (!shop) return { ok: false, reason: "Тут немає торговця." };
-  if (!shop.includes(id) || ITEMS[id]?.noShop) return { ok: false, reason: "Торговець цього не продає." };
+  if (!shop.includes(id) || (ITEMS[id]?.noShop && !shop.heart)) return { ok: false, reason: "Торговець цього не продає." };   // торговець серця локації — і здобич (hearts.js)
   qty = Math.floor(Number(qty));
   if (!(qty >= 1 && qty <= BUY_MAX)) return { ok: false, reason: `Вкажіть кількість від 1 до ${BUY_MAX}.` };
   const unit = RPG.shopSellPrice(id, save);

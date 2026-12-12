@@ -249,6 +249,39 @@ RPG.I18N.en = {
 "Стійкість до криту, %": "Crit resistance, %",
 "Бій затягнувся: лікування більше не діє, відродження неможливе.": "The fight drags on: healing no longer works, and revival is impossible.",
 "Кругова атака": "Whirlwind Attack",
+"Складність обирають, коли беруть завдання, — потім лише відмовитись. ★ — як є; ★★ — цілей ×1,5, досвід і золото ×2; ★★★ — цілей ×2, досвід і золото ×3, ще зілля світу. На 2–3 зірки завдання «убити» робить усі бої на своїй локації «Важким боєм», а на 3 зірки наприкінці чекає ватажок-чемпіон. 3 зірки — лише героям з професією.": "Difficulty is chosen when you take a quest — afterwards you can only abandon it. ★ — as is; ★★ — targets ×1.5, experience and gold ×2; ★★★ — targets ×2, experience and gold ×3, plus a world potion. At 2–3 stars a \"kill\" quest makes every fight at its location a \"Hard fight\", and at 3 stars a champion leader waits at the end. 3 stars — only for heroes with a profession.",
+"Складність обирають, коли беруть завдання, — потім лише відмовитись. ★ — як є; ★★ — цілей ×1,5, досвід і золото ×2; ★★★ — цілей ×2, досвід і золото ×3, ще зілля світу. На 2–3 зірки завдання «убити» робить усі бої на своїй локації «Важким боєм», а на 3 зірки наприкінці чекає ватажок-чемпіон.": "Difficulty is chosen when you take a quest — afterwards you can only abandon it. ★ — as is; ★★ — targets ×1.5, experience and gold ×2; ★★★ — targets ×2, experience and gold ×3, plus a world potion. At 2–3 stars a \"kill\" quest makes every fight at its location a \"Hard fight\", and at 3 stars a champion leader waits at the end.",
+"3 зірки — лише героям з професією": "3 stars — only for heroes with a profession",
+"Складність — від 1 до 3 зірок.": "Difficulty is 1 to 3 stars.",
+"Завдання на 3 зірки Артеміда дає лише героям з професією.": "Artemis gives 3-star quests only to heroes with a profession.",
+"Ватажка-чемпіона переможено": "The champion leader is defeated",
+"Ватажок-чемпіон: чекає в наступному бою на локації завдання": "Champion leader: waits in the next fight at the quest location",
+"Ватажок-чемпіон — у бою на локації завдання, коли лічильник буде повний": "Champion leader — in a fight at the quest location once the counter is full",
+"Бої на локації завдання — «Важкий бій», поки завдання взяте": "Fights at the quest location are a \"Hard fight\" while the quest is taken",
+" · ватажка переможено": " · the leader is defeated",
+" · чекає ватажок-чемпіон": " · a champion leader awaits",
+" · наприкінці — ватажок-чемпіон": " · a champion leader at the end",
+"ватажок": "leader",
+"Частина нагороди чекає вільного місця в інвентарі": "Part of the reward is waiting for free inventory space",
+"Частина нагороди серця не вмістилась — чекає вільного місця в інвентарі (видається після наступного бою тут).": "Part of the heart reward did not fit — it waits for free inventory space (given after the next fight here).",
+"магічна річ зі здобичі локації": "a magic item from the location's loot",
+"невивчене креслення світу": "an unlearned blueprint of the world",
+"матеріали кузні на одну річ (усі креслення світу вже вивчені)": "forge materials for one item (all the world's blueprints are already learned)",
+"❤ Серце локації": "❤ Location heart",
+"Ця локація": "This location",
+"🧳 Мандрівний торговець": "🧳 Travelling merchant",
+"Сховати лавку": "Hide the shop",
+"Серце локації заповнене — тут мандрівний торговець": "The location's heart is full — a travelling merchant is here",
+"Можна здати": "Ready to turn in",
+"Нове завдання": "New quest",
+"Взято, ще не виконано": "Taken, not done yet",
+"Скоро нове завдання": "New quest soon",
+"Прибрати з трекера": "Remove from the tracker",
+"Показувати в трекері на екрані «Локація»": "Show in the tracker on the \"Location\" screen",
+"Трекер завдань — відкрити журнал квестів": "Quest tracker — open the quest log",
+"📌 Завдання": "📌 Quests",
+"Завдання на цій локації": "Quests at this location",
+"✔ готово": "✔ done",
 "🌿 Режим «Легкий»: досвід ×0,8": "🌿 \"Easy\" mode: experience ×0.8",
 "🛡 Режим «Тактик»: досвід ×1,25, шанс здобичі ×1,1": "🛡 \"Tactician\" mode: experience ×1.25, loot chance ×1.1",
 "⚙ Режим «Власний»: досвід ×0,8": "⚙ \"Custom\" mode: experience ×0.8",
@@ -5469,6 +5502,202 @@ RPG.I18N.en = {
 0,
 0,
 "% менший захист"
+],
+[
+"^Серце заповнене: мандрівний торговець тут ще (.*?)$",
+"Heart full: the travelling merchant stays $1 more",
+1,
+0,
+"Серце заповнене: мандрівний торговець тут ще "
+],
+[
+"^Заповнено: (.*?)/100%$",
+"Filled: $1/100%",
+1,
+0,
+"Заповнено: "
+],
+[
+"^Перемог на повне серце: (.*?); чемпіон \\+(.*?)%, пройдений данж локації \\+(.*?)%$",
+"Victories for a full heart: $1; champion +$2%, cleared location dungeon +$3%",
+1,
+0,
+"Перемог на повне серце: "
+],
+[
+"^❤ Серце локації «(.*?)» заповнене! Мандрівний торговець пробуде тут (.*?) хв\\.$",
+"❤ The heart of \"$1\" is full! A travelling merchant will stay here for $2 min.",
+1,
+0,
+"❤ Серце локації «"
+],
+[
+"^❤ Серце локації «(.*?)»$",
+"❤ Heart of \"$1\"",
+1,
+0,
+"❤ Серце локації «"
+],
+[
+"^Нагорода серця: (.*?)$",
+"Heart reward: $1",
+1,
+0,
+"Нагорода серця: "
+],
+[
+"^торговець · (.*?)$",
+"merchant · $1",
+1,
+0,
+"торговець · "
+],
+[
+"^ще (.*?)$",
+"$1 left",
+1,
+0,
+"ще "
+],
+[
+"^Серце локації: (.*?)% \\(на повне — (.*?) перемог\\)$",
+"Location heart: $1% ($2 victories for a full one)",
+1,
+0,
+"Серце локації: "
+],
+[
+"^Серце локації заповнене — торговець привіз матеріали локації й зілля світу\\. Здобич купує на (.*?) пунктів дорожче, ніж інші\\. Коли піде, серце знову порожнє\\.$",
+"The location's heart is full — the merchant brought the location's materials and the world's potions. He buys loot $1 points dearer than others. When he leaves, the heart is empty again.",
+1,
+0,
+"Серце локації заповнене — торговець привіз"
+],
+[
+"^Взято завдання (.*?): (.*?)\\.$",
+"Quest taken $1: $2.",
+1,
+0,
+"Взято завдання "
+],
+[
+"^Взяти на (.*?) зірку: (.*?); нагорода: (.*?)$",
+"Take at $1 star: $2; reward: $3",
+1,
+0,
+"Взяти на "
+],
+[
+"^Взяти на (.*?) зірки: (.*?); нагорода: (.*?)$",
+"Take at $1 stars: $2; reward: $3",
+1,
+0,
+"Взяти на "
+],
+[
+"^(.*?): ватажка переможено$",
+"$1: the leader is defeated",
+1,
+0,
+": ватажка переможено"
+],
+[
+"^Можна здати: (.*?)$",
+"Ready to turn in: $1",
+1,
+0,
+"Можна здати: "
+],
+[
+"^Нове завдання: (.*?)$",
+"New quest: $1",
+1,
+0,
+"Нове завдання: "
+],
+[
+"^Взято, ще не виконано: (.*?)$",
+"Taken, not done yet: $1",
+1,
+0,
+"Взято, ще не виконано: "
+],
+[
+"^Скоро нове завдання: (.*?)$",
+"New quest soon: $1",
+1,
+0,
+"Скоро нове завдання: "
+],
+[
+"^дошка завдань \\(взято (.*?)/(.*?)\\)$",
+"quest board ($1/$2 taken)",
+1,
+0,
+"дошка завдань (взято "
+],
+[
+"^((?:(?! · ).)*?) — з (\\d+) рівня$",
+"$1 — from level $2",
+1,
+0,
+" рівня"
+],
+[
+"^«([^«»]*)» \\((\\d+)/(\\d+)\\)$",
+"\"$1\" ($2/$3)",
+1,
+0,
+"» ("
+],
+[
+"^«([^«»]*)» \\(([^()]*)\\)$",
+"\"$1\" ($2)",
+1,
+0,
+"» ("
+],
+[
+"^(.*?): «(.*?)»(.*?)$",
+"$1: \"$2\"$3",
+1,
+1,
+": «"
+],
+[
+"^«([^«»]*)»$",
+"\"$1\"",
+1,
+0,
+"«"
+],
+[
+"^✔ Завдання виконано: (.*?)\\. Здати: (.*?)\\.$",
+"✔ Quest complete: $1. Hand in: $2.",
+1,
+0,
+"✔ Завдання виконано: "
+],
+[
+"^Поступ: (.*?)$",
+"Progress: $1",
+1,
+0,
+"Поступ: "
+],
+[
+"^У трекері вже (.*?) завдання — спершу зніміть позначку з іншого\\.$",
+"The tracker already has $1 quests — unpin another one first.",
+1,
+0,
+"У трекері вже "
+],
+[
+"^📌 — показувати завдання в трекері на екрані «Локація» \\(до (.*?)\\)\\. Без позначок трекер показує завдання, що рахуються на цій локації\\.$",
+"📌 — show the quest in the tracker on the \"Location\" screen (up to $1). With nothing pinned, the tracker shows the quests that count at this location.",
+1,
+0,
+"📌 — показувати завдання в трекері"
 ],
 [
 "^(.*?) кидається, але (.*?) в останню мить ухиляється — 🍀 удача!$",

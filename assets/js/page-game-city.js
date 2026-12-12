@@ -29,9 +29,12 @@
     function renderCity() {
       place.append(noteP(locData.description));
       const grid = el("div", "district-grid");
+      const marks = RPG.spotMarks?.(save, locData.region) || {};   // знаки «!» / «?» районів (quests.js)
       for (const d of locData.districts || []) {
         const locked = districtLocked(d);
         const card = button("", "wf loc-card " + (locked ? "wf-locked" : "wf-link"));
+        const mark = RPG.ui.questMarkBadge(marks[d.id]);
+        if (mark) card.append(mark);
         card.append(el("strong", null, d.name), el("span", "loc-desc", locked ? "Закрито" : d.building));
         if (cityDistrict === d.id) { card.classList.add("is-selected"); card.append(el("span", "loc-desc", "Ви тут")); }
         card.addEventListener("click", async () => {
@@ -98,7 +101,10 @@
     function renderTradeDistrict(box) {
       const tabs = el("div", "row npc-tabs");
       for (const [id, name] of [["kuzma", "Гільдія ремісників"], ["scrooge", "Торгова гільдія"]]) {
-        tabs.append(button(name, "wf " + (tradeNpc === id ? "wf-button" : "wf-link"), () => { tradeNpc = id; renderPlace(); }));
+        const b = button(name, "wf " + (tradeNpc === id ? "wf-button" : "wf-link"), () => { tradeNpc = id; renderPlace(); });
+        const m = RPG.ui.questMarkBadge(RPG.npcMark?.(save, id));   // знак «!» / «?» Кузьми / Скруджа
+        if (m) b.prepend(m);
+        tabs.append(b);
       }
       box.append(tabs);
       if (tradeNpc === "scrooge") {

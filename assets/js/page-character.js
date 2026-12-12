@@ -82,45 +82,15 @@
         return;
       }
       // На сторінці — перші QUEST_SHOWN квестів; решта — у вікні «Переглянути все»
-      for (const q of log.slice(0, QUEST_SHOWN)) box.append(questEntry(q));
+      for (const q of log.slice(0, QUEST_SHOWN)) box.append(RPG.ui.questEntry(q, save, renderQuestLog));   // «📌» — позначити для трекера
       if (log.length > QUEST_SHOWN) {
-        box.append(button(`Переглянути все (${log.length})`, "wf wf-secondary quest-all-btn", showAllQuests));
+        box.append(button(`Переглянути все (${log.length})`, "wf wf-secondary quest-all-btn", () => RPG.ui.showQuestLog(save, renderQuestLog)));
       }
     }
     const QUEST_SHOWN = 3;
     // Комірки навколо героя (варіант В): ліворуч і праворуч, згори вниз
     const { left: DOLL_LEFT, right: DOLL_RIGHT } = RPG.DOLL_SLOTS;   // game-common.js — ті самі й на «Інвентарі»
-    function questEntry(q) {
-      const item = el("div", "quest-entry" + (q.ready ? " is-ready" : "") + (q.special ? " is-special" : ""));
-      item.append(el("strong", "quest-entry-title", q.title));
-      for (const line of q.lines) {
-        if (typeof line === "string") { item.append(el("span", "quest-entry-line", line)); continue; }
-        // рядок квестового предмета з «i»: де шукати й з яких ворогів падає (commissions.js → commDropHelp)
-        const row = el("span", "quest-entry-line quest-entry-item", line.text);
-        if (line.tip?.lines?.length) row.append(infoButton(line.tip.title, () => {
-          const box = el("div", "info-body stat-info quest-tip");
-          box.append(el("p", "stat-info-head", line.tip.title));
-          const list = el("ul", "quest-tip-list");
-          for (const t of line.tip.lines) list.append(el("li", null, t));
-          box.append(list);
-          return box;
-        }));
-        item.append(row);
-      }
-      item.append(el("span", "quest-entry-where", (q.ready ? "✔ Готово — здати: " : "Здати: ") + q.where));
-      return item;
-    }
-    // Повний перелік квестів окремим вікном
-    function showAllQuests() {
-      document.querySelector(".quest-all-dialog")?.remove();
-      const { dlg, closeBtn } = noticeDialog("quest-all-dialog");
-      const log = RPG.questLog(save);
-      const list = el("div", "quest-log quest-log-all");
-      for (const q of log) list.append(questEntry(q));
-      dlg.append(closeBtn("Закрити"), el("h3", null, `Квести · ${log.length}`), list);
-      document.body.append(dlg);
-      dlg.showModal();
-    }
+    // Запис журналу й вікно «Переглянути все» — спільні з трекером на екрані «Локація» (game-common.js → questEntry, showQuestLog)
 
     // ---------- Підказки «i» для атрибутів і характеристик ----------
     // Що робить характеристика в бою / поза боєм

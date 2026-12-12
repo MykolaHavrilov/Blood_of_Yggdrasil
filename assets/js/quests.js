@@ -183,6 +183,51 @@
     return quest;
   }
 
+  // ---------- Зірки завдань Артеміди (пункт 12 плану бойових механік; рішення користувача 2026-12-12) ----------
+  // Завдання беруть на 1, 2 або 3 зірки; змінити потім не можна — лише відмовитись. Узяті до v0.9.62 — 1 зірка.
+  //   цілей (убити / принести) ×1 / ×1,5 / ×2; досвід і золото ×1 / ×2 / ×3; 3 зірки — ще зілля світу (WORLD_POTION);
+  //   «убити» на 2–3 зірки: поки завдання взяте, усі проходи на локації завдання — «Важкий бій» (maze.js → ENCOUNTER.types.hard,
+  //     там і досвід та шанс здобичі ×1,4); данжі й експедиції — без змін; «принести» — лише більше предметів;
+  //   «убити» на 3 зірки: коли лічильник повний, у наступному бою на локації — ватажок-чемпіон; перемога над ним довершує завдання;
+  //   3 зірки — лише з професією (Селянину — до 2).
+  const QUEST_STARS = { need: [1, 1.5, 2], reward: [1, 2, 3], hardFrom: 2, leaderAt: 3, encounter: "hard" };
+  const starsOf = quest => Math.min(3, Math.max(1, Math.floor(quest?.stars || 1)));
+  const maxStars = save => (save.character.classId === RPG.DEFAULT_CLASS ? 2 : 3);
+  // Завдання на stars зірок з пропозиції (пропозиція — 1 зірка); нова копія, пропозиція не змінюється
+  function starQuest(quest, stars) {
+    const s = Math.min(3, Math.max(1, Math.floor(stars) || 1));
+    const out = { ...quest, reward: { ...quest.reward, items: quest.reward.items.map(it => ({ ...it })) }, stars: s };
+    if (s === 1) return out;
+    out.need = Math.max(quest.need + 1, Math.round(quest.need * QUEST_STARS.need[s - 1]));
+    if (out.reward.exp != null) out.reward.exp = Math.round(quest.reward.exp * QUEST_STARS.reward[s - 1]);
+    out.reward.gold = Math.round(quest.reward.gold * QUEST_STARS.reward[s - 1]);
+    if (s >= 3) {
+      // здоров'я чи мана — за номером завдання (у підказці Гільдії те саме, що дадуть)
+      const potion = `potion_${Number(String(quest.id).replace(/\D/g, "")) % 2 ? "mp" : "hp"}_${WORLD_POTION[quest.world || 1]}`;
+      const same = out.reward.items.find(it => it.id === potion);
+      if (same) same.qty++; else out.reward.items.push({ id: potion, qty: 1 });
+    }
+    return out;
+  }
+  // Бойові локації завдання «убити»: ціль «loc:<id>» — ця локація; ціль із TARGETS (світ 1) — усі, де такі вороги є
+  function questLocs(quest) {
+    if (quest.kind !== "kill") return [];
+    const t = targetOf(quest.target);
+    if (t.loc) return [t.loc];
+    return Object.keys(RPG.LOCATIONS || {}).filter(loc => RPG.LOCATIONS[loc].type === "combat" && locFoes(loc).some(t.match));
+  }
+  const leaderPending = quest => quest.kind === "kill" && starsOf(quest) >= QUEST_STARS.leaderAt && quest.have >= quest.need && !quest.leader;
+  // Тип бою проходу на локації loc (maze.js → locationFoes): "hard", поки взяте «убити» на 2–3 зірки тут; інакше null
+  function questEncounter(save, loc) {
+    return state(save).active.some(q => starsOf(q) >= QUEST_STARS.hardFrom && questLocs(q).includes(loc)) ? QUEST_STARS.encounter : null;
+  }
+  // Ватажок-чемпіон на панелі ворогів (maze.js → locationFoes): завдання на 3 зірки тут із повним лічильником —
+  //   { match } (хто годиться у ватажки), інакше null
+  function questLeaderAt(save, loc) {
+    const q = state(save).active.find(x => leaderPending(x) && questLocs(x).includes(loc));
+    return q ? { match: targetOf(q.target).match, title: questTitle(q) } : null;
+  }
+
   function fillOffers(save) {
     const q = state(save);
     // Відкрито світ 3+: пропозиції зі старіших світів Артеміда замінює новими
@@ -210,7 +255,7 @@
   }
 
   function isComplete(save, quest) {
-    return questProgress(save, quest) >= quest.need;
+    return questProgress(save, quest) >= quest.need && !leaderPending(quest);
   }
 
   function describeReward(r) {
@@ -219,8 +264,12 @@
     return parts.join(", ");
   }
 
-  function acceptQuest(save, questId) {
+  // stars — 1…3 (QUEST_STARS); 3 — лише з професією
+  function acceptQuest(save, questId, stars = 1) {
     const q = state(save);
+    const s = Math.floor(Number(stars)) || 1;
+    if (s < 1 || s > 3) return { ok: false, reason: "Складність — від 1 до 3 зірок." };
+    if (s > maxStars(save)) return { ok: false, reason: "Завдання на 3 зірки Артеміда дає лише героям з професією." };
     const max = maxActive(save);
     if (q.active.length >= max) return { ok: false, reason: `Можна мати не більше ${max} завдань.` };
     const i = q.offers.findIndex(o => o.id === questId);
@@ -228,7 +277,8 @@
     if (sameCount(save, q.offers[i]) >= MAX_SAME) {
       return { ok: false, reason: `Дубль квестів обмежений ${MAX_SAME} шт. — таких завдань у вас уже ${MAX_SAME}.` };
     }
-    const [quest] = q.offers.splice(i, 1);
+    const [offer] = q.offers.splice(i, 1);
+    const quest = starQuest(offer, s);
     q.active.push(quest);
     fillOffers(save);
     return { ok: true, quest };
@@ -266,10 +316,15 @@
     const q = state(save);
     const lines = [];
     for (const quest of q.active) {
-      if (quest.kind !== "kill" || quest.have >= quest.need) continue;
-      if (!targetOf(quest.target).match(enemyId)) continue;
-      quest.have++;
-      lines.push(`${questTitle(quest)}: ${quest.have}/${quest.need}`);
+      if (quest.kind !== "kill" || !targetOf(quest.target).match(enemyId)) continue;
+      if (quest.have < quest.need) {
+        quest.have++;
+        lines.push(`${questTitle(quest)}: ${quest.have}/${quest.need}`);
+      } else if (leaderPending(quest) && opts.champion && opts.loc && questLocs(quest).includes(opts.loc)) {
+        // 3 зірки: чемпіон цілі на локації завдання після повного лічильника — ватажок
+        quest.leader = true;
+        lines.push(`${questTitle(quest)}: ватажка переможено`);
+      }
     }
     // Квест професії: частина «убити» — кожному учасникові бою, у кого зараз таке завдання
     members ??= (RPG.partyMembers ? RPG.partyMembers(save) : [save]).filter(ms => !RPG.isAway?.(ms));
@@ -761,6 +816,13 @@
     }
     return "";
   }
+  // Лише час доручення «10 Королів слайм» — ліворуч від імені Скруджа, поруч зі знаком (кількість — у підказці знака)
+  function scroogeTimer(save, now = Date.now()) {
+    const i = scroogeInfo(save, now);
+    if (i.stage !== "hunt") return "";
+    const m = Math.floor(i.left / 60000), s = Math.floor(i.left / 1000) % 60;
+    return `${m}:${String(s).padStart(2, "0")}`;
+  }
   // Розмова «Ви згадували особливе доручення?» — з цієї миті рахуються покупки
   function scroogeAsk(save) {
     const st = scroogeState(save);
@@ -1168,26 +1230,35 @@
   const shamanSign = save => shamanState(save).stage >= 2;
 
   // ---------- Журнал квестів (сторінка «Персонаж») ----------
-  // [{ title, lines: [рядки прогресу], where, ready }]
+  // [{ key, title, lines: [рядки прогресу], where, ready, local? }]
+  //   key — сталий ключ запису (позначка «📌» для трекера, сповіщення «виконано» — один раз);
+  //   local(loc) — чи рахується завдання на цій бойовій локації (трекер без позначок показує місцеві)
+  // Чи падає з ворогів локації будь-який із предметів ids
+  const dropsAt = (loc, ids) => locFoes(loc).some(f => (RPG.ENEMIES[f].loot || []).some(d => ids.includes(d.id)));
+  // Етап «убити» / «принести» (Розвідка, Шлях професії, Брама)
+  const partLocal = part => part?.kill ? (loc => locFoes(loc).some(targetOf(part.kill.target).match))
+    : part?.bring ? (loc => dropsAt(loc, part.bring.map(b => b.id))) : null;
+  const guildLocal = quest => quest.kind === "kill" ? (loc => locFoes(loc).some(targetOf(quest.target).match))
+    : (loc => quest.from === loc || dropsAt(loc, [quest.item]));
   const GUILD_PLACE = "Артеміда, адміністратор гільдії — Дубова Застава, Південний район";
   function questLog(save) {
     const out = [];
     const ex = exploreInfo(save);
-    if (ex?.part) out.push({ title: `«${EXPLORE.name}» (${ex.index}/${ex.total}): ${ex.part.title}`, special: true,
+    if (ex?.part) out.push({ key: `explore:${ex.index}`, local: partLocal(ex.part), title: `«${EXPLORE.name}» (${ex.index}/${ex.total}): ${ex.part.title}`, special: true,
       lines: ex.progress.map(p => `${p.label}: ${p.have}/${p.need}`), where: GUILD_PLACE, ready: ex.complete });
     // «Шлях професії» — окремо для кожного героя групи
     const members = RPG.partyMembers ? RPG.partyMembers(save) : [save];
-    for (const ms of members) {
+    members.forEach((ms, mi) => {
       const pr = professionInfo(ms);
       const who = members.length > 1 ? `${ms.character.name}: ` : "";
-      if (pr?.part) out.push({ title: `${who}«${professionName(ms)}» (${pr.index}/${pr.total}): ${pr.part.title}`, special: true,
+      if (pr?.part) out.push({ key: `prof:${mi}:${pr.index}`, local: partLocal(pr.part), title: `${who}«${professionName(ms)}» (${pr.index}/${pr.total}): ${pr.part.title}`, special: true,
         lines: [...pr.progress.map(p => `${p.label}: ${p.have}/${p.need}`), "Нагорода: досвід (скільки — дізнаєтесь при здачі)"],
         where: GUILD_PLACE, ready: pr.complete });
-      if (pr?.final) out.push({ title: `${who}«${professionName(ms)}»: завершення шляху`, special: true,
+      if (pr?.final) out.push({ key: `prof:${mi}:final`, title: `${who}«${professionName(ms)}»: завершення шляху`, special: true,
         lines: ["Усі 10 завдань виконано. Нагорода за шлях — ???"], where: GUILD_PLACE, ready: true });
-    }
+    });
     const sq = shamanInfo(save);
-    if (sq.stage >= 1 && sq.stage <= 4) out.push({ title: sq.task ? `«${SHAMAN.name}» (${sq.index}/${sq.total}): ${sq.def.title}` : `«${SHAMAN.name}»`, special: true,
+    if (sq.stage >= 1 && sq.stage <= 4) out.push({ key: `shaman:${sq.stage}:${sq.index || 0}`, title: sq.task ? `«${SHAMAN.name}» (${sq.index}/${sq.total}): ${sq.def.title}` : `«${SHAMAN.name}»`, special: true,
       lines: sq.task ? [SHAMAN_RELIC[sq.task.item] && RPG.commDropHelp
           ? { text: `${sq.def.label}: ${sq.have}/${sq.need}`, tip: { title: `${sq.def.label} — де шукати`,
               lines: RPG.commDropHelp({ drops: [{ item: sq.task.item, ...SHAMAN_RELIC[sq.task.item].drop }] }, sq.task.item) } }
@@ -1195,52 +1266,216 @@
         : [sq.stage === 1 ? "Знайти Відреченого в Храмі." : "Повернутися до Відреченого в Храмі — обряд."],
       where: "Храм", ready: sq.complete });
     const vs = velesState(save);
-    if (vs.stage >= 1 && vs.stage <= 4) out.push({ title: `«${VELES.name}»`, special: true,
+    if (vs.stage >= 1 && vs.stage <= 4) out.push({ key: `veles:${vs.stage}`, title: `«${VELES.name}»`, special: true,
       lines: [VELES.stages[vs.stage]], where: vs.stage >= 3 ? "Храм" : "Дубова Застава, Шинок біля млина, Храм", ready: false });
     const co = coalInfo(save);
-    if (co.taken) out.push({ title: `«${COAL.name}»`, special: true,
+    if (co.taken) out.push({ key: "coal", title: `«${COAL.name}»`, special: true,
       lines: [`Вугілля: ${co.have}/${co.need}`, `Нагорода: ${COAL.reward.exp} EXP, срібні злитки ×${COAL.reward.items[0].qty}, Спальний район`],
       where: "Розпорядник Захар — Дубова Застава, Центральний район (Мерія)", ready: co.complete });
     const sc = scroogeInfo(save);
     const SC_PLACE = "Скрудж — Дубова Застава, Торговий район (Торгова гільдія)";
     const scf = RPG.fmtNum;
-    if (sc.stage === "buy") out.push({ title: `«${SCROOGE.name}»`, special: true,
+    if (sc.stage === "buy") out.push({ key: "scrooge:buy", title: `«${SCROOGE.name}»`, special: true,
       lines: [`Придбати речей у Скруджа: ${scf(Math.min(sc.spent, sc.need))}/${scf(sc.need)} золота`], where: SC_PLACE, ready: false });
-    if (sc.stage === "offer") out.push({ title: `«${SCROOGE.name}»`, special: true,
+    if (sc.stage === "offer") out.push({ key: "scrooge:offer", title: `«${SCROOGE.name}»`, special: true,
       lines: ["Скрудж готовий дати особливе доручення."], where: SC_PLACE, ready: true });
-    if (sc.stage === "hunt") out.push({ title: `«${SCROOGE.name}»: 10 Королів слайм за годину`, special: true,
+    if (sc.stage === "hunt") out.push({ key: "scrooge:hunt", title: `«${SCROOGE.name}»: 10 Королів слайм за годину`, special: true,
       lines: [{ text: `${RPG.ITEMS[SCROOGE.crown].name}: ${sc.crowns}/${SCROOGE.kills}`, tip: { title: `${RPG.ITEMS[SCROOGE.crown].name} — де шукати`,
         lines: [`${RPG.ENEMIES[SCROOGE.target]?.name} — ${RPG.commEnemyWhere?.(SCROOGE.target) || "—"}: 100% за перемогу.`,
           `Падає лише поки триває доручення, не більше ${SCROOGE.kills}.`] } }, `Лишилось часу: ${Math.ceil(sc.left / 60000)} хв`,
         `Нагорода: ${scf(SCROOGE.gold)} золота`], where: SC_PLACE, ready: sc.complete });
-    if (sc.stage === "penalty") out.push({ title: `«${SCROOGE.name}»: Скрудж ображений`, special: true,
+    if (sc.stage === "penalty") out.push({ key: "scrooge:penalty", title: `«${SCROOGE.name}»: Скрудж ображений`, special: true,
       lines: [`Придбати речей у торговців Торгової гільдії: ${scf(Math.min(sc.spent, sc.need))}/${scf(sc.need)} золота`,
         `Доки умову не виконано, ціни в усіх крамницях усіх світів — +${Math.round((SCROOGE.penaltyMult - 1) * 100)}%.`], where: SC_PLACE, ready: false });
-    if (sc.stage === "sell") out.push({ title: `«${SCROOGE.name}»: ранг «${SCROOGE.rankName}»`, special: true,
+    if (sc.stage === "sell") out.push({ key: "scrooge:sell", title: `«${SCROOGE.name}»: ранг «${SCROOGE.rankName}»`, special: true,
       lines: [`Продати речей Скруджу: ${scf(Math.min(sc.spent, sc.need))}/${scf(sc.need)} золота`,
         `Нагорода: усі торговці купуватимуть за ${Math.round(SCROOGE.rankSellRate * 100)}% ціни замість ${Math.round(RPG.SHOP_BUY_RATE * 100)}%`], where: SC_PLACE, ready: false });
     out.push(...(RPG.p2QuestLog?.(save) || []));     // квести другої професії (prof2.js) — окремо для кожного героя
     out.push(...(RPG.commQuestLog?.(save) || []));   // особливі доручення NPC (commissions.js)
+    out.push(...(RPG.heartQuestLog?.(save) || []));  // серця локацій (hearts.js)
     const gt = gateInfo(save);
-    if (gt.part) out.push({ title: `«${GATE.name}» (${gt.index}/${gt.total}): ${gt.part.title}`, special: true,
+    if (gt.part) out.push({ key: `gate:${gt.index}`, local: partLocal(gt.part), title: `«${GATE.name}» (${gt.index}/${gt.total}): ${gt.part.title}`, special: true,
       lines: gt.progress.map(p => `${p.label}: ${p.have}/${p.need}`), where: "Капітан варти — Дубова Застава, Північний район (Центральна брама)", ready: gt.complete });
     for (const quest of state(save).active) {
       const have = questProgress(save, quest);
       const where = questWhere(quest);
-      out.push({ title: questTitle(quest), lines: [`Виконано: ${have}/${quest.need}`, ...(where ? [`Де: ${where}`] : []), `Нагорода: ${describeReward(quest.reward)}`],
-        where: GUILD_PLACE, ready: have >= quest.need });
+      const st = starsOf(quest), lines = [`Виконано: ${have}/${quest.need}`];
+      if (st >= QUEST_STARS.leaderAt && quest.kind === "kill") {
+        lines.push(quest.leader ? "Ватажка-чемпіона переможено"
+          : leaderPending(quest) ? "Ватажок-чемпіон: чекає в наступному бою на локації завдання"
+          : "Ватажок-чемпіон — у бою на локації завдання, коли лічильник буде повний");
+      }
+      if (where) lines.push(`Де: ${where}`);
+      if (st >= QUEST_STARS.hardFrom && quest.kind === "kill") lines.push("Бої на локації завдання — «Важкий бій», поки завдання взяте");
+      lines.push(`Нагорода: ${describeReward(quest.reward)}`);
+      out.push({ key: "guild:" + quest.id, local: guildLocal(quest), title: questTitle(quest), stars: st, lines,
+        where: GUILD_PLACE, ready: isComplete(save, quest) });
     }
     for (const b of state(save).bounties) {
-      out.push({ title: `Нагорода за чемпіона: ${b.name}`, lines: [`${b.exp} EXP кожному герою групи + бонуси (група, тимчасові ефекти, руни й речі), ${b.gold} золота`], where: GUILD_PLACE, ready: true });
+      out.push({ key: "bounty:" + b.id, title: `Нагорода за чемпіона: ${b.name}`, lines: [`${b.exp} EXP кожному герою групи + бонуси (група, тимчасові ефекти, руни й речі), ${b.gold} золота`], where: GUILD_PLACE, ready: true });
     }
     return out;
   }
 
+
+  // ---------- Знаки «!» і «?» над NPC, районами міста й мапою (пункт 11 плану бойових механік) ----------
+  // Знак — { npc, kind, title }: kind ready — золотий «?» (можна здати), new — золотий «!» (є нове завдання),
+  // taken — сірий «?» (взято, ще не виконано), soon — сріблястий «!» (відкриється за 1–3 рівні).
+  // Джерела знаків — функції save → [знак] у QUEST_MARK_SOURCES: тут (Артеміда, сюжетні квести),
+  // commissions.js (доручення NPC), prof2.js (друга професія). «Шлях відреченого» — без знака, доки його не розпочато;
+  // у «Сфери Велеса» видавця немає — теж без знака. У Артеміди «!» — лише коли є вільне місце для завдання.
+  const QUEST_MARK = {
+    soonLevels: 3,
+    order: ["ready", "new", "taken", "soon"],                  // сильніший знак перекриває слабший
+    sign: { ready: "?", new: "!", taken: "?", soon: "!" },
+    label: { ready: "Можна здати", new: "Нове завдання", taken: "Взято, ще не виконано", soon: "Скоро нове завдання" }
+  };
+  // Де стоїть NPC: { region, spot } — spot: район на мапі міста або локація на мапі світу; { loc } — локація
+  const NPC_AT = {
+    guild_admin: { region: "city", spot: "south" }, captain: { region: "city", spot: "north" }, steward: { region: "city", spot: "center" },
+    kuzma: { region: "city", spot: "trade" }, scrooge: { region: "city", spot: "trade" },
+    nun: { loc: "temple" }, ostap: { loc: "tavern" }, shaman: { loc: "temple" },
+    brokk: { region: "svartgard", spot: "brokk" }, eitri: { region: "svartgard", spot: "brokk" }, p2_ulf: { region: "svartgard", spot: "palace" }
+  };
+  const QUEST_MARK_SOURCES = [];
+  const soonBy = (lvl, need) => lvl < need && need - lvl <= QUEST_MARK.soonLevels;
+  function npcPlace(npc) {
+    const at = NPC_AT[npc] || RPG.p2NpcAt?.(npc);
+    if (!at) return null;
+    if (!at.loc) return at;
+    const L = RPG.LOCATIONS?.[at.loc];
+    return L ? { region: L.region || "start", spot: at.loc } : null;
+  }
+  // Чи можна дійти до місця: світ відкритий, район міста не зачинений (сріблястий «!» — і на зачиненому районі)
+  function placeOpen(save, p, kind) {
+    if (!p) return false;
+    if (RPG.isRegionOpen && !RPG.isRegionOpen(save, p.region)) return false;
+    if (kind === "soon") return true;
+    const city = RPG.cityOf?.(p.region);
+    const d = city && (RPG.LOCATIONS?.[city]?.districts || []).find(x => x.id === p.spot);
+    return !d || !RPG.isDistrictOpen || RPG.isDistrictOpen(save, d);
+  }
+  // Усі знаки гри: [{ npc, kind, title, place }]
+  function questMarks(save) {
+    const out = [];
+    for (const src of QUEST_MARK_SOURCES) for (const m of src(save) || []) out.push({ ...m, place: m.place || npcPlace(m.npc) });
+    return out;
+  }
+  // Підсумок кількох знаків: найсильніший знак і рядки підказки — по рядку на завдання, від сильнішого знака
+  function markView(list) {
+    const kind = QUEST_MARK.order.find(k => list.some(m => m.kind === k));
+    if (!kind) return null;
+    const lines = [...new Set(QUEST_MARK.order.flatMap(k => list.filter(m => m.kind === k).map(m => `${QUEST_MARK.label[k]}: ${m.title}`)))];
+    return { kind, sign: QUEST_MARK.sign[kind], label: QUEST_MARK.label[kind], lines };
+  }
+  // Знак NPC (картка, розмова, вкладка) — { kind, sign, label, lines } або null
+  const npcMark = (save, npc, marks = questMarks(save)) => markView(marks.filter(m => m.npc === npc));
+  // Знаки місць мапи одного світу (локації або райони міста): { [spot]: знак }
+  function spotMarks(save, region, marks = questMarks(save)) {
+    const by = {};
+    for (const m of marks) if (m.place?.region === region && placeOpen(save, m.place, m.kind)) (by[m.place.spot] ??= []).push(m);
+    return Object.fromEntries(Object.entries(by).map(([k, l]) => [k, markView(l)]));
+  }
+  // Знаки вкладок світів: лише «є що здати» і «є нове завдання»
+  function regionMarks(save, marks = questMarks(save)) {
+    const by = {};
+    for (const m of marks) if ((m.kind === "ready" || m.kind === "new") && placeOpen(save, m.place, m.kind)) (by[m.place.region] ??= []).push(m);
+    return Object.fromEntries(Object.entries(by).map(([k, l]) => [k, markView(l)]));
+  }
+
+  // Артеміда: дошка завдань (лише коли є вільне місце), нагороди за чемпіонів, «Час дослідити», «Шлях професії»
+  QUEST_MARK_SOURCES.push(save => {
+    const A = "guild_admin", out = [], lvl = save.character.level || 1, q = state(save), max = maxActive(save);
+    for (const quest of q.active) out.push({ npc: A, kind: isComplete(save, quest) ? "ready" : "taken", title: questTitle(quest) });
+    for (const b of q.bounties) out.push({ npc: A, kind: "ready", title: `Нагорода за чемпіона: ${b.name}` });
+    if (q.active.length < max) out.push({ npc: A, kind: "new", title: `дошка завдань (взято ${q.active.length}/${max})` });
+    const ex = exploreInfo(save);
+    if (ex?.canStart) out.push({ npc: A, kind: "new", title: `«${EXPLORE.name}»` });
+    else if (ex?.part) out.push({ npc: A, kind: ex.complete ? "ready" : "taken", title: `«${EXPLORE.name}» (${ex.index}/${ex.total})` });
+    else if (!ex && soonBy(lvl, EXPLORE.minLevel)) out.push({ npc: A, kind: "soon", title: `«${EXPLORE.name}» — з ${EXPLORE.minLevel} рівня` });
+    const members = RPG.partyMembers ? RPG.partyMembers(save) : [save];
+    for (const ms of members) {
+      const pr = professionInfo(ms), who = members.length > 1 ? `${ms.character.name}: ` : "";
+      if (pr?.canStart) out.push({ npc: A, kind: "new", title: `${who}«${PROFESSION.name}»` });
+      else if (pr?.part || pr?.final) out.push({ npc: A, kind: pr.complete ? "ready" : "taken",
+        title: `${who}«${professionName(ms)}»${pr.part ? ` (${pr.index}/${pr.total})` : ""}` });
+      else if (!pr && ms.character.classId === RPG.DEFAULT_CLASS && soonBy(ms.character.level || 1, PROFESSION_QUEST_LEVEL))
+        out.push({ npc: A, kind: "soon", title: `${who}«${PROFESSION.name}» — з ${PROFESSION_QUEST_LEVEL} рівня` });
+    }
+    return out;
+  });
+  // Капітан варти — «Брама»; Розпорядник Захар — «Збір вугілля»; Скрудж; Відречений (лише розпочатий квест)
+  QUEST_MARK_SOURCES.push(save => {
+    const out = [], lvl = save.character.level || 1;
+    const gt = gateInfo(save), gn = `«${GATE.name}»`;
+    if (gt.part) out.push({ npc: "captain", kind: gt.complete ? "ready" : "taken", title: `${gn} (${gt.index}/${gt.total})` });
+    else if (!gt.done && gt.canStart) out.push({ npc: "captain", kind: "new", title: gn });
+    else if (!gt.done && save.character.classId === RPG.DEFAULT_CLASS && soonBy(lvl, NORTH_PEASANT_LEVEL))
+      out.push({ npc: "captain", kind: "soon", title: `${gn} — з ${NORTH_PEASANT_LEVEL} рівня` });
+    const co = coalInfo(save);
+    if (co.taken) out.push({ npc: "steward", kind: co.complete ? "ready" : "taken", title: `«${COAL.name}»` });
+    else if (co.canStart) out.push({ npc: "steward", kind: "new", title: `«${COAL.name}»` });
+    const sc = scroogeInfo(save), sn = `«${SCROOGE.name}»`, tml = RPG.TRADE_MIN_LEVEL || 20;
+    if (sc.stage === "none" && lvl >= tml) out.push({ npc: "scrooge", kind: "new", title: sn });
+    else if (sc.stage === "none" && soonBy(lvl, tml)) out.push({ npc: "scrooge", kind: "soon", title: `${sn} — з ${tml} рівня` });
+    else if (sc.stage === "offer") out.push({ npc: "scrooge", kind: "new", title: sn });
+    else if (sc.stage === "hunt") out.push({ npc: "scrooge", kind: sc.complete ? "ready" : "taken", title: sn });
+    else if (["buy", "penalty", "sell"].includes(sc.stage)) out.push({ npc: "scrooge", kind: "taken", title: sn });
+    const sh = shamanState(save).stage, shn = `«${SHAMAN.name}»`;
+    if (sh === 1) out.push({ npc: "shaman", kind: "new", title: shn });
+    else if (sh === 2) out.push({ npc: "shaman", kind: shamanInfo(save).complete ? "ready" : "taken", title: shn });
+    else if (sh === 3) out.push({ npc: "shaman", kind: "taken", title: shn });
+    else if (sh === 4) out.push({ npc: "shaman", kind: "ready", title: shn });
+    return out;
+  });
+
+  // ---------- Трекер завдань (екран «Локація») і сповіщення «виконано» ----------
+  // Позначки «📌» з журналу: save.story.questPins = [key], до QUEST_TRACK.max; без позначок трекер показує місцеві завдання
+  const QUEST_TRACK = { max: 3 };
+  function questPins(save) {
+    save.story ??= {};
+    if (!Array.isArray(save.story.questPins)) save.story.questPins = [];
+    return save.story.questPins;
+  }
+  const isQuestPinned = (save, key) => questPins(save).includes(key);
+  // Позначити / зняти позначку → { ok, pinned, reason }
+  function toggleQuestPin(save, key) {
+    const pins = questPins(save), i = pins.indexOf(key);
+    if (i >= 0) { pins.splice(i, 1); return { ok: true, pinned: false }; }
+    if (pins.length >= QUEST_TRACK.max) return { ok: false, reason: `У трекері вже ${QUEST_TRACK.max} завдання — спершу зніміть позначку з іншого.` };
+    pins.push(key);
+    return { ok: true, pinned: true };
+  }
+  // Записи трекера для локації loc: { list: [запис журналу], pinned: чи це позначені }
+  function questTracker(save, loc, log = questLog(save)) {
+    const pins = questPins(save);
+    const keys = new Set(log.map(q => q.key));
+    for (let i = pins.length - 1; i >= 0; i--) if (!keys.has(pins[i])) pins.splice(i, 1);   // здане чи скасоване — позначка зникає
+    // Серце поточної локації (hearts.js) — завжди окремим рядком, поза лічильником позначок
+    const heart = loc ? log.find(q => q.key === "heart:" + loc) || null : null;
+    const rest = log.filter(q => q !== heart);
+    if (pins.length) return { list: rest.filter(q => pins.includes(q.key)), pinned: true, heart };
+    return { list: loc ? rest.filter(q => !q.heart && q.local?.(loc)).slice(0, QUEST_TRACK.max) : [], pinned: false, heart };
+  }
+  // Щойно виконані завдання (готові здати), про які ще не повідомляли: [запис журналу]. Перший виклик у сейві — без сповіщень.
+  function questsJustReady(save, log = questLog(save)) {
+    save.story ??= {};
+    const ready = log.filter(q => q.ready && q.key).map(q => q.key);
+    const first = !Array.isArray(save.story.questReady);
+    const seen = new Set(first ? ready : save.story.questReady);
+    const fresh = first ? [] : log.filter(q => q.ready && q.key && !seen.has(q.key));
+    save.story.questReady = ready;                 // лише ті, що зараз готові: здане й узяте знову — повідомить ще раз
+    return fresh;
+  }
+
   Object.assign(RPG, {
+    QUEST_MARK, QUEST_MARK_SOURCES, NPC_AT, questMarks, npcMark, spotMarks, regionMarks, npcPlace,
+    QUEST_TRACK, questPins, isQuestPinned, toggleQuestPin, questTracker, questsJustReady,
     locFoes, addChampionBounty, claimBounty, bountyRewardText, expBonusParts, EXP_BONUS_EXTRA, grantPartyExp, partyExpText, questLog,
     QUEST_MAX_ACTIVE: MAX_ACTIVE, QUEST_MAX_ACTIVE_PRO: MAX_ACTIVE_PRO, QUEST_MAX_SAME: MAX_SAME, questMaxActive: maxActive, questSameCount: sameCount,
     questState: state, fillOffers, questTitle, questProgress, isQuestComplete: isComplete,
     describeReward, acceptQuest, abandonQuest, turnInQuest, questOnKill, questWhere, questTopWorld: topWorld,
+    QUEST_STARS, questStars: starsOf, questMaxStars: maxStars, starQuest, questLocs, questEncounter, questLeaderAt,
     EXPLORE, storyState, isCentralOpen, isHiringOpen, CENTRAL_MIN_LEVEL, exploreInfo, describeExploreReward, startExplore, turnInExplore,
     NORTH_PEASANT_LEVEL, canPassNorth,
     SHAMAN, shamanState, shamanDue, shamanMeet, shamanInfo, shamanAdvance, shamanRite, shamanSign, shamanCheckpoint, shamanTaskDef,
@@ -1249,7 +1484,7 @@
     professionState, professionInfo, professionName, professionBranches, professionCheckpoint, startProfession, turnInProfession,
     GATE, gateState, isGateOpen, gateInfo, startGate, turnInGate,
     COAL, coalState, coalInfo, isCoalDone, startCoal, turnInCoal,
-    SCROOGE, scroogeState, scroogeTick, scroogeInfo, scroogeCounter, scroogeAsk, scroogeAccept, scroogeTurnIn,
+    SCROOGE, scroogeState, scroogeTick, scroogeInfo, scroogeCounter, scroogeTimer, scroogeAsk, scroogeAccept, scroogeTurnIn,
     scroogeOnBuy, scroogeOnSell, scroogePriceMult, scroogeSellRate, scroogePopNote
   });
 })(window.RPG);

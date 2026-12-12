@@ -277,7 +277,8 @@
     name: "Скрудж, управляючий Торгової гільдії",
     portrait: "npc_scrooge",
     talk: "Поговорити зі Скруджем",
-    counter: save => RPG.scroogeCounter(save),        // ліворуч від імені: покупки, корони й час, продаж
+    counter: save => RPG.scroogeTimer(save),          // ліворуч від імені, поруч зі знаком «!» / «?» — лише час доручення «10 Королів слайм»
+    progress: save => RPG.scroogeCounter(save),       // у підказці знака: покупки, корони й час, продаж
     nodes: {
       start: {
         text: save => {
