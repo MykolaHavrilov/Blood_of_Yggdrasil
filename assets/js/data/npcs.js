@@ -562,14 +562,14 @@
   // ---------- Свартгард, Будинки ремісників: будівничий Двалін Кам'яр (v0.9.32) ----------
   // Дім лише за завданням (character.js → HOUSES.svart): дія svart_house (page-game-places.js) — save.story.houseQuest.svart = "asked";
   // далі «Будівництво» (page-game-home.js → builderShop). Згодом — Храм під горою (етап 2).
-  // Портрет — assets/images/npc/npc_svart_builder.webp (готовий у new_assets\ready\npc на ПК; поки картка без портрета).
+  // Портрет — assets/images/npc/npc_svart_builder.webp (v0.9.74).
   const houseMats = () => {
     const c = RPG.houseCost("svart", "build");
     return Object.entries(c.mats).map(([id, n]) => `${RPG.ITEMS[id]?.name || id} — ${fmt(n)}`).join(", ");
   };
   NPCS.svart_builder = {
     name: "Двалін Кам'яр, будівничий",
-    portrait: null,
+    portrait: "npc_svart_builder",
     talk: "Поговорити з Дваліном",
     nodes: {
       start: {
