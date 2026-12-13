@@ -91,8 +91,9 @@
           <div class="row member-tabs" id="queue-member" hidden></div>
           <div class="queue-head">
             <span class="info-anchor">Черга дій</span>
-            <span class="note">Дії виконуються по черзі й повторюються по колу, поки триває бій.</span>
+            <span class="note">Дії рядків «Завжди» виконуються по черзі й повторюються по колу, поки триває бій. Рядок з іншою умовою йде поза колом, щойно умова справджується (вищий — першим). Прапорець під дією вимикає рядок, не стираючи його.</span>
             <span class="note" id="weapon-info"></span>
+            <button class="wf wf-link" id="queue-preset" type="button" title="Лікування — «Союзник &lt; 50% HP», удар по площі — «Ворогів у досяжності ≥ 3» (ближній — «Під натиском»), ухильність — «Мій HP &lt; 50%», решта — «Завжди». Самі дії не змінюються.">Умови за роллю</button>
           </div>
           <div class="queue" id="queue"></div>
         </div>

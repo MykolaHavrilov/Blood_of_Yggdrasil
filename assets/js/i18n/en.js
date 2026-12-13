@@ -3,6 +3,46 @@ window.RPG = window.RPG || {};
 RPG.I18N = RPG.I18N || {};
 RPG.I18N.en = {
 "phrases": {
+"Союзник < 30%": "Ally < 30%",
+"Союзник < 50%": "Ally < 50%",
+"Союзник < 70%": "Ally < 70%",
+"Ворогів ≥ 3": "Enemies ≥ 3",
+"Бос / чемпіон": "Boss / champion",
+"Нова фаза боса": "New boss phase",
+"Хілер ворога": "Enemy healer",
+"Союзник оглушений": "Ally stunned",
+"Завжди": "Always",
+"по колу з іншими рядками «Завжди»": "in a loop with the other «Always» rows",
+"Початок бою": "Battle start",
+"перші 2 ходи героя": "the hero's first 2 turns",
+"Союзник < 30% HP": "Ally < 30% HP",
+"Союзник < 50% HP": "Ally < 50% HP",
+"Союзник < 70% HP": "Ally < 70% HP",
+"хтось із групи (і сам герой) має менше 30% здоров'я": "someone in the group (the hero included) has less than 30% health",
+"хтось із групи (і сам герой) має менше 50% здоров'я": "someone in the group (the hero included) has less than 50% health",
+"хтось із групи (і сам герой) має менше 70% здоров'я": "someone in the group (the hero included) has less than 70% health",
+"Мій HP < 30%": "My HP < 30%",
+"Мій HP < 50%": "My HP < 50%",
+"Мій HP < 70%": "My HP < 70%",
+"герой сам має менше 30% здоров'я": "the hero has less than 30% health",
+"герой сам має менше 50% здоров'я": "the hero has less than 50% health",
+"герой сам має менше 70% здоров'я": "the hero has less than 70% health",
+"3+ ворогів поруч або 3+ різних ворогів били героя з його минулого ходу": "3+ enemies adjacent, or 3+ different enemies have hit the hero since their last turn",
+"Ворогів у досяжності ≥ 3": "Enemies in reach ≥ 3",
+"навичка дістає щонайменше 3 ворогів": "the skill reaches at least 3 enemies",
+"Бос чи чемпіон у досяжності": "Boss or champion in reach",
+"навичка б'є боса чи чемпіона, хай яка «Перша ціль» героя": "the skill hits the boss or champion, whatever the hero's «First target»",
+"Бос у новій фазі": "Boss in a new phase",
+"бос щойно перейшов у нову фазу (цей і наступний раунд)": "the boss has just entered a new phase (this round and the next)",
+"Ворог-хілер у досяжності": "Enemy healer in reach",
+"навичка б'є хілера ворога, хай яка «Перша ціль» героя": "the skill hits the enemy healer, whatever the hero's «First target»",
+"Союзник під контролем": "Ally under control",
+"хтось із групи оглушений чи скутий кригою": "someone in the group is stunned or frozen",
+"Дії рядків «Завжди» виконуються по черзі й повторюються по колу, поки триває бій. Рядок з іншою умовою йде поза колом, щойно умова справджується (вищий — першим). Прапорець під дією вимикає рядок, не стираючи його.": "Actions in «Always» rows are performed in order and repeat in a loop while the battle lasts. A row with another condition goes out of the loop as soon as its condition holds (the higher row first). The checkbox under an action turns the row off without erasing it.",
+"Умови за роллю": "Conditions by role",
+"Лікування — «Союзник < 50% HP», удар по площі — «Ворогів у досяжності ≥ 3» (ближній — «Під натиском»), ухильність — «Мій HP < 50%», решта — «Завжди». Самі дії не змінюються.": "Healing — «Ally < 50% HP», area attack — «Enemies in reach ≥ 3» (melee — «Under pressure»), evasion — «My HP < 50%», the rest — «Always». The actions themselves don't change.",
+"Рядок увімкнено": "Row on",
+"Умови черги вже відповідають ролі.": "The queue conditions already match the role.",
 "Ближній дамагер": "Melee damage dealer",
 "Асасин": "Assassin",
 "Дальній дамагер": "Ranged damage dealer",
@@ -5844,6 +5884,41 @@ RPG.I18N.en = {
 "Зілля мани": "Mana potions"
 },
 "patterns": [
+[
+"^(.*?) діє за умовою «(.*?)»$",
+"$1 acts on the condition «$2»",
+1,
+0,
+" діє за умовою «"
+],
+[
+"^Дія (.*?) увімкнена$",
+"Action $1 is on",
+1,
+0,
+"Дія "
+],
+[
+"^Умова дії (.*?)$",
+"Condition of action $1",
+1,
+0,
+"Умова дії "
+],
+[
+"^(.*?)Умови за роллю поставлено \\(змінено рядків: (.*?)\\)\\.$",
+"$1Conditions set by role (rows changed: $2).",
+1,
+0,
+"Умови за роллю поставлено (змінено рядків: "
+],
+[
+"^(.*?): Умови черги вже відповідають ролі\\.$",
+"$1: The queue conditions already match the role.",
+1,
+0,
+": Умови черги вже відповідають ролі."
+],
 [
 "^(.*?) — веде групу$",
 "$1 — leads the group",

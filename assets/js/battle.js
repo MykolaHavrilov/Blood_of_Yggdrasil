@@ -485,7 +485,9 @@
 
   // ---------- Учасники ----------
   function makeHero(ms) {
-    const queue = (ms.battleQueue || []).filter(Boolean).slice(0, RPG.QUEUE_SIZE || 6);
+    // Черга: коло з рядків «Завжди» (як до етапу 2) і рядки з умовами (character.js → queuePlan; battle.js → pickRule)
+    const plan = RPG.queuePlan ? RPG.queuePlan(ms) : { circle: (ms.battleQueue || []).filter(Boolean).slice(0, RPG.QUEUE_SIZE || 6), rules: [] };
+    const queue = plan.circle;
     if (!queue.length) queue.push("attack");
     const base = RPG.calcStats(ms);
     return {
@@ -494,7 +496,8 @@
       base, weapon: heroWeapon(ms),
       speedCap: RPG.speedCap ? RPG.speedCap(ms) : RPG.STAT_CAP.speed,   // межа швидкості: 250 / 350 / 450 (character.js)
       skillLevels: { ...(ms.character.skills || {}) }, queue, qi: 0,
-      heroSk: heroSkills(ms, queue),                       // навички черги: з розвилками (пункт 15) і ціною мани цього героя
+      rules: plan.rules,                                   // рядки з умовами: [{ action, when, slot }] згори вниз
+      heroSk: heroSkills(ms, [...queue, ...plan.rules.map(r => r.action)]),   // навички черги: з розвилками (пункт 15) і ціною мани цього героя
       spellMp: RPG.skillMp ? RPG.skillMp(ms, { mp: SPELL_COST }) : SPELL_COST,   // ціна «Іскри» для цього героя
       sxp: {},                                             // досвід навичок за цей бій: id → очки (пункт 16)
       hp: Math.floor(ms.character.hp), mp: Math.floor(ms.character.mp), buffs: {}, stun: 0,
@@ -774,9 +777,10 @@
   const critRoll = (H, chance) => { if (H.sureCrit) { H.sureCrit = false; return true; } return roll(chance, H, "crit"); };
 
   // ---------- Дії героя ----------
-  // Що герой робить зараз: { type: "skill" | "spell" | "attack", id?, sk?, lvl? }
-  function resolveAction(H, at = H.qi) {
-    const action = H.queue[at % H.queue.length];
+  // Дія рядка черги, якщо вона готова: { type: "skill" | "spell" | "attack", id?, sk?, lvl? }; null — навичка не готова
+  // (не вивчена, не та зброя, бракує мани, перезарядка) чи «Іскра» без посоха / мани
+  function actionOf(H, action) {
+    if (action === "attack") return { type: "attack" };
     const sk = H.heroSk?.[action] || RPG.SKILLS?.[action];   // з розвилками героя (пункт 15) і його ціною мани
     if (sk) {
       const lvl = H.skillLevels[action] || 0;
@@ -788,7 +792,11 @@
       }
     }
     if (action === "spell" && H.weapon.type === "staff" && H.mp >= (H.spellMp ?? SPELL_COST)) return { type: "spell" };
-    return { type: "attack" };
+    return null;
+  }
+  // Що герой робить зараз за колом черги (місце at): неготова дія — звичайний удар
+  function resolveAction(H, at = H.qi) {
+    return actionOf(H, H.queue[at % H.queue.length]) || { type: "attack" };
   }
 
   function rangeOf(act, H) {
@@ -1453,9 +1461,10 @@
     function heroHeal(H, act) {
       if (healNow <= 0) return "skip";              // затяжний бій (LONG): лікування не діє — навичка минає
       let { targets, pcts } = healTargets(H, act);
-      if (!targets.some(hurt)) {
+      const need = act.rule && act.sk.cleanse ? (T => hurt(T) || (T.stun > 0 && T.hp > 0)) : hurt;   // рядок з умовою: «Очищення» — і для оглушених
+      if (!targets.some(need)) {
         if (hurt(H)) { targets = [H]; pcts = null; }
-        else if (othersActed(H)) return "skip";
+        else if (act.rule || othersActed(H)) return "skip";                // рядок з умовою не чекає (pickRule перевірив заздалегідь)
         else {
           H.healWait = act;
           push({ who: "hero", move: true, text: `${H.name} готує «${act.sk.name}» і чекає, поки походять союзники`, crit: false });
@@ -1823,11 +1832,73 @@
       return null;
     }
 
+    // ---------- Рядки черги з умовами (план «Тактика і друга група», етап 2; data/classes.js → QUEUE_WHEN) ----------
+    // Щоходу спершу згори перевіряються рядки з умовою: перший, чия дія готова й має сенс, а умова справджується,
+    // іде поза колом (місце в колі — H.qi — не зсувається). Інакше — коло з рядків «Завжди», як до етапу 2
+    const HP_WHEN = { ally30: 30, ally50: 50, ally70: 70, me30: 30, me50: 50, me70: 70 };
+    // Найближчий ворог з ознакою test, якого дія act дістає зараз; null — нікого
+    const ruleFoe = (H, act, test) => {
+      const reach = rangeOf(act, H);
+      return targetE().filter(E => test(E) && canHitFrom(H.pos, E, reach)).sort((a, b) => dist(H, a) - dist(H, b))[0] || null;
+    };
+    // Умова when для дії act: true, ворог-ціль (умови з ціллю: бос чи чемпіон, хілер ворога) або false
+    function whenHolds(H, when, act) {
+      const p = HP_WHEN[when];
+      if (p) return when.startsWith("me") ? H.hp < H.base.hp * p / 100 : groupOf(H).some(T => T.hp < T.base.hp * p / 100);
+      switch (when) {
+        case "start": return H.turnNo <= 2;
+        case "press": return (H.pressNow || 0) >= TACTIC_AI.press;
+        case "crowd": { const reach = rangeOf(act, H); return targetE().filter(E => canHitFrom(H.pos, E, reach)).length >= 3; }
+        case "boss": return ruleFoe(H, act, E => E.enemy.boss || E.champion) || false;
+        case "healer": return ruleFoe(H, act, E => E.enemy.role === "healer") || false;
+        case "phase": return foes.some(E => E.enemy.boss && E.hp > 0 && E.phaseRound != null && round - E.phaseRound <= 1);
+        case "cc": return groupOf(H).some(T => T.stun > 0);
+      }
+      return false;
+    }
+    // Чи має дія сенс зараз (як пропуски в колі): лікувати є кого (з «Очищенням» — і оглушених), «Відродження» — є на кого,
+    // «Крок крізь тінь» — є куди, «Провокація» — є кого провокувати; бафф на собі ще не діє
+    function ruleUseful(H, act) {
+      if (act.type !== "skill") return true;
+      const sk = act.sk;
+      if (sk.kind === "heal") {
+        if (healNow <= 0) return false;
+        const need = T => hurt(T) || (sk.cleanse && T.stun > 0 && T.hp > 0);
+        return healTargets(H, act).targets.some(need) || hurt(H);
+      }
+      if (sk.area === "revive") return !reviveBanned() && !!reviveTarget(H, act);
+      if (sk.blink) return !!blinkPlan(H, act);
+      if (sk.taunt) return tauntUseful(H, sk);
+      if (sk.kind === "buff" && sk.area !== "guard") return !H.buffs[act.id];
+      return true;
+    }
+    // Перший рядок з умовою, що спрацює зараз: { act, when, target } або null
+    function pickRule(H) {
+      for (const r of H.rules || []) {
+        const act = actionOf(H, r.action);
+        if (!act || !ruleUseful(H, act)) continue;
+        const hit = whenHolds(H, r.when, act);
+        if (hit) return { act, when: r.when, target: hit === true ? null : hit };
+      }
+      return null;
+    }
+    // Хід за рядком з умовою: без відступу «Тримати дистанцію» (як «Відповісти»), коло черги не зсувається
+    function heroRule(H, p) {
+      const keep = H.qi;
+      p.act.rule = true;
+      push({ who: "hero", move: true, text: `${H.name} діє за умовою «${RPG.QUEUE_WHEN?.[p.when]?.name || p.when}»`, crit: false });
+      if (p.act.type === "skill" && p.act.sk.kind === "heal") {
+        if (heroHeal(H, p.act) !== "done") { H.qi = keep; heroDo(H, false, true); return; }
+      } else heroUse(H, p.act, true, p.target);
+      H.qi = keep;
+    }
+
     // Хід героя: спершу поведінка під натиском, далі — дія з черги (heroDo)
     function heroAct(H) {
       const T = H.tac;
       H.calling = null;
-      const n = T ? pressOf(H) : 0;
+      const n = pressOf(H);
+      H.pressNow = n;                                      // для умови рядка «Під натиском» (whenHolds)
       const by = H.hitBy;
       H.hitBy = null;
       if (!T || n < TACTIC_AI.press) return heroDo(H);
@@ -1839,6 +1910,8 @@
         }
         return heroDo(H);
       }
+      const rule = pickRule(H);                            // рядок з умовою — раніше за відступ до танка й «Відповісти»
+      if (rule) return heroRule(H, rule);
       if (T.press === "tank") return retreatToTank(H) ? undefined : heroDo(H);
       const at = answerAt(H);
       if (at === null || at === H.qi) return heroDo(H, at !== null);
@@ -1850,8 +1923,9 @@
     }
 
     // Дія героя з черги. Пропущене лікування (heroHeal → "skip") минає, і береться наступна дія.
-    // answer — дія «Відповісти» під натиском (без відступу «Тримати дистанцію»)
-    function heroDo(H, answer = false) {
+    // answer — дія «Відповісти» під натиском (без відступу «Тримати дистанцію»); noRules — без рядків з умовами
+    function heroDo(H, answer = false, noRules = false) {
+      if (!answer && !noRules) { const p = pickRule(H); if (p) return heroRule(H, p); }
       let act = { type: "attack" };
       for (let i = 0; i < H.queue.length; i++) {
         const a = resolveAction(H);
@@ -1865,6 +1939,10 @@
         act = a;
         break;
       }
+      heroUse(H, act, answer);
+    }
+    // Виконати дію act (не лікування): бафф, удар чи рух до цілі. forced — ціль, яку обрала умова рядка (бос, хілер ворога)
+    function heroUse(H, act, answer = false, forced = null) {
       if (act.type === "skill" && act.sk.kind === "buff") { if (heroBuff(H, act)) useSkill(H, act.id); return; }
       const reach = rangeOf(act, H);
       const tac = H.tac;
@@ -1872,7 +1950,8 @@
       // танк іде на поклик: б'є тих, хто тисне на союзника (TACTIC_AI → «Покликати на допомогу»)
       const called = isTank(H) ? [...new Set(aliveH().filter(a => a !== H && a.calling).flatMap(a => a.calling))]
         .filter(E => targetE().includes(E)) : [];
-      let target = (called.length ? nearestInReach(H, called, reach) : null) || heroTarget(H, targetE(), reach);
+      let target = (forced && targetE().includes(forced) && canHitFrom(H.pos, forced, reach) ? forced : null) ||
+        (called.length ? nearestInReach(H, called, reach) : null) || heroTarget(H, targetE(), reach);
       if (!target && reach > 1) target = nearestInReach(H, aliveE().filter(f => f.asleep && !(f.frozen > 0) && sees(H, f)), reach);
       if (!target) {
         if (!targetE().length) { push({ who: "hero", move: true, text: `${H.name} чекає, поки розтане крига`, crit: false }); return; }
@@ -2088,6 +2167,7 @@
         if (n <= (E.phase || 0)) continue;
         const first = !E.phase;
         E.phase = n;
+        E.phaseRound = round;                                // умова рядка черги «Бос у новій фазі» (whenHolds)
         push({ who: "enemy", text: `${E.name} входить у ${PHASE_WORD[n] || n + 1 + "-у"} фазу: +${n * BOSS.phasePct}% атаки й магії${first ? ", навички частіше" : ""}`,
                crit: false, actor: ref(E), target: null, sound: "dark" });
       }

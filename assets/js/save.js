@@ -227,6 +227,11 @@
     needArr(ch, "classHistory");
     for (const k of ["attrs", "mastery", "skills", "profQuest", "perun", "forks", "skillExp", "know"]) needObj(ch, k);
     if (ch.profQuest) repairProgress(ch.profQuest, ["part", "kills"]);   // шлях професії напарника (quests.js → professionState)
+    // Умови черги дій (character.js → queueRule): масив до 6 рядків, кожен — null або { when, off }
+    if (ch.queueRules !== undefined) {
+      if (!Array.isArray(ch.queueRules)) delete ch.queueRules;
+      else ch.queueRules = ch.queueRules.slice(0, RPG.QUEUE_SIZE || 6).map(r => (isObj(r) ? r : null));
+    }
     if (isObj(equipment)) for (const slot in equipment) {
       if (isRef(equipment[slot])) repairRef(equipment[slot]); else delete equipment[slot];
     }

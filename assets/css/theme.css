@@ -160,6 +160,7 @@ body[data-page="index"] { --bg-image: radial-gradient(ellipse at 50% 35%, rgba(2
 .log li[data-who="info"] .log-mark { display: none; }
 .log-num { color: #fff; }
 .queue .queue-select { background: var(--slot-bg); border-color: var(--slot-border); }
+.queue .queue-when { background: var(--slot-bg); border: 1px solid var(--slot-border); border-radius: 3px; color: var(--text); }
 
 /* ---------- Спливаюче вікно ---------- */
 .popover .tip-name { font-size: 1.3rem; }

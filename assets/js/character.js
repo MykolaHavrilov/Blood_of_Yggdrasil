@@ -841,6 +841,68 @@ function confirmTactic(save, presets = false) {
   root.tacticOk = true;
 }
 
+// ---------- Умови черги дій (етап 2 плану «Тактика і друга група»; умови — data/classes.js → QUEUE_WHEN) ----------
+// ms.character.queueRules[i] — умова рядка i черги ms.battleQueue: null (Завжди, увімкнено) або { when?, off? }.
+// Немає жодної умови — поля немає зовсім (старі сейви такі самі).
+function queueRule(ms, i) {
+  const r = ms.character?.queueRules?.[i];
+  const ok = r && typeof r === "object";
+  return { when: ok && r.when !== "always" && RPG.QUEUE_WHEN?.[r.when] ? r.when : "always", on: !(ok && r.off) };
+}
+function setQueueRule(ms, i, patch = {}) {
+  if (!(Number.isInteger(i) && i >= 0 && i < QUEUE_SIZE)) return false;
+  const ch = ms.character;
+  const next = { ...queueRule(ms, i), ...patch };
+  const r = {};
+  if (next.when !== "always" && RPG.QUEUE_WHEN?.[next.when]) r.when = next.when;
+  if (next.on === false) r.off = true;
+  const list = Array.isArray(ch.queueRules) ? ch.queueRules.slice(0, QUEUE_SIZE) : [];
+  list[i] = Object.keys(r).length ? r : null;
+  for (let k = 0; k < QUEUE_SIZE; k++) list[k] ??= null;
+  if (list.some(Boolean)) ch.queueRules = list; else delete ch.queueRules;
+  return true;
+}
+// Черга для бою: circle — дії рядків «Завжди» (по колу, як до етапу 2), rules — рядки з умовою згори вниз.
+// Вимкнені рядки — ні там, ні там. Порожнє коло — звичайний удар (battle.js → makeHero)
+function queuePlan(ms) {
+  const circle = [], rules = [];
+  (Array.isArray(ms.battleQueue) ? ms.battleQueue : []).slice(0, QUEUE_SIZE).forEach((a, i) => {
+    if (!a || typeof a !== "string") return;
+    const r = queueRule(ms, i);
+    if (!r.on) return;
+    if (r.when === "always") circle.push(a); else rules.push({ action: a, when: r.when, slot: i });
+  });
+  return { circle, rules };
+}
+// Умова за роллю для дії черги (кнопка «Умови за роллю»): лікування — «Союзник < 50%»; щит на союзника — теж;
+// удар по площі — «Ворогів у досяжності ≥ 3» (ближній — «Під натиском»); ухильність — «Мій HP < 50%»;
+// решта (удари, бафи, прокльони, провокація, «Відродження») — «Завжди»
+function queueRoleWhen(ms, action) {
+  const sk = RPG.SKILLS?.[action];
+  if (!sk || sk.kind === "passive") return "always";
+  if (sk.kind === "heal") return "ally50";
+  if (sk.kind === "attack" && (sk.spread || sk.splash)) return sk.spread === "adjacent" ? "press" : "crowd";
+  if (sk.kind === "buff" && sk.area === "guard") return "ally50";
+  if (sk.kind === "buff" && !sk.area && !sk.taunt && !sk.blink && sk.effects?.dodge && !sk.effects?.attackPct && !sk.effects?.speedPct) return "me50";
+  return "always";
+}
+// Кнопка «Умови за роллю»: ставить умови діям, що вже в черзі (самих дій не міняє, вимкнені рядки лишає вимкненими).
+// Повертає, скільки рядків змінилося
+function presetQueueRules(ms) {
+  let n = 0;
+  (ms.battleQueue || []).slice(0, QUEUE_SIZE).forEach((a, i) => {
+    if (!a || typeof a !== "string") return;
+    const want = queueRoleWhen(ms, a);
+    if (queueRule(ms, i).when !== want) { setQueueRule(ms, i, { when: want }); n++; }
+  });
+  return n;
+}
+// Навички, що зникли з черги (нова професія), стають звичайним ударом — і їхні рядки знову «Завжди»
+function dropQueueSkills(ms, drop) {
+  const q = ms.battleQueue || [];
+  q.forEach((a, i) => { if (drop(a)) { q[i] = "attack"; setQueueRule(ms, i, { when: "always" }); } });
+}
+
 // ---------- Рахунок гри (для смертельного режиму, v0.3.30) ----------
 // Рахунок = n + b + v + c + x + z (hardcoreScore):
 //   n — SCORE.heroLevel за кожен рівень головного героя (усі професії разом: heroLevels);
@@ -965,8 +1027,7 @@ function changeClass(save, newClassId, opts = {}) {
   if (skillsReset.length) {
     ch.skills = {};
     ch.forks = {}; ch.skillExp = {};               // розвилки й досвід навичок — разом із навичками (data/skills.js, пункти 15–16)
-    const q = save.battleQueue || [];                // у тому ж масиві (у напарника — його черга)
-    q.forEach((a, i) => { if (RPG.SKILLS?.[a]) q[i] = "attack"; });
+    dropQueueSkills(save, a => !!RPG.SKILLS?.[a]);   // у тому ж масиві (у напарника — його черга); їхні умови — «Завжди»
   }
 
   // У професію переходить лише здобуте до carryLevel (Селянин — 15 рівень): вільні очки за вищі рівні знімаються —
@@ -1476,8 +1537,7 @@ function promoteClass(save, classId, opts = {}) {
   const dropped = Object.keys(ch.skills || {}).filter(id => RPG.SKILLS?.[id]?.cls);
   for (const id of dropped) delete ch.skills[id];
   RPG.dropSkillProgress?.(ch, dropped);           // розвилки й досвід цих навичок (пункти 15–16)
-  const q = save.battleQueue || [];
-  q.forEach((a, i) => { if (dropped.includes(a)) q[i] = "attack"; });
+  dropQueueSkills(save, a => dropped.includes(a));
   ch.classId = classId;
   if (next.levelTable !== getClass(oldId).levelTable) ch.exp = expForLevel(next.levelTable, ch.level);
   clampHpMp(save);
@@ -1503,8 +1563,7 @@ function adminSetClass(ms, classId) {
   const dropped = Object.keys(ch.skills || {}).filter(id => RPG.SKILLS?.[id]?.cls && !RPG.classIs(classId, RPG.SKILLS[id].cls));
   for (const id of dropped) delete ch.skills[id];
   RPG.dropSkillProgress?.(ch, dropped);
-  const q = ms.battleQueue || [];
-  q.forEach((a, i) => { if (dropped.includes(a)) q[i] = "attack"; });
+  dropQueueSkills(ms, a => dropped.includes(a));
   // Володіння основною зброєю: якщо основна зброя нової професії ще не прокачана (0) — рівень і досвід рівня
   // переносяться на неї, а в старої зброї обнуляються; якщо вже прокачана — обидва значення лишаються як були. Основна зброя старої — та, що в руці (якщо її професія носить), або перша з її списку.
   let mastery = null;
@@ -2595,7 +2654,7 @@ Object.assign(RPG, {
   SVART_CHESTS, houseChestTypes, houseChestIds, houseCost, costShort, houseQuestState, askHouseQuest, buildQuestHouse, forgeHouses,
   FORGE_PRICE, FORGE_TOOLS, hasCraftAccess, forgeHouse, buildForge, buyForgeTool, forgeMissing, hasForgeBook, buyForgeBook, hasGodsBook, buyGodsBook,
   WAREHOUSE_PRICE, CRAFT_CHESTS, CRAFT_CHEST_ALLOW_TEXT, parseCraftChest, chestAllows, chestsHere, buildWarehouse, buyCraftChest, sortToCraftChests,
-  QUEUE_SIZE, BUY_MAX, GRACE, graceCost, graceLeft, buyGrace, PERUN, grantPerun, perunLeft, perunActive, perunLifesteal, noviceGuard,
+  QUEUE_SIZE, queueRule, setQueueRule, queuePlan, queueRoleWhen, presetQueueRules, BUY_MAX, GRACE, graceCost, graceLeft, buyGrace, PERUN, grantPerun, perunLeft, perunActive, perunLifesteal, noviceGuard,
   HERO_LUCK, luckRerolls, groupLuck, lootLuckUp, DRUNK, drunkLeft, drunkActive, meadCost, buyMead, attrResetCost, attrResetPrice, investedAttrs, resetAttrs,
   REGEN_TICK_MS, HOME_REGEN_PCT, RESPAWN_HP_PCT, DEATH_EXP_MULT, ITEM_LOSS_CHANCE, maxItemLoss,
   createNewSave, calcStats, speedCap, clampHpMp, fullHeal, FEMALE_NAMES, heroGender, gw,

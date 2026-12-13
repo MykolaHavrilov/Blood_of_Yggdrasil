@@ -997,13 +997,55 @@
           cell.append(icon);
         }
         cell.append(sel);
-        box.append(cell);
+        // Під клітинкою — умова рядка й вимикач (етап 2 плану «Тактика і друга група»; character.js → queueRule):
+        // «Завжди» — по колу; інша умова — поза колом, щойно справджується
+        const rule = RPG.queueRule(qms, i);
+        const slot = el("div", "queue-slot" + (rule.on ? "" : " rule-off") + (rule.when !== "always" ? " rule-when" : ""));
+        const row = el("div", "queue-rule");
+        const on = el("input");
+        on.type = "checkbox";
+        on.checked = rule.on;
+        on.title = "Рядок увімкнено";
+        on.setAttribute("aria-label", `Дія ${i + 1} увімкнена`);
+        const when = el("select", "queue-when");
+        when.setAttribute("aria-label", `Умова дії ${i + 1}`);
+        for (const [id, w] of Object.entries(RPG.QUEUE_WHEN)) {
+          const o = el("option", null, w.short || w.name);           // коротка назва — щоб читалась у вузькій клітинці
+          o.value = id;
+          o.title = `${w.name}: ${w.hint}`;
+          if (id === rule.when) o.selected = true;
+          when.append(o);
+        }
+        when.title = `${RPG.QUEUE_WHEN[rule.when]?.name}: ${RPG.QUEUE_WHEN[rule.when]?.hint}`;
+        if (!action) on.disabled = when.disabled = true;
+        const change = async patch => {
+          if (fighting) return;
+          RPG.setQueueRule(qms, i, patch);
+          await RPG.saveGame(save);
+          renderQueue();
+        };
+        on.addEventListener("change", () => change({ on: on.checked }));
+        when.addEventListener("change", () => change({ when: when.value }));
+        row.append(on, when);
+        slot.append(cell, row);
+        box.append(slot);
       }
       const who = RPG.partySize(save) > 1 ? `${qms.character.name}: ` : "";
       $("weapon-info").textContent = who + (weaponItem
         ? `Зброя: ${RPG.itemFullName(weaponRef)} · дальність ${RPG.actionRange(weaponItem.weaponType, false)}${weaponItem.weaponType === "staff" ? " (заклинання — 2)" : ""}`
         : "Зброя: немає (бій кулаками)");
     }
+
+    // «Умови за роллю»: умови діям, що вже в черзі обраного героя (character.js → presetQueueRules)
+    $("queue-preset")?.addEventListener("click", async () => {
+      if (fighting) return;
+      const qms = RPG.memberSave(save, queueMember);
+      const n = RPG.presetQueueRules(qms);
+      await RPG.saveGame(save);
+      renderQueue();
+      const who = RPG.partySize(save) > 1 ? `${qms.character.name}: ` : "";
+      showMsg(msg, who + (n ? `Умови за роллю поставлено (змінено рядків: ${n}).` : "Умови черги вже відповідають ролі."));
+    });
 
     function renderCombatPortal() {
       if (!combat || !locData.portal) return;

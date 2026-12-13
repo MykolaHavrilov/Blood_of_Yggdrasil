@@ -431,6 +431,28 @@
   // Ролі професії в бою: ["tank", "buffer"] (перша — за замовчуванням); невідома професія — «Новобранець»
   const tacticRoles = id => CLASS_TACTIC[id] || ["recruit"];
 
+  // ---------- Умови черги дій (план «Тактика і друга група», етап 2; рішення користувача 2026-12-13) ----------
+  // Кожен рядок черги має умову (character.js → queueRule). «Завжди» — рядки йдуть по колу, як раніше.
+  // Рядок з іншою умовою — поза колом: щоходу спершу згори перевіряються такі рядки, і перший, чия умова справджується,
+  // а навичка готова (мана, перезарядка, зброя) й має сенс, іде замість черги кола (battle.js → pickRule).
+  // target — умова сама обирає ціль навички. Поріг HP — на вибір гравця (30 / 50 / 70%). short — назва в клітинці черги.
+  const QUEUE_WHEN = {
+    always: { name: "Завжди", short: "Завжди", hint: "по колу з іншими рядками «Завжди»" },
+    start:  { name: "Початок бою", short: "Початок бою", hint: "перші 2 ходи героя" },
+    ally30: { name: "Союзник < 30% HP", short: "Союзник < 30%", hint: "хтось із групи (і сам герой) має менше 30% здоров'я" },
+    ally50: { name: "Союзник < 50% HP", short: "Союзник < 50%", hint: "хтось із групи (і сам герой) має менше 50% здоров'я" },
+    ally70: { name: "Союзник < 70% HP", short: "Союзник < 70%", hint: "хтось із групи (і сам герой) має менше 70% здоров'я" },
+    me30:   { name: "Мій HP < 30%", short: "Мій HP < 30%", hint: "герой сам має менше 30% здоров'я" },
+    me50:   { name: "Мій HP < 50%", short: "Мій HP < 50%", hint: "герой сам має менше 50% здоров'я" },
+    me70:   { name: "Мій HP < 70%", short: "Мій HP < 70%", hint: "герой сам має менше 70% здоров'я" },
+    press:  { name: "Під натиском", short: "Під натиском", hint: "3+ ворогів поруч або 3+ різних ворогів били героя з його минулого ходу" },
+    crowd:  { name: "Ворогів у досяжності ≥ 3", short: "Ворогів ≥ 3", hint: "навичка дістає щонайменше 3 ворогів" },
+    boss:   { name: "Бос чи чемпіон у досяжності", short: "Бос / чемпіон", hint: "навичка б'є боса чи чемпіона, хай яка «Перша ціль» героя", target: true },
+    phase:  { name: "Бос у новій фазі", short: "Нова фаза боса", hint: "бос щойно перейшов у нову фазу (цей і наступний раунд)" },
+    healer: { name: "Ворог-хілер у досяжності", short: "Хілер ворога", hint: "навичка б'є хілера ворога, хай яка «Перша ціль» героя", target: true },
+    cc:     { name: "Союзник під контролем", short: "Союзник оглушений", hint: "хтось із групи оглушений чи скутий кригою" }
+  };
+
   // ---------- Номер професії для показу гравцю ----------
   // У коді ранги лишаються tier 1, 2, 3…; гравцю показується на одиницю менше:
   // tier 1 (Селянин) — «професія відсутня», tier 2 — «1 професія», tier 3 — «2 професія» і т.д.
@@ -500,7 +522,7 @@
   // Адреса картинки значка (невідома професія — значок Селянина; гілка без свого значка — emblem, значок батьківської)
   const classEmblemUrl = id => RPG.asset(`assets/images/ui/cls_${CLASSES[id] ? CLASSES[id].emblem || id : DEFAULT_CLASS}.webp`);
 
-  Object.assign(RPG, { DEFAULT_CLASS, CLASSES, ROLES, classRoles, TACTIC_ROLES, CLASS_TACTIC, TACTIC, TACTIC_PRESETS, tacticRoles, classRankLabel, CLASS_TREE, CLASS_TREE_NEXT, classTreeState, classTreeOpen, profNeedText,classEmblemUrl, PROFESSION_LEVEL, getClass, heroDoll, heroFistStyle, heroSpriteStyle, heroSpriteId,
+  Object.assign(RPG, { DEFAULT_CLASS, CLASSES, ROLES, classRoles, TACTIC_ROLES, CLASS_TACTIC, TACTIC, TACTIC_PRESETS, tacticRoles, QUEUE_WHEN, classRankLabel, CLASS_TREE, CLASS_TREE_NEXT, classTreeState, classTreeOpen, profNeedText,classEmblemUrl, PROFESSION_LEVEL, getClass, heroDoll, heroFistStyle, heroSpriteStyle, heroSpriteId,
                        availableClassChanges, pickProfession,
                        investedAttrPoints, professionLack, eligibleProfessions, classAllowsWeapon, classAllowsOffHand,
                        SECOND_LEVEL, classLine, classIs, classBase, childClasses, classPowerKind });
