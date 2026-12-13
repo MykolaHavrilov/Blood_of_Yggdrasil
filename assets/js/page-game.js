@@ -836,10 +836,10 @@
       // Варіанти для кожної клітинки: порожньо, звичайний удар, вивчені навички цієї зброї
       const wtype = weaponItem?.weaponType || null;
       const options = [["", "—"], ["attack", "Удар"]];
-      if (weaponItem?.weaponType === "staff") options.push(["spell", "Іскра (4 MP)"]);
+      if (weaponItem?.weaponType === "staff") options.push(["spell", `Іскра (${RPG.skillMp(qms, { mp: 4 })} MP)`]);   // ціна — як у навичок (data/skills.js → skillMp)
       if (wtype) {
         for (const id of RPG.skillsForWeapon(wtype, qms.character.classId)) {
-          if (RPG.skillLevel(qms, id) > 0) options.push([id, `${RPG.SKILLS[id].name} (${RPG.SKILLS[id].mp} MP)`]);
+          if (RPG.skillLevel(qms, id) > 0) options.push([id, `${RPG.SKILLS[id].name} (${RPG.skillMp(qms, id)} MP)`]);
         }
       }
       for (let i = 0; i < RPG.QUEUE_SIZE; i++) {

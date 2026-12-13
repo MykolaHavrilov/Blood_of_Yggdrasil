@@ -89,7 +89,7 @@
   // закінчують лють боса й штраф до лікування (LONG нижче)
   const MAX_ROUNDS = 300;
   const MAX_TURNS = 3;           // найбільше ходів одного учасника (героя чи ворога) за раунд
-  const SPELL_COST = 4;
+  const SPELL_COST = 4;          // вага «Іскри»; ціна в мані для героя — як у навичок (data/skills.js → skillMp)
   const SPELL_MULT = 1.6;
   const CRIT_MULT = 1.5;
   const DUAL_MULT = 0.8;         // кожна з двох сокир Берсерка б'є на 80%
@@ -479,7 +479,8 @@
       base, weapon: heroWeapon(ms),
       speedCap: RPG.speedCap ? RPG.speedCap(ms) : RPG.STAT_CAP.speed,   // межа швидкості: 250 / 350 / 450 (character.js)
       skillLevels: { ...(ms.character.skills || {}) }, queue, qi: 0,
-      forkSk: RPG.heroForks ? RPG.heroForks(ms) : {},     // навички з обраними розвилками (data/skills.js → FORKS, пункт 15)
+      heroSk: heroSkills(ms, queue),                       // навички черги: з розвилками (пункт 15) і ціною мани цього героя
+      spellMp: RPG.skillMp ? RPG.skillMp(ms, { mp: SPELL_COST }) : SPELL_COST,   // ціна «Іскри» для цього героя
       sxp: {},                                             // досвід навичок за цей бій: id → очки (пункт 16)
       hp: Math.floor(ms.character.hp), mp: Math.floor(ms.character.mp), buffs: {}, stun: 0,
       turnNo: 0, cdUntil: {},                              // перезарядка навичок: id → з якого ходу героя знову доступна
@@ -494,6 +495,16 @@
       ccRes: heroCcRes(ms, base),                        // опір контролю: Витривалість, Дух і стійкість з речей (рятівний кидок, пункт 2)
       pos: { r: 1, c: 2 }
     };
+  }
+  // Навички черги героя для бою: з обраними розвилками (data/skills.js → FORKS, пункт 15) і ціною мани для цього героя
+  // (data/skills.js → skillMp: вага навички × запас професії на рівні героя; огляд мани 2026-12-13)
+  function heroSkills(ms, queue) {
+    const forks = RPG.heroForks ? RPG.heroForks(ms) : {}, out = {};
+    for (const id of queue) {
+      const sk = forks[id] || RPG.SKILLS?.[id];
+      if (sk && sk.kind !== "passive") out[id] = RPG.skillMp ? { ...sk, mp: RPG.skillMp(ms, sk) } : sk;
+    }
+    return out;
   }
   const runeB = ms => (RPG.runeTotals ? RPG.runeTotals(ms).battle : {});
   // ---------- Стихії (data/enemies.js → ELEMENTS, elementMult; рішення користувача 2026-12-09, етап 1 — бій) ----------
@@ -751,7 +762,7 @@
   // Що герой робить зараз: { type: "skill" | "spell" | "attack", id?, sk?, lvl? }
   function resolveAction(H) {
     const action = H.queue[H.qi % H.queue.length];
-    const sk = H.forkSk?.[action] || RPG.SKILLS?.[action];   // з розвилками героя, якщо обрані (пункт 15)
+    const sk = H.heroSk?.[action] || RPG.SKILLS?.[action];   // з розвилками героя (пункт 15) і його ціною мани
     if (sk) {
       const lvl = H.skillLevels[action] || 0;
       const weaponOk = RPG.skillWeaponOk ? RPG.skillWeaponOk(sk, H.weapon.type) : sk.weapon === H.weapon.type;
@@ -761,7 +772,7 @@
         return { type: "skill", id: action, sk, lvl };
       }
     }
-    if (action === "spell" && H.weapon.type === "staff" && H.mp >= SPELL_COST) return { type: "spell" };
+    if (action === "spell" && H.weapon.type === "staff" && H.mp >= (H.spellMp ?? SPELL_COST)) return { type: "spell" };
     return { type: "attack" };
   }
 
@@ -1016,14 +1027,15 @@
 
   function spellAttack(H, E) {
     const h = heroNow(H);
-    H.mp -= SPELL_COST;
+    const cost = H.spellMp ?? SPELL_COST;
+    H.mp -= cost;
     const crit = critRoll(H, h.crit);
     const blocked = roll(E.enemy.stats.blockMag, E, "blockMag");
     const em = elemMul(H.weaponEl, E);
     const dmg = finishHit(mitigate(h.magic * SPELL_MULT * variance() * runeEliteMult(H, E) * em, enemyMagDef(E)), crit, blocked, critMul(H, E));
     E.hp = Math.max(0, E.hp - dmg);
     const lh = leech(H, dmg);
-    let text = `${H.name} кидає «Іскру» (−${SPELL_COST} MP) в «${E.name}»: ${dmg} шкоди${elemNote(H.weaponEl, em)}${leechTxt(lh)}`;
+    let text = `${H.name} кидає «Іскру» (−${cost} MP) в «${E.name}»: ${dmg} шкоди${elemNote(H.weaponEl, em)}${leechTxt(lh)}`;
     if (blocked) text += " (ворог частково заблокував)";
     if (crit) text += " — КРИТ!";
     return { who: "hero", text, crit, sound: "fire" };
@@ -1999,7 +2011,7 @@
       if (going()) for (const h of heroes) {
         if (h.hp <= 0 || h.away) continue;
         const rg = h.regen || (h.regen = RPG.regenPerSecond ? RPG.regenPerSecond(h.base) : { hp: 0, mp: 0 });
-        h.rgHp = (h.rgHp || 0) + rg.hp * healNow; h.rgMp = (h.rgMp || 0) + rg.mp;   // затяжний бій (LONG) — HP слабше
+        h.rgHp = (h.rgHp || 0) + rg.hp * healNow; h.rgMp = (h.rgMp || 0) + rg.mp * (RPG.MANA?.battleRegen ?? 1);   // затяжний бій (LONG) — HP слабше; мана в бою — частка MANA.battleRegen
         const dh = Math.floor(h.rgHp), dm = Math.floor(h.rgMp);
         if (dh > 0) { h.hp = Math.min(h.base.hp, h.hp + dh); h.rgHp -= dh; }
         if (dm > 0) { h.mp = Math.min(h.base.mp, h.mp + dm); h.rgMp -= dm; }

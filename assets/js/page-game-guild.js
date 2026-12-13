@@ -528,7 +528,7 @@
         const pr = RPG.skillProgress ? RPG.skillProgress(tms, id) : { need: 0, exp: 0, full: true };
         const expTxt = pr.need ? ` · досвід ${Math.floor(pr.exp)}/${pr.need}` + (pr.full ? " — шкала повна" : "") : "";
         const info = el("span", "shop-name", `${kind}: ${sk.name} — ${lvl}/${RPG.SKILL_MAX}${expTxt}`);
-        info.append(el("small", null, ` · ${sk.desc} ${RPG.describeSkill(id, Math.max(1, lvl))}` +
+        info.append(el("small", null, ` · ${sk.desc} ${RPG.describeSkill(id, Math.max(1, lvl), tms)}` +
           (sk.school ? ` · школа: ${RPG.SCHOOLS[sk.school].name}` : "") +
           (sk.weapon && !RPG.skillWeaponOk(sk, type) ? ` · потрібна зброя: ${wName(sk)}` : "") +
           (sk.req && mastery < sk.req ? ` · потрібно володіння ${sk.req}` : "") +

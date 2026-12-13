@@ -575,6 +575,38 @@
   // Ціна рівня навички в Брута: (10 + 6·n²) × 30 (пункт 16 — рівень ще й потребує досвіду, skillExpNeed)
   function skillCost(next) { return (10 + 6 * next * next) * SKILL_EXP.priceMul; }
 
+  // ---------- Ціна навички в мані (огляд мани, рішення користувача 2026-12-13) ----------
+  // Доти ціна була сталою (3–30 MP) при запасі 400–7000 MP, і мана не обмежувала бій (0 зривів на ~390 тис. спроб).
+  // Тепер ціна = sk.mp × запас професії на рівні героя × costK / 100 (не менше 1): sk.mp — вага навички,
+  // запас професії — без речей і вільних очок: база MP + ріст MP × (рівень − 1) + атрибути від рівнів (stats.js → ATTR_EFFECTS.mp:
+  // 6 за Інтелект, 2 за Дух). Інтелект і Дух від рівнів: Селянин — стартові + levelAttrs × (рівень − 1); професія — те, що переходить
+  // від Селянина (до carryLevel, 15 рівнів), + levelAttrs професії × (рівень − 1). Друга професія має числа батьківської (data/classes.js).
+  // Платять усі навички й «Іскра». battleRegen — частка звичайного відновлення мани в бою (battle.js); поза боєм — як було.
+  // Замір (balance.js --maze, 2026-12-13): зривів через брак мани 1,2% (маги 1,3–2,4%), цілі балансу — у межах похибки.
+  const MANA = { costK: 0.5, battleRegen: 0.25 };
+  function classMpPool(classId, level) {
+    const cls = RPG.getClass ? RPG.getClass(classId) : RPG.CLASSES[classId];
+    const base = RPG.CLASSES[RPG.DEFAULT_CLASS || "peasant"];
+    if (!cls?.baseStats) return 0;
+    const lv = Math.max(0, (level || 1) - 1);
+    const per = RPG.ATTR_EFFECTS?.mp?.per || { int: 6, spi: 2 };
+    let pool = cls.baseStats.mp + (cls.growth?.mp || 0) * lv;
+    for (const [a, k] of Object.entries(per)) {
+      let pts = (base?.baseAttrs?.[a] || 0) + (cls.levelAttrs?.[a] || 0) * lv;
+      if (cls !== base && base) pts += (base.levelAttrs?.[a] || 0) * Math.max(0, (base.carryLevel || 1) - 1);
+      pool += pts * k;
+    }
+    return pool;
+  }
+  // Ціна навички sk (або id) для героя ms; без героя (опис навички в загальному списку) — її вага sk.mp
+  function skillMp(ms, sk) {
+    if (typeof sk === "string") sk = SKILLS[sk];
+    if (!sk || sk.mp == null) return 0;
+    const ch = ms?.character;
+    if (!ch) return sk.mp;
+    return Math.max(1, Math.round(sk.mp * classMpPool(ch.classId, ch.level) * MANA.costK / 100));
+  }
+
   function skillLevel(save, id) {
     return (save.character.skills || {})[id] || 0;
   }
@@ -1055,7 +1087,8 @@
     crit: "шанс криту", dodge: "ухилення", speedPct: "швидкість атаки",
     magicPct: "сила магії", hpPct: "здоров'я", mpPct: "мана", critDmg: "сила криту"
   };
-  function describeSkill(id, s) {
+  // ms — герой: тоді ціна в мані — його (skillMp); без героя — вага навички sk.mp
+  function describeSkill(id, s, ms = null) {
     const sk = SKILLS[id];
     s = Math.max(1, s);
     const parts = [];
@@ -1116,14 +1149,14 @@
     const range = sk.range ? ` · дальність ${sk.range}` : sk.kind === "attack"
       ? ` · дальність ${actionRange(Array.isArray(sk.weapon) ? sk.weapon[0] : sk.weapon, sk.magic)}` : "";
     const cd = sk.cdRounds ? ` · перезарядка ${roundsText(skillCdRounds(sk, s))}` : sk.cooldown ? ` · перезарядка ${sk.cooldown} ходи` : "";
-    return `${parts.join(", ")} · ${sk.mp} MP${range}${cd}`;
+    return `${parts.join(", ")} · ${skillMp(ms, sk)} MP${range}${cd}`;
   }
 
   Object.assign(RPG, { masteryTypes,
     WEAPON_TYPES, MASTERY_MAX, MASTERY_PRO_MAX, TIER_MASTERY, MASTERY_BONUS, SKILLS, SKILL_MAX,
     masteryCap, masteryCost, getMastery, weaponTypeOf, masteryBonus, trainMastery,
     peakLevel, masteryExpNeed, masteryProgress, TRAINER_BOOST, trainerBoostLeft, trainerBoostCost, buyTrainerBoost, masteryGainFor, addMasteryExp,
-    skillValue, skillTurns, skillCost, skillLevel, skillsForWeapon, skillCap, learnSkill, describeSkill,
+    skillValue, skillTurns, skillCost, MANA, classMpPool, skillMp, skillLevel, skillsForWeapon, skillCap, learnSkill, describeSkill,
     SCHOOLS, skillWeaponOk, actionRange, trainerSkills, skillMastery, passiveBonus, EFFECT_NAMES,
     skillCdRounds, roundsText, skillIconUrl, VENOM, CLASS_ELEMENT, skillElementOf,
     FORKS, FORK_TIERS, FORK_CHANGE, forkedSkill, heroForks, forkState, chooseFork, forkText, dropSkillProgress,

@@ -597,7 +597,7 @@
         const list = el("ul", "p2-branch-skills");
         for (const [sid, sk] of Object.entries(RPG.SKILLS).filter(([, s]) => s.cls === id)) {
           const li = el("li");
-          li.append(el("strong", null, sk.name), " — ", el("span", null, RPG.describeSkill(sid, 1)));
+          li.append(el("strong", null, sk.name), " — ", el("span", null, RPG.describeSkill(sid, 1, ms)));
           list.append(li);
         }
         card.append(list);
