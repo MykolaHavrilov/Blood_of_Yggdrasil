@@ -322,6 +322,8 @@
           if (g.type && g.gain) RPG.addMasteryExp(ms, g.type, g.gain);
         });
       }
+      // досвід навичок (data/skills.js → addSkillExp, пункт 16) — як у звичайних боях
+      if (RPG.addSkillExp) team.forEach((ms, k) => { const sx = result.heroes[k]?.sxp; if (sx) RPG.addSkillExp(save, ms, sx, specs); });
       // ресурси Шахти й Лісопилки
       for (const id of loc.yields || []) bagAddStack(bag, id, RPG.randInt(1, 3));
       // трави (Лісопилка) і мінерали (Шахта) для алхімії — alchemy.js → alchYields, 8–12 кожного
@@ -403,6 +405,7 @@
         if (g.type && g.gain) RPG.addMasteryExp(ms, g.type, g.gain);
       });
     }
+    if (RPG.addSkillExp) team.forEach((ms, k) => { const sx = run.heroes[k]?.sxp; if (sx) RPG.addSkillExp(save, ms, sx, specs); });   // досвід навичок (пункт 16)
     return { win: true, dur };
   }
 

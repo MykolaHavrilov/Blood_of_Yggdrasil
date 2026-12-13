@@ -401,8 +401,10 @@
     const S = Math.max(1, srcLevel || 1), R = Math.max(1, targetLevel || 1) * rank * (1 + Math.max(0, res || 0));
     return Math.min(1, 2 * S / (S + R));
   };
+  // Стійкість до контролю з бафів (розвилки «Непорушність», «Полум'яний щит»… — buff.ccRes, частка): діє найсильніша, разом з речами — до 100%
+  const buffCcRes = T => { let v = 0; for (const b of Object.values(T.buffs || {})) v = Math.max(v, b.ccRes || 0); return v; };
   const ccFactor = (src, T, magic) => ccMult(unitLevel(src), unitLevel(T), unitRank(T), T.ccRes ? T.ccRes[magic ? "mag" : "phys"] : 0)
-    * (1 - (CC.gearOff ? 0 : T.ccRes?.gear || 0));
+    * (1 - Math.min(1, (CC.gearOff ? 0 : T.ccRes?.gear || 0) + buffCcRes(T)));
   // Чи ляже контроль: base — шанс у % (кидок src, вид kind), далі рятівний кидок цілі T.
   // { ok } — ліг; { resisted } — базовий кидок вдався, але ціль встояла (журнал: «опирається»); імунітет — тихо
   // CC.off = true — як до пункту 2 (лише базовий кидок, без імунітету й скорочення на босах): для порівнянь у симуляції
@@ -477,6 +479,8 @@
       base, weapon: heroWeapon(ms),
       speedCap: RPG.speedCap ? RPG.speedCap(ms) : RPG.STAT_CAP.speed,   // межа швидкості: 250 / 350 / 450 (character.js)
       skillLevels: { ...(ms.character.skills || {}) }, queue, qi: 0,
+      forkSk: RPG.heroForks ? RPG.heroForks(ms) : {},     // навички з обраними розвилками (data/skills.js → FORKS, пункт 15)
+      sxp: {},                                             // досвід навичок за цей бій: id → очки (пункт 16)
       hp: Math.floor(ms.character.hp), mp: Math.floor(ms.character.mp), buffs: {}, stun: 0,
       turnNo: 0, cdUntil: {},                              // перезарядка навичок: id → з якого ходу героя знову доступна
       roundNo: 0, cdRound: {},                             // перезарядка в раундах (cdRounds): id → з якого раунду бою знову доступна
@@ -747,7 +751,7 @@
   // Що герой робить зараз: { type: "skill" | "spell" | "attack", id?, sk?, lvl? }
   function resolveAction(H) {
     const action = H.queue[H.qi % H.queue.length];
-    const sk = RPG.SKILLS?.[action];
+    const sk = H.forkSk?.[action] || RPG.SKILLS?.[action];   // з розвилками героя, якщо обрані (пункт 15)
     if (sk) {
       const lvl = H.skillLevels[action] || 0;
       const weaponOk = RPG.skillWeaponOk ? RPG.skillWeaponOk(sk, H.weapon.type) : sk.weapon === H.weapon.type;
@@ -776,11 +780,11 @@
   const skillMul = H => 1 + Math.max(0, H.base?.skillPct || 0) / 100;
 
   // Один удар навички по ворогу E. Повертає рядок шкоди ("123 (крит)" / "промах")
-  function skillHit(H, E, sk, lvl) {
+  function skillHit(H, E, sk, lvl, scale = 1) {
     const h = heroNow(H);
     const es = E.enemy.stats;
     if (!sk.magic && roll(effDodge(es.dodge, h.accuracy), E, "dodge")) return { text: "промах", crit: false };
-    let mult = RPG.skillValue(sk.mult, lvl);
+    let mult = RPG.skillValue(sk.mult, lvl) * (sk.powMul || 1) * scale;   // розвилки: сила (powMul) і удар по сусіду (scale)
     if (sk.vsDefDown && E.defDown > 0) mult *= sk.vsDefDown;
     if (sk.vsUndead && E.undead) mult *= 1 + sk.vsUndead / 100;
     const exec = !!sk.execute && E.hp < E.enemy.stats.hp * sk.execute.below / 100;   // «Удар у серце»: добивання
@@ -796,8 +800,9 @@
     return { text: dmg + (crit ? " (крит)" : "") + (exec ? ` (добивання ×${sk.execute.mult})` : "") + (lh ? ` (+${lh} HP)` : "") + rt, crit, dmg, note: elemNote(el, em) };
   }
 
-  // Атакувальна навичка. pool — вороги поруч (для spread / splash), уже без заморожених
-  function skillAttack(H, E, sk, lvl, pool = [E]) {
+  // Атакувальна навичка. pool — вороги поруч (для spread / splash), уже без заморожених;
+  // chained — сусіди цілі для розвилки «+1 ворог поруч» (sk.chain: pct% шкоди, hits ударів)
+  function skillAttack(H, E, sk, lvl, pool = [E], chained = []) {
     const hits = sk.hits || 1;
     const log = new Map();          // ворог → рядки шкоди
     const got = new Map();          // ворог → завдана шкода (кому влучило — тому й стак отрути)
@@ -824,6 +829,7 @@
       for (let i = 0; i < hits && E.hp > 0; i++) note(E, skillHit(H, E, sk, lvl));
       if (sk.splash) for (const T of pool) if (T !== E && T.hp > 0) note(T, skillHit(H, T, sk, lvl));
     }
+    if (sk.chain) for (const T of chained) for (let i = 0; i < (sk.chain.hits || hits) && T.hp > 0; i++) note(T, skillHit(H, T, sk, lvl, sk.chain.pct / 100));
     const parts = [...log.entries()].map(([T, d]) => (log.size > 1 ? `«${T.name}» ${d.join(" + ")}` : d.join(" + ")));
     let text = log.size > 1
       ? `${H.name} — «${sk.name}» (−${sk.mp} MP): ${parts.join("; ")} шкоди`
@@ -833,7 +839,7 @@
     if (sk.vsDefDown && E.defDown > 0) text += " (захист ворога пробито — подвійна сила)";
     if (sk.dot && E.hp > 0) {
       const fire = sk.school === "fire";                  // вогонь — не отрута: «Чаша Сігюн» і «Розкладання» на нього не діють
-      E.dot = fire ? { dmg: Math.round(RPG.skillValue(sk.dot, lvl) * skillMul(H) * elemMul("fire", E)), turns: 3 }
+      E.dot = fire ? { dmg: Math.round(RPG.skillValue(sk.dot, lvl) * (sk.dotMul || 1) * skillMul(H) * elemMul("fire", E)), turns: 3 }
         : { dmg: Math.round(RPG.skillValue(sk.dot, lvl) * skillMul(H) * poisonMul(H)), turns: 3, poison: true, ...poisonTags(H) };
       text += `, ${fire ? "ворог горить" : "ворог отруєний"}`;
     }
@@ -845,20 +851,24 @@
       let added = 0;
       for (const T of hit) {
         const L = (T.vstacks ??= []);
-        if (L.length >= V.cap) continue;
-        L.push({ turns: V.turns, mul, weaken: tags.weaken, healCut: tags.healCut });
-        added++;
+        for (let n = 0; n < (sk.venomStacks || 1) && L.length < V.cap; n++) {   // розвилки «Подвійний укус», «Подвійна отрута» — 2 стаки
+          L.push({ turns: V.turns, mul, weaken: tags.weaken, healCut: tags.healCut });
+          added++;
+        }
       }
       if (hit.length === 1) text += `, стаків отрути: ${hit[0].vstacks.length} з ${V.cap}${added ? "" : " — новий не вліз"}`;
       else if (hit.length > 1) text += `, стак отрути — ворогам: ${added}`;
     }
+    // Послаблення — цілі, а з розвилкою chain.fx («Широкий щит», «Наскрізна стріла», «Справжній землетрус») — і влученим сусідам
+    const fxOn = [E, ...(sk.chain?.fx ? chained.filter(T => got.get(T) > 0) : [])];
+    const more = fxOn.length > 1 ? ` (і ще ${fxOn.length - 1})` : "";
     if (sk.debuff?.defensePct) {
-      E.defDown = Math.max(E.defDown, RPG.skillValue(sk.debuff.defensePct, lvl));
-      text += `, захист ворога −${E.defDown}%`;
+      for (const T of fxOn) T.defDown = Math.max(T.defDown, RPG.skillValue(sk.debuff.defensePct, lvl));
+      text += `, захист ворога −${E.defDown}%${more}`;
     }
     if (sk.debuff?.attackPct) {
-      E.atkDown = { pct: RPG.skillValue(sk.debuff.attackPct, lvl), turns: RPG.skillTurns(lvl) };
-      text += `, атака ворога −${E.atkDown.pct}%`;
+      for (const T of fxOn) T.atkDown = { pct: RPG.skillValue(sk.debuff.attackPct, lvl), turns: RPG.skillTurns(lvl) + (sk.debuffTurnsAdd || 0) };
+      text += `, атака ворога −${E.atkDown.pct}%${more}`;
     }
     if (sk.freeze && E.hp > 0 && !(E.frozen > 0)) {
       const c = ccTry(H, E, RPG.skillValue(sk.freeze, lvl), "freeze", true);
@@ -866,6 +876,17 @@
         E.frozen = ccLand(E, FREEZE_TURNS);
         text += E.frozen > 1 ? `, «${E.name}» скутий кригою на ${E.frozen} ходи!` : `, «${E.name}» скутий кригою на 1 хід!`;
       } else if (c.resisted) text += `, «${E.name}» опирається кризі`;
+    }
+    // Розвилки контролю: оглушення на 1 хід (stunHit) і корені (rootHit) — цілі або кожному влученому (all); один кидок на ворога за застосування
+    for (const [cc, kind] of [[sk.stunHit, "stun"], [sk.rootHit, "root"]]) {
+      if (!cc) continue;
+      const list = (cc.all ? [...got.keys()] : [E]).filter(T => got.get(T) > 0 && T.hp > 0 && !(T.frozen > 0) && !(kind === "stun" && T.stunned > 0));
+      for (const T of list) {
+        const c = ccTry(H, T, cc.pct, kind, false);
+        if (c.ok && kind === "stun") { T.stunned = ccLand(T, 1); text += `, «${T.name}» оглушений`; }
+        else if (c.ok) { T.rooted = Math.max(T.rooted || 0, ccLand(T, cc.turns || 2)); text += `, «${T.name}» скутий корінням`; }
+        else if (c.resisted) text += `, «${T.name}» встояв`;
+      }
     }
     return { who: "hero", text, crit: anyCrit, dealt };
   }
@@ -877,12 +898,15 @@
   function castBuff(H, id, sk, lvl, targets = [H]) {
     /** @type {Record<string, number>} */
     const effects = {};
-    for (const [k, pair] of Object.entries(sk.effects)) effects[k] = RPG.skillValue(pair, lvl);
+    const pm = sk.powMul || 1;                         // розвилка «сила бафа +15%» — лише позитивні ефекти (штраф лишається)
+    const r2 = v => Math.round(v * 100) / 100;
+    for (const [k, pair] of Object.entries(sk.effects)) { const v = RPG.skillValue(pair, lvl); effects[k] = v > 0 ? r2(v * pm) : v; }
     const turns = RPG.skillTurns(lvl, sk);
-    const power = sk.power ? RPG.skillValue(sk.power, lvl) : 0;
+    const power = sk.power ? r2(RPG.skillValue(sk.power, lvl) * pm) : 0;
     const extra = {};
-    if (sk.regen) extra.regen = RPG.skillValue(sk.regen, lvl) * skillMul(H);
-    if (sk.revive) extra.revive = RPG.skillValue(sk.revive, lvl);
+    if (sk.regen) extra.regen = RPG.skillValue(sk.regen, lvl) * pm * skillMul(H);
+    if (sk.revive) extra.revive = Math.min(100, r2(RPG.skillValue(sk.revive, lvl) * pm));
+    if (sk.ccRes) extra.ccRes = sk.ccRes / 100;        // розвилки «Непорушність», «Полум'яний щит»… — стійкість до контролю під бафом
     const got = targets.filter(T => !((T.buffs[id]?.lvl || 0) > lvl));
     for (const T of got) {
       const own = { ...effects };
@@ -893,6 +917,7 @@
       }
       T.buffs[id] = { effects: own, turns, lvl, ...extra };
     }
+    const cleansed = sk.cleanse ? cleanseUnits(targets) : [];   // розвилка «Очищення» Піднесення
     const parts = Object.entries(effects).map(([k, v]) => {
       const unit = ["crit", "dodge"].includes(k) ? " п." : "%";
       return `${RPG.EFFECT_NAMES?.[k] || k} ${v > 0 ? "+" : ""}${v}${unit}`;
@@ -900,23 +925,47 @@
     if (power) parts.push(`атака або сила магії +${power}%`);
     if (sk.regen) parts.push(`лікування ${Math.round(extra.regen * 100) / 100}% HP щораунду`);
     if (sk.revive) parts.push(`оберіг: якщо загине — встане з ${extra.revive}% HP і MP`);
+    if (sk.ccRes) parts.push(`стійкість до контролю +${sk.ccRes}%`);
     const time = sk.cdRounds && RPG.roundsText ? RPG.roundsText(turns) : `${turns} ходи`;
     const who = !got.length ? " — на всіх уже діє сильніше" : got.length === 1 && got[0] === H ? "" : ` (${got.map(T => T.name).join(", ")})`;
-    return { who: "hero", text: `${H.name} — «${sk.name}» (−${sk.mp} MP): ${parts.join(", ")}, ${time}${who}`, crit: false, sound: "skill:" + id };
+    return { who: "hero", text: `${H.name} — «${sk.name}» (−${sk.mp} MP): ${parts.join(", ")}, ${time}${who}` +
+      (cleansed.length ? `; очищено: ${cleansed.join(", ")}` : ""), crit: false, sound: "skill:" + id };
   }
 
   // Лікування: targets — кого лікувати (за замовчуванням себе). Кожен отримує % від СВОГО макс. HP
   // pcts — свій % для кожної цілі (за замовчуванням усім healPct)
   function castHeal(H, sk, lvl, targets = [H], pcts = null) {
     const main = RPG.skillValue(sk.healPct, lvl) / 100;
-    const k = skillMul(H);                          // Сила навичок посилює й лікування
+    const k = skillMul(H) * (sk.powMul || 1);       // Сила навичок (і розвилка «лікування +15%») посилює лікування
     const parts = targets.map((T, i) => {
       const pct = (pcts ? pcts[i] / 100 : main) * k;
       const before = T.hp;
       T.hp = Math.min(T.base.hp, T.hp + Math.round(T.base.hp * pct * healNow));
       return targets.length === 1 && T === H ? `+${T.hp - before} HP` : `${T.name} +${T.hp - before} HP`;
     });
-    return { who: "hero", text: `${H.name} — «${sk.name}» (−${sk.mp} MP): ${parts.join(", ")}`, crit: false, heal: true };
+    const cleansed = sk.cleanse ? cleanseUnits(targets) : [];   // розвилки «Очищення», «Ясний розум»
+    return { who: "hero", text: `${H.name} — «${sk.name}» (−${sk.mp} MP): ${parts.join(", ")}` + (cleansed.length ? `; очищено: ${cleansed.join(", ")}` : ""),
+             crit: false, heal: true };
+  }
+  // Розвилки «Очищення»: зняти оглушення й кригу (H.stun) з героїв; повертає імена очищених
+  function cleanseUnits(list) {
+    const out = [];
+    for (const T of list) if (T.stun > 0 && T.hp > 0) { T.stun = 0; T.stunText = null; out.push(T.name); }
+    return out;
+  }
+  // Досвід навички (пункт 16): застосування +use, кожне вбивство нею +kill; only — лише вбивства (удар з тіні вже порахованого бафа)
+  function useSkill(H, id, kills = 0, only = false) {
+    if (!H.sxp) return;
+    const X = RPG.SKILL_EXP || { use: 1, kill: 1 };
+    H.sxp[id] = (H.sxp[id] || 0) + (only ? 0 : X.use) + kills * X.kill;
+  }
+  // Досвід навичок героя за виграний бій: застосування й вбивства (H.sxp) + пасивні, якщо герой живий і в бою
+  function heroSkillExp(H) {
+    const out = { ...(H.sxp || {}) };
+    if (H.hp > 0 && !H.away) for (const [id, lvl] of Object.entries(H.skillLevels || {})) {
+      if (lvl >= 1 && RPG.SKILLS?.[id]?.kind === "passive") out[id] = (out[id] || 0) + (RPG.SKILL_EXP?.passive ?? 1);
+    }
+    return out;
   }
 
   function basicAttack(H, E) {
@@ -1167,6 +1216,7 @@
     // Ціль ворога E за роллю (див. AI вище); null — ні до кого не дістає
     const tauntOf = T => Object.values(T.buffs || {}).some(b => b.taunt);
     const tauntable = E => AI.tauntRoles.includes(E.enemy.role || "melee");
+    const tauntAllOf = T => Object.values(T.buffs || {}).some(b => b.taunt && b.all);   // розвилка «Виклик усім» — і дальники з магами
     // Вбивця (AI вище, п. 5): задній ряд — герой з дальністю атаки ≥ 2 або головною роллю «хілер»
     const isAssassin = E => !AI.off && !AI.assassinOff && E.enemy.role === "assassin";
     // дальність героя з магічною дією: лук — 3, посох — 2, решта — 1 (rangeOf); хілер — за головною роллю професії (data/classes.js)
@@ -1213,8 +1263,8 @@
       const cand = aliveH().filter(T => canHitFrom(E.pos, T, E.range));
       if (!cand.length) return null;
       const choose = T => { if (E.aiT !== T) { E.aiT = T; E.aiTurn = E.turn; } return T; };
-      if (tauntable(E)) {
-        const t = cand.filter(tauntOf).sort((a, b) => dist(E, a) - dist(E, b))[0];
+      {
+        const t = cand.filter(T => tauntOf(T) && (tauntable(E) || tauntAllOf(T))).sort((a, b) => dist(E, a) - dist(E, b))[0];
         if (t) return choose(t);
       }
       if (E.aiT && cand.includes(E.aiT) && E.turn - (E.aiTurn || 0) < AI.stickTurns) return E.aiT;
@@ -1343,9 +1393,17 @@
         const grow = sk.healPct[1] * (act.lvl - 1);
         return { targets: [H, ...picked], pcts: [RPG.skillValue(sk.healPct, act.lvl), ...picked.map((_, i) => sk.extra[i] + grow)] };
       }
-      if (area === "near") return { targets: aliveH().filter(a => dist(a, H) <= 1), pcts: null };
+      if (area === "near") return { targets: aliveH().filter(a => dist(a, H) <= (sk.reach || 1)), pcts: null };   // розвилка «Широке світло» — радіус 2
       if (area === "group") return { targets: aliveH(), pcts: null };
-      if (area === "wounded") { const w = mostWounded(); return { targets: w ? [w] : [], pcts: null }; }
+      if (area === "wounded") {
+        const w = mostWounded();
+        if (w && sk.wounded2) {                          // розвилка «Друга молитва»: ще другий найпораненіший — на частку основного
+          const w2 = aliveH().filter(a => hurt(a) && a !== w).sort(byWound)[0];
+          const p = RPG.skillValue(sk.healPct, act.lvl);
+          if (w2) return { targets: [w, w2], pcts: [p, Math.round(p * sk.wounded2) / 100] };
+        }
+        return { targets: w ? [w] : [], pcts: null };
+      }
       return { targets: [H], pcts: null };
     }
 
@@ -1371,7 +1429,13 @@
       if (targets.length === 1 && targets[0] !== H) cur.target = targets[0];
       H.mp -= act.sk.mp;
       H.qi++;
-      push(Object.assign(castHeal(H, act.sk, act.lvl, targets, pcts), { sound: "skill:" + act.id }));
+      const ev = castHeal(H, act.sk, act.lvl, targets, pcts);
+      if (act.sk.hot) {                                 // розвилки «Тепле світло», «Тихі води»…: ще 2 раунди лікування (бафф із regen)
+        for (const T of targets) if (T.hp > 0) T.buffs[act.id] = { effects: {}, turns: 2, lvl: act.lvl, regen: act.sk.hot * skillMul(H) };
+        ev.text += `, ще 2 раунди по ${act.sk.hot}%`;
+      }
+      push(Object.assign(ev, { sound: "skill:" + act.id }));
+      useSkill(H, act.id);
       return "done";
     }
 
@@ -1393,6 +1457,8 @@
         cur.target = plan.E;
         push({ who: "hero", text: `${H.name} — «${sk.name}» (−${sk.mp} MP): зникає в тіні й з'являється за спиною «${plan.E.name}» — наступний удар точно критичний`,
                crit: false, sound: "skill:" + act.id });
+        if (sk.blinkDodge) H.buffs[act.id] = { effects: { dodge: sk.blinkDodge }, turns: 2, lvl: act.lvl };   // розвилка «Тіньовий плащ»
+        if (sk.blinkStrike) shadowHit(H, act, plan.E, { pct: sk.blinkStrike, sure: true });               // розвилка «Удар з тіні»
         return true;
       }
       if (sk.taunt) {
@@ -1401,16 +1467,22 @@
         H.qi++;
         startCdRounds(H, act);
         const turns = RPG.skillTurns(act.lvl, sk);
-        H.buffs[act.id] = { effects: {}, turns, lvl: act.lvl, taunt: true };
-        push({ who: "hero", text: `${H.name} — «${sk.name}» (−${sk.mp} MP): викликає ворогів ближнього бою на себе, ${turns} ходи`, crit: false, sound: "skill:" + act.id });
+        H.buffs[act.id] = { effects: sk.tauntDef ? { defensePct: sk.tauntDef } : {}, turns, lvl: act.lvl, taunt: true,   // розвилки «Щит провокатора»,
+          ...(sk.tauntAll ? { all: true } : {}), ...(sk.tauntRegen ? { regen: sk.tauntRegen } : {}) };                  //  «Виклик усім», «Світла провокація»
+        push({ who: "hero", text: `${H.name} — «${sk.name}» (−${sk.mp} MP): викликає ${sk.tauntAll ? "усіх ворогів" : "ворогів ближнього бою"} на себе, ${turns} ходи` +
+          (sk.tauntDef ? `, захист +${sk.tauntDef}%` : "") + (sk.tauntRegen ? `, лікування ${sk.tauntRegen}% щораунду` : ""), crit: false, sound: "skill:" + act.id });
         return true;
       }
       let targets = [H];
-      if (sk.area === "near") targets = aliveH().filter(a => dist(a, H) <= 1);
+      if (sk.area === "near") targets = aliveH().filter(a => dist(a, H) <= (sk.reach || 1));   // розвилки «Гучний клич», «Стіна щитів» — радіус 2
       else if (sk.area === "guard") {
-        const ally = aliveH().map(a => ({ a, n: attackersOf(a) })).filter(x => x.n >= 2)
-          .sort((x, y) => y.n - x.n || (x.a === H ? -1 : 0))[0];
-        if (ally) { targets = [ally.a]; cur.target = ally.a; }
+        const under = aliveH().map(a => ({ a, n: attackersOf(a) })).filter(x => x.n >= 2)
+          .sort((x, y) => y.n - x.n || (x.a === H ? -1 : 0));
+        if (under[0]) { targets = [under[0].a]; cur.target = under[0].a; }
+        if (sk.guard2) {                                 // розвилка «Шкіра для двох»: ще наступний під ударами, інакше — на себе
+          const second = under[1]?.a || H;
+          if (!targets.includes(second)) targets.push(second);
+        }
       }
       else if (sk.area === "group") targets = groupOf(H);
       else if (sk.area === "revive") {
@@ -1422,6 +1494,12 @@
       H.qi++;
       startCdRounds(H, act);
       push(castBuff(H, act.id, sk, act.lvl, targets));
+      if (sk.share) {                                    // розвилка «Заразна лють»: союзникам до 1 кл. — частка бонусу атаки, без штрафу
+        const atk = Math.round(RPG.skillValue(sk.effects.attackPct, act.lvl) * (sk.powMul || 1) * sk.share) / 100;
+        const allies = aliveH().filter(a => a !== H && dist(a, H) <= 1 && !a.buffs[act.id]);
+        for (const a of allies) a.buffs[act.id] = { effects: { attackPct: atk }, turns: RPG.skillTurns(act.lvl, sk), lvl: act.lvl };
+        if (allies.length) push({ who: "info", text: `Лють передається: ${allies.map(a => a.name).join(", ")} — атака +${atk}%`, actor: null, target: null });
+      }
       if (sk.shadow) shadowStrike(H, act);
       return true;
     }
@@ -1445,32 +1523,43 @@
       for (const E of near) { const spot = behindSpot(H, E); if (spot) return { E, spot }; }
       return null;
     }
-    // «Тінь» розбійника: за спину найслабшого ворога (до 3 кл.) і отруйний удар
+    // «Тінь» розбійника: за спину найслабшого ворога (до 3 кл.; розвилка «Довга тінь» — до 5) і отруйний удар
     function shadowStrike(H, act) {
-      const E = targetE().filter(T => dist(H, T) <= 3).sort((a, b) => a.hp - b.hp)[0];
+      const sh = act.sk.shadow;
+      const E = targetE().filter(T => dist(H, T) <= (sh.range || 3)).sort((a, b) => a.hp - b.hp)[0];
       if (!E) return;
       const spot = behindSpot(H, E);
       if (!spot) return;
       H.pos = spot;
       cur.target = E;
+      shadowHit(H, act, E, { poison: sh });
+    }
+    // Удар з тіні по E: pct% атаки (× сила розвилки powMul); sure — точно крит і без ухилення (розвилка «Удар з тіні» Кроку крізь тінь),
+    // poison — отрута «Тіні» { pct, turns, stun? } (розвилки «Чорна отрута», «Удар у потилицю»). Вбивство — досвід навички (пункт 16)
+    function shadowHit(H, act, E, { pct = 100, sure = false, poison = null } = {}) {
       const h = heroNow(H);
       const es = E.enemy.stats;
-      const sh = act.sk.shadow;
       let text;
-      if (roll(effDodge(es.dodge, h.accuracy), E, "dodge")) text = `${H.name} виринає з тіні за спиною «${E.name}», але той ухиляється`;
+      if (!sure && roll(effDodge(es.dodge, h.accuracy), E, "dodge")) text = `${H.name} виринає з тіні за спиною «${E.name}», але той ухиляється`;
       else {
-        const crit = critRoll(H, h.crit);
-        const dmg = finishHit(mitigate(h.attack * skillMul(H) * variance() * elemMul(H.weaponEl, E), enemyDefense(E)), crit, roll(es.blockPhys, E, "block"), critMul(H, E));
+        const crit = sure || critRoll(H, h.crit);
+        const raw = h.attack * pct / 100 * (act.sk.powMul || 1) * skillMul(H) * variance() * elemMul(H.weaponEl, E);
+        const dmg = finishHit(mitigate(raw, enemyDefense(E)), crit, roll(es.blockPhys, E, "block"), critMul(H, E));
         E.hp = Math.max(0, E.hp - dmg);
         text = `${H.name} виринає з тіні за спиною «${E.name}»: ${dmg} шкоди${crit ? " (крит)" : ""}${leechTxt(leech(H, dmg))}`;
-        if (E.hp > 0) {
-          E.dot = { dmg: Math.max(1, Math.round(es.hp * sh.pct / 100 * poisonMul(H))), turns: sh.turns, poison: true, ...poisonTags(H) };
-          text += `, отрута ${E.dot.dmg} × ${sh.turns} ходів`;
+        if (E.hp > 0 && poison) {
+          E.dot = { dmg: Math.max(1, Math.round(es.hp * poison.pct / 100 * poisonMul(H))), turns: poison.turns, poison: true, ...poisonTags(H) };
+          text += `, отрута ${E.dot.dmg} × ${poison.turns} ходів`;
+        }
+        if (E.hp > 0 && poison?.stun && !(E.stunned > 0)) {
+          const c = ccTry(H, E, poison.stun, "stun", false);
+          if (c.ok) { E.stunned = ccLand(E, 1); text += `, «${E.name}» оглушений`; }
+          else if (c.resisted) text += `, «${E.name}» встояв`;
         }
       }
       push({ who: "hero", text, crit: false, sound: "weapon:dagger" });
       if (E.hp <= 0 && foes.length > 1) push({ who: "info", text: `«${E.name}» переможений.`, sound: "death" });
-      if (E.hp <= 0) bloodTaste(H);
+      if (E.hp <= 0) { bloodTaste(H); useSkill(H, act.id, 1, true); }
     }
     // «Смак крові» Убивці: герой сам добив ворога — атака +% на кілька раундів (оновлюється з кожним вбивством)
     function bloodTaste(H) {
@@ -1614,11 +1703,12 @@
         }
         if (a.type === "skill" && a.sk.area === "revive" && (reviveBanned() || !reviveTarget(H, a))) { H.qi++; continue; }   // оберіг уже на всіх або відродження вже неможливе
         if (a.type === "skill" && a.sk.blink && !blinkPlan(H, a)) { H.qi++; continue; }                  // нікого поруч — далі з черги
-        if (a.type === "skill" && a.sk.taunt && (AI.off || tauntOf(H) || !targetE().some(E => tauntable(E) && dist(E, H) <= AI.tauntNear))) { H.qi++; continue; }
+        if (a.type === "skill" && a.sk.taunt && (AI.off || tauntOf(H) ||
+          !targetE().some(E => (tauntable(E) || a.sk.tauntAll) && dist(E, H) <= Math.max(AI.tauntNear, a.sk.tauntAll ? E.range : 0)))) { H.qi++; continue; }
         act = a;
         break;
       }
-      if (act.type === "skill" && act.sk.kind === "buff") { heroBuff(H, act); return; }
+      if (act.type === "skill" && act.sk.kind === "buff") { if (heroBuff(H, act)) useSkill(H, act.id); return; }
       const reach = rangeOf(act, H);
       let target = nearestInReach(H, targetE(), reach);
       if (!target && reach > 1) target = nearestInReach(H, aliveE().filter(f => f.asleep && !(f.frozen > 0) && sees(H, f)), reach);
@@ -1637,15 +1727,19 @@
       if (act.type === "skill" && act.sk.kind === "curse") {
         H.mp -= act.sk.mp;
         push(Object.assign(castCurse(H, act, target), { sound: "dark" }));
+        useSkill(H, act.id);
         return;
       }
       if (act.type === "skill") {
         H.mp -= act.sk.mp;
         const sk = act.sk;
-        const pool = sk.spread === "adjacent" ? targetE().filter(T => dist(H, T) <= 1)
+        const pool = sk.spread === "adjacent" ? targetE().filter(T => dist(H, T) <= (sk.reach || 1))   // розвилка «Широкий вихор» — до 2 кл.
           : (sk.spread === "target" || sk.splash) ? targetE().filter(T => dist(target, T) <= (sk.splash || 1))
           : [target];
-        const ev = skillAttack(H, target, sk, act.lvl, pool);
+        // Розвилка «+1 ворог поруч» (chain): вороги до 1 кл. від цілі, спершу найслабші
+        const chained = sk.chain ? targetE().filter(T => T !== target && !pool.includes(T) && dist(target, T) <= 1)
+          .sort((a, b) => a.hp - b.hp).slice(0, sk.chain.n) : [];
+        const ev = skillAttack(H, target, sk, act.lvl, pool, chained);
         if (sk.healShare && ev.dealt > 0) {
           // «Кара й милість»: частка завданої шкоди лікує найпораненішого союзника (у лабіринті — з ланцюжка обзору)
           const W = groupOf(H).filter(hurt).sort(byWound)[0];
@@ -1657,6 +1751,7 @@
         }
         delete ev.dealt;
         push(Object.assign(ev, { sound: "skill:" + act.id }));
+        useSkill(H, act.id, [...before].filter(T => T.hp <= 0).length);
       }
       else if (act.type === "spell") push(spellAttack(H, target));
       else push(basicAttack(H, target));
@@ -1969,7 +2064,8 @@
 
       return {
         win, draw, stall, rounds: round, events,
-        heroes: heroes.map(h => ({ hp: h.hp, mp: h.mp, dead: h.hp <= 0, ...(h.martyrUsed ? { martyrUsed: true } : {}) })),
+        heroes: heroes.map(h => ({ hp: h.hp, mp: h.mp, dead: h.hp <= 0, ...(h.martyrUsed ? { martyrUsed: true } : {}),
+                                   ...(win ? { sxp: heroSkillExp(h) } : {}) })),   // досвід навичок — лише за виграний бій (пункт 16)
         enemies: foes.map(f => ({ id: f.id, champion: f.champion, name: f.enemy.name, exp: f.enemy.exp,
                                   maxHp: f.enemy.stats.hp, maxMp: f.enemy.stats.mp || 0 })),   // (bestiary.js — здоров'я й мана в боях)
         enemyIds: foes.map(f => f.id),

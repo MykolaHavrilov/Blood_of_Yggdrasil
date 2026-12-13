@@ -524,11 +524,15 @@
         icon.onerror = () => icon.remove();
         icon.src = RPG.skillIconUrl(id);
         const kind = KIND[sk.kind] || (sk.magic ? "Заклинання" : "Навичка");
-        const info = el("span", "shop-name", `${kind}: ${sk.name} — ${lvl}/${RPG.SKILL_MAX}`);
+        // Досвід навички (пункт 16): рівень 2+ — лише з повною шкалою; шкала росте від застосувань у виграних боях
+        const pr = RPG.skillProgress ? RPG.skillProgress(tms, id) : { need: 0, exp: 0, full: true };
+        const expTxt = pr.need ? ` · досвід ${Math.floor(pr.exp)}/${pr.need}` + (pr.full ? " — шкала повна" : "") : "";
+        const info = el("span", "shop-name", `${kind}: ${sk.name} — ${lvl}/${RPG.SKILL_MAX}${expTxt}`);
         info.append(el("small", null, ` · ${sk.desc} ${RPG.describeSkill(id, Math.max(1, lvl))}` +
           (sk.school ? ` · школа: ${RPG.SCHOOLS[sk.school].name}` : "") +
           (sk.weapon && !RPG.skillWeaponOk(sk, type) ? ` · потрібна зброя: ${wName(sk)}` : "") +
-          (sk.req && mastery < sk.req ? ` · потрібно володіння ${sk.req}` : "")));
+          (sk.req && mastery < sk.req ? ` · потрібно володіння ${sk.req}` : "") +
+          (RPG.forkText && RPG.forkText(tms, id) ? ` · розвилки: ${RPG.forkText(tms, id)}` : "")));
         const cost = RPG.skillCost(lvl + 1);
         const cap = RPG.skillCap(tms, id);
         const label = lvl >= RPG.SKILL_MAX ? "Максимум" : `${lvl ? "Покращити" : "Вивчити"} (${fmtNum(cost)} зол.)`;
@@ -537,15 +541,42 @@
           if (!res.ok) { showMsg(msg, res.reason, true); return; }
           await RPG.saveGame(save);
           showMsg(msg, `«${sk.name}»: рівень ${res.level} (−${fmtNum(res.cost)} золота).` +
-            (sk.kind === "passive" ? " Бонус діє постійно." : " Додайте навичку в чергу дій у бою."));
+            (sk.kind === "passive" ? " Бонус діє постійно." : " Додайте навичку в чергу дій у бою.") +
+            (res.fork ? ` Відкрилась розвилка ${res.fork} рівня — оберіть варіант.` : ""));
           renderAll();
         });
-        b.disabled = lvl >= cap || mastery < (sk.req || 0) || tms.character.gold < cost;
+        const noExp = lvl >= 1 && lvl < RPG.SKILL_MAX && !pr.full;
+        b.disabled = lvl >= cap || mastery < (sk.req || 0) || tms.character.gold < cost || noExp;
         if (b.disabled && lvl >= cap && lvl < RPG.SKILL_MAX) {
           b.title = sk.kind === "passive" ? "Пасивне вміння — до половини рівня персонажа" : "Рівень навички не може перевищувати рівень володіння зброєю";
-        }
+        } else if (noExp) b.title = sk.kind === "passive" ? "Бракує досвіду: пасивна навичка росте за кожен виграний бій"
+          : "Бракує досвіду: навичка росте від застосувань у виграних боях (вбивство нею — ще +1)";
         r.append(icon, info, b);
         box.append(r);
+        // Розвилки (пункт 15): на 5 і 10 рівні — один із двох варіантів; перший вибір безплатний, зміна — рівень героя × 2000 золота
+        if (RPG.FORKS?.[id]) for (const t of RPG.FORK_TIERS) {
+          const st = RPG.forkState(tms, id, t);
+          const fr = el("div", "fork-row" + (st.open ? "" : " is-locked"));
+          fr.append(el("span", "fork-tier", st.open ? `Розвилка ${t} рівня:` : `На ${t} рівні — один з двох:`));
+          st.variants.forEach((v, vi) => {
+            const on = st.chosen === vi;
+            const lab = on ? `✓ ${v.name}` : !st.open || st.chosen === null ? v.name : `${v.name} (${fmtNum(st.cost)} зол.)`;
+            const fb = button(lab, "wf wf-button fork-btn" + (on ? " is-on" : ""), async () => {
+              const q = `Змінити розвилку «${sk.name}» на «${v.name}» за ${fmtNum(st.cost)} золота?`;
+              if (st.chosen !== null && !confirm(RPG.t ? RPG.t(q) : q)) return;
+              const res = RPG.chooseFork(tms, id, t, vi);
+              if (!res.ok) { showMsg(msg, res.reason, true); return; }
+              await RPG.saveGame(save);
+              showMsg(msg, `«${sk.name}»: розвилка «${res.name}»` + (res.cost ? ` (−${fmtNum(res.cost)} золота).` : " — обрано."));
+              renderAll();
+            });
+            fb.disabled = !st.open || on || (st.chosen !== null && (save.character.gold || 0) < st.cost);
+            const cell = el("span", "fork-opt");
+            cell.append(fb, el("small", null, ` ${v.desc}`));
+            fr.append(cell);
+          });
+          box.append(fr);
+        }
       }
     }
 

@@ -718,6 +718,7 @@
       const last = r.events[r.events.length - 1];
       liveH.forEach((h, k) => {
         h.hp = r.heroes[k].hp; h.mp = r.heroes[k].mp; h.dead = r.heroes[k].dead;
+        for (const [id, n] of Object.entries(r.heroes[k].sxp || {})) (h.sxp ||= {})[id] = (h.sxp[id] || 0) + n;   // досвід навичок (пункт 16)
         if (r.heroes[k].martyrUsed) h.martyrUsed = true;
         if (last) h.pos = { ...last.heroes[k].pos };
       });
@@ -765,7 +766,7 @@
     }
     if (!reason) reason = "ticks";
     return { win, stall, reason, parts, defeated, battles: battleNo, ticks, encounter,
-      heroes: H.map(h => ({ hp: h.hp, mp: h.mp, dead: h.dead, pos: { ...h.pos } })) };
+      heroes: H.map(h => ({ hp: h.hp, mp: h.mp, dead: h.dead, pos: { ...h.pos }, sxp: h.sxp || {} })) };
   }
 
   Object.assign(RPG, { MAZE_ROWS: ROWS, MAZE_COLS: COLS, MAZE_ZONES, parseMaze, checkMaze, mazePath, mazeRoute, mazeText, mazeObstacles, makeMaze, simulateMaze, MAZE_WALK_STEPS: WALK_STEPS, MAZE_POWER, mazePower, MAZE_REST, mazeRest, locationFoes, locationMazeOpts,

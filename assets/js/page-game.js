@@ -1539,6 +1539,22 @@
             (r.levelUps.length ? ` — новий рівень володіння ${r.levelUps.at(-1)}!` : ""));
         });
       }
+      // Досвід навичок (data/skills.js → addSkillExp, пункт 16): застосування й вбивства у виграних боях проходу, пасивні — +1 за бій
+      const skillLines = [];
+      if (result.win && RPG.addSkillExp) {
+        const fmtS = v => (Math.round(v * 10) / 10).toString().replace(".", ",");
+        team.forEach((ms, k) => {
+          const sx = result.heroes[k]?.sxp;
+          if (!sx || !Object.keys(sx).length) return;
+          const r = RPG.addSkillExp(save, ms, sx, M.paidSpecs);
+          if (!r.list.length) return;
+          const ready = r.list.filter(x => x.nowFull).map(x => `«${RPG.SKILLS[x.id].name}»`);
+          skillLines.push(`${group ? ms.character.name + ": " : ""}` +
+            r.list.map(x => `${RPG.SKILLS[x.id].name} +${fmtS(x.gain)} (${Math.floor(x.exp)}/${x.need})`).join(", ") +
+            (r.parts.length ? ` [${r.parts.join(", ")}]` : "") +
+            (ready.length ? ` — ${ready.join(", ")}: шкала повна, новий рівень — у Брута` : ""));
+        });
+      }
       let dunNext = null;
       let chron = null;   // запис у книзі «Предки…» (перша перемога над босом данжу)
       if (dun) {
@@ -1611,6 +1627,7 @@
         outcome = { title: dun ? `Данж «${dun.name}» пройдено!` : "Перемога!", lines, state: "win" };
       }
       if (masteryLines.length) outcome.lines.push("Володіння: " + masteryLines.join("; "));
+      if (skillLines.length) outcome.lines.push("Досвід навичок: " + skillLines.join("; "));
       outcome.lines.push(...heartLines, ...lifeLines);
       outcome.lines.push(...prePotion, ...postPotion);
       const fightTitle = `${team.map(ms => ms.character.name).join(", ")}: ${mode === "dungeon" ? "данж «" + dungeonInfo.name + "»" : "лабіринт"}`;

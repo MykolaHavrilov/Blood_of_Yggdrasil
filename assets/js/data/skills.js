@@ -544,6 +544,7 @@
   const CLASS_ELEMENT = { priest: "light", paladin: "light", shaman: "dark" };
   function skillElementOf(sk) {
     if (!sk) return null;
+    if (sk.element) return sk.element;   // розвилка зі стихією (FORKS → element)
     if (sk.school) return sk.school;
     if (sk.magic && sk.cls) return CLASS_ELEMENT[RPG.classBase ? RPG.classBase(sk.cls) : sk.cls] || null;
     return null;
@@ -559,8 +560,9 @@
   }
   // Скільки ходів діє баф/послаблення
   function skillTurns(s, sk) {
-    if (sk?.turns) return s >= SKILL_MAX ? sk.turns[1] : sk.turns[0];
-    return 3 + Math.floor(s / 4);
+    const add = sk?.turnsAdd || 0;   // розвилка «+N ходів» (FORKS → turnsAdd)
+    if (sk?.turns) return (s >= SKILL_MAX ? sk.turns[1] : sk.turns[0]) + add;
+    return 3 + Math.floor(s / 4) + add;
   }
 
   // Перезарядка в раундах бою (cdRounds) на рівні s; 0 — немає
@@ -570,7 +572,8 @@
   // Значок навички: свій файл або тимчасовий чужий (icon)
   const skillIconUrl = id => RPG.asset(`assets/images/skills/${SKILLS[id]?.icon || id}.webp`);
 
-  function skillCost(next) { return 10 + 6 * next * next; }
+  // Ціна рівня навички в Брута: (10 + 6·n²) × 30 (пункт 16 — рівень ще й потребує досвіду, skillExpNeed)
+  function skillCost(next) { return (10 + 6 * next * next) * SKILL_EXP.priceMul; }
 
   function skillLevel(save, id) {
     return (save.character.skills || {})[id] || 0;
@@ -644,12 +647,407 @@
         ? "Пасивну навичку можна підняти до половини рівня персонажа."
         : `Рівень навички не може перевищувати володіння (${mastery}).` };
     }
+    const pr = skillProgress(save, id);
+    if (cur >= 1 && !pr.full) {
+      return { ok: false, reason: `Бракує досвіду навички: ${Math.floor(pr.exp)} з ${pr.need}. Досвід дають застосування навички у виграних боях.` };
+    }
     const cost = skillCost(cur + 1);
     if (ch.gold < cost) return { ok: false, reason: `Не вистачає золота (потрібно ${cost}).` };
     ch.gold -= cost;
     ch.skills[id] = cur + 1;
-    return { ok: true, level: cur + 1, cost };
+    ch.skillExp ??= {};
+    ch.skillExp[id] = 0;
+    return { ok: true, level: cur + 1, cost, fork: FORKS[id]?.[cur + 1] ? cur + 1 : 0 };
   }
+
+  // ---------- Розвилки навичок (план бойових механік, пункт 15; рішення користувача 2026-12-13) ----------
+  // На 5 і 10 рівні активної навички професії — вибір із двох варіантів у Брута (Гільдія авантюристів). Доки не обрано — розвилка не діє.
+  // Перший вибір безплатний, зміна — рівень героя × FORK_CHANGE золота. Вибір скидається разом із навичками (зміна професії).
+  // У ворогів розвилок немає. Варіант — { name, desc, sim?, …зміни }, зміни читає forkedSkill:
+  //   pct — сила +% (шкода атаки, позитивні ефекти бафа, лікування, оберіг; кілька — множаться), hits / hitMul — удари й частка кожного,
+  //   chain { n, pct, hits?, fx? } — ще n ворогів біля цілі (до 1 кл.) по pct% (fx — і ті самі послаблення),
+  //   stun / rootHit { pct, turns?, all? } — шанс оглушення (1 хід) / коренів цілі (all — кожного влученого), freezeAdd — шанс заморозки +п.,
+  //   element — стихія навички, cd — перезарядка ± (ходи або раунди), cdSet — перезарядка в ходах, turnsAdd — тривалість бафа +,
+  //   debuffTurnsAdd, debuffAdd { attackPct | defensePct } — послаблення довше / сильніше, reach — радіус «поруч», area — на кого баф,
+  //   ccRes — стійкість до контролю +% під бафом, cleanse — знімає оглушення й кригу («healed» — з тих, кого лікує; «group» — з групи),
+  //   hot — ще 2 раунди лікування по %, wounded2 — другий найпораненіший на % від основного, extraAdd — ще один союзник Цілющої хвилі,
+  //   guard2 — «Кам'яна шкіра» ще на одного, tauntAll / tauntDef / tauntRegen — провокація на всіх / захист / лікування,
+  //   noPenalty — без штрафу бафа, share — союзникам поруч % бонусу атаки, blink / blinkStrike / blinkDodge — «Крок крізь тінь»,
+  //   shadowRange / shadowStun / shadowPct — «Тінь», healShare, executeBelow, venomStacks, splash, vsUndead — нові значення,
+  //   bleedPct, rootTurns, magCount, magTurns, magPct — прокляття Шамана.
+  // sim — індекс варіанта, який беруть еталонні герої симуляції (tools/balance.js → makeHero).
+  const FORK_TIERS = [5, 10];
+  const FORK_CHANGE = 2000;     // зміна вже обраної розвилки: рівень героя × 2000 золота
+  const near1 = { n: 1, pct: 50 };
+  const FORKS = {
+    // Воїн
+    warrior_crush: {
+      5: [{ name: "Широкий замах", desc: "ще 1 ворог поруч з ціллю отримує 50% шкоди", chain: near1 },
+          { name: "Важка рука", desc: "шкода +15%", pct: 15, sim: 1 }],
+      10: [{ name: "Приголомшення", desc: "25% шанс оглушити ціль на 1 хід", stun: { pct: 25 } },
+           { name: "Кістолом", desc: "шкода ще +15%", pct: 15, sim: 1 }] },
+    warrior_cry: {
+      5: [{ name: "Гучний клич", desc: "діє на союзників до 2 клітинок", reach: 2, sim: 0 },
+          { name: "Лютий клич", desc: "сила бафа +15%", pct: 15 }],
+      10: [{ name: "Довгий клич", desc: "+2 ходи", turnsAdd: 2, sim: 0 },
+           { name: "Невгамовний клич", desc: "сила бафа ще +15%", pct: 15 }] },
+    // Берсерк
+    berserker_whirl: {
+      5: [{ name: "Шостий удар", desc: "6 ударів замість 5", hits: 6, sim: 0 },
+          { name: "Гострі леза", desc: "шкода +15%", pct: 15 }],
+      10: [{ name: "Збиває з ніг", desc: "кожен влучений — 10% шанс оглушення на 1 хід", stun: { pct: 10, all: true } },
+           { name: "Широкий вихор", desc: "б'є ворогів до 2 клітинок", reach: 2, sim: 1 }] },
+    berserker_blood: {
+      5: [{ name: "Холодна лють", desc: "без штрафу до захисту", noPenalty: true },
+          { name: "Шал", desc: "бонус атаки +15%", pct: 15, sim: 1 }],
+      10: [{ name: "Довга лють", desc: "+2 ходи", turnsAdd: 2, sim: 0 },
+           { name: "Заразна лють", desc: "союзники до 1 клітинки отримують половину бонусу атаки, без штрафу", share: 50 }] },
+    // Лицар
+    knight_bash: {
+      5: [{ name: "Оглушливий удар", desc: "25% шанс оглушити ціль на 1 хід", stun: { pct: 25 }, sim: 0 },
+          { name: "Довге послаблення", desc: "послаблення атаки ворога +2 ходи", debuffTurnsAdd: 2 }],
+      10: [{ name: "Широкий щит", desc: "ще 1 ворог поруч отримує 50% шкоди й те саме послаблення", chain: { n: 1, pct: 50, fx: true }, sim: 0 },
+           { name: "Важкий щит", desc: "атака ворога ще −10 п.", debuffAdd: { attackPct: 10 } }] },
+    knight_stand: {
+      5: [{ name: "Стіна щитів", desc: "діє на союзників до 2 клітинок", reach: 2, sim: 0 },
+          { name: "Кам'яна стійка", desc: "сила бафа +15%", pct: 15 }],
+      10: [{ name: "Довга стійка", desc: "+2 ходи", turnsAdd: 2, sim: 0 },
+           { name: "Непорушність", desc: "під бафом стійкість до оглушення й криги +50%", ccRes: 50 }] },
+    knight_taunt: {
+      5: [{ name: "Швидка провокація", desc: "перезарядка 3 раунди", cd: -1, sim: 0 },
+          { name: "Довга провокація", desc: "3 ходи", turnsAdd: 1 }],
+      10: [{ name: "Виклик усім", desc: "діє й на дальників і магів", tauntAll: true },
+           { name: "Щит провокатора", desc: "поки діє — захист +25%", tauntDef: 25, sim: 1 }] },
+    // Паладин
+    paladin_taunt: {
+      5: [{ name: "Швидка провокація", desc: "перезарядка 3 раунди", cd: -1, sim: 0 },
+          { name: "Довга провокація", desc: "3 ходи", turnsAdd: 1 }],
+      10: [{ name: "Виклик усім", desc: "діє й на дальників і магів", tauntAll: true },
+           { name: "Світла провокація", desc: "поки діє — лікує 4% здоров'я щораунду", tauntRegen: 4, sim: 1 }] },
+    paladin_smite: {
+      5: [{ name: "Осліплення", desc: "20% шанс оглушити ціль на 1 хід", stun: { pct: 20 } },
+          { name: "Священний гнів", desc: "шкода +15%", pct: 15, sim: 1 }],
+      10: [{ name: "Сяйво", desc: "ще 1 ворог поруч з ціллю отримує 50% шкоди", chain: near1, sim: 0 },
+           { name: "Кара нежиті", desc: "по нежиті +60%", vsUndead: 60 }] },
+    paladin_bless: {
+      5: [{ name: "Широке світло", desc: "лікує союзників до 2 клітинок", reach: 2, sim: 0 },
+          { name: "Щедре світло", desc: "лікування +15%", pct: 15 }],
+      10: [{ name: "Очищення", desc: "знімає оглушення й кригу з усіх, кого лікує", cleanse: "healed" },
+           { name: "Тепле світло", desc: "ще 2 раунди по 4% здоров'я", hot: 4, sim: 1 }] },
+    // Монах
+    monk_strikes: {
+      5: [{ name: "Третій удар", desc: "3 удари по 80%", hits: 3, hitMul: 0.8, sim: 0 },
+          { name: "Тверда рука", desc: "шкода +15%", pct: 15 }],
+      10: [{ name: "Точка тиску", desc: "20% шанс оглушити ціль на 1 хід", stun: { pct: 20 } },
+           { name: "Розворот", desc: "ще 1 ворог поруч з ціллю отримує 50% шкоди", chain: near1, sim: 1 }] },
+    monk_meditate: {
+      5: [{ name: "Глибокий спокій", desc: "лікування +15%", pct: 15, sim: 0 },
+          { name: "Тривалий спокій", desc: "ще 2 раунди по 4% здоров'я", hot: 4 }],
+      10: [{ name: "Ясний розум", desc: "знімає оглушення й кригу з усієї групи", cleanse: "group" },
+           { name: "Внутрішнє світло", desc: "лікування ще +15%", pct: 15, sim: 1 }] },
+    // Розбійник
+    rogue_deadly: {
+      5: [{ name: "Удар руків'ям", desc: "20% шанс оглушити ціль на 1 хід", stun: { pct: 20 } },
+          { name: "Гострий клинок", desc: "шкода +15%", pct: 15, sim: 1 }],
+      10: [{ name: "Розворот клинка", desc: "ще 1 ворог поруч з ціллю отримує 50% шкоди", chain: near1 },
+           { name: "Влучне вістря", desc: "сила криту ще +15%", critDmgAdd: 15, sim: 1 }] },
+    rogue_shadow: {
+      5: [{ name: "Довга тінь", desc: "перехід до 5 клітинок", shadowRange: 5 },
+          { name: "Густа тінь", desc: "ухилення й удар з тіні +15%", pct: 15, sim: 1 }],
+      10: [{ name: "Удар у потилицю", desc: "удар з тіні — 30% шанс оглушення на 1 хід", shadowStun: 30 },
+           { name: "Чорна отрута", desc: "отрута 4% здоров'я замість 3%", shadowPct: 4, sim: 1 }] },
+    // Мисливець
+    hunter_volley: {
+      5: [{ name: "Четверта стріла", desc: "4 стріли по 90%", hits: 4, hitMul: 0.9, sim: 0 },
+          { name: "Тугий лук", desc: "шкода +15%", pct: 15 }],
+      10: [{ name: "Стріли в ноги", desc: "25% шанс коренів на 2 ходи", rootHit: { pct: 25, turns: 2 } },
+           { name: "Розлітні стріли", desc: "ще 1 ворог поруч з ціллю отримує одну стрілу", chain: { n: 1, pct: 100, hits: 1 }, sim: 1 }] },
+    hunter_pierce: {
+      5: [{ name: "Наскрізна стріла", desc: "ще 1 ворог поруч отримує 50% шкоди й те саме зниження захисту", chain: { n: 1, pct: 50, fx: true }, sim: 0 },
+          { name: "Важка стріла", desc: "шкода +15%", pct: 15 }],
+      10: [{ name: "Пришпилити", desc: "25% шанс коренів на 2 ходи", rootHit: { pct: 25, turns: 2 } },
+           { name: "Глибоке пробиття", desc: "захист ворога ще −8 п.", debuffAdd: { defensePct: 8 }, sim: 1 }] },
+    // Маг вогню
+    fire_arrow: {
+      5: [{ name: "Подвійна стріла", desc: "ще 1 ворог поруч з ціллю отримує 50% шкоди", chain: near1, sim: 0 },
+          { name: "Жар", desc: "шкода +15%", pct: 15 }],
+      10: [{ name: "Чорне полум'я", desc: "стихія — темрява, шкода +10%", element: "dark", pct: 10, sim: 0 },
+           { name: "Сильний підпал", desc: "підпал удвічі сильніший", dotMul: 2 }] },
+    fire_blast: {
+      5: [{ name: "Пекельний вибух", desc: "шкода +15%", pct: 15, sim: 0 },
+          { name: "Чорний вибух", desc: "стихія — темрява, шкода +10%", element: "dark", pct: 10 }],
+      10: [{ name: "Оглушливий вибух", desc: "кожен влучений — 15% шанс оглушення на 1 хід", stun: { pct: 15, all: true } },
+           { name: "Великий вибух", desc: "радіус 2, шкода −20%", splash: 2, pct: -20, sim: 1 }] },
+    fire_aura: {
+      5: [{ name: "Спільний жар", desc: "і союзникам до 1 клітинки", area: "near", sim: 0 },
+          { name: "Палюча аура", desc: "сила бафа +15%", pct: 15 }],
+      10: [{ name: "Довга аура", desc: "+2 ходи", turnsAdd: 2, sim: 0 },
+           { name: "Полум'яний щит", desc: "під бафом стійкість до контролю +50%", ccRes: 50 }] },
+    // Маг води
+    water_spear: {
+      5: [{ name: "Глибока крига", desc: "шанс заморозки +10 п.", freezeAdd: 10, sim: 0 },
+          { name: "Гострий лід", desc: "шкода +15%", pct: 15 }],
+      10: [{ name: "Темна вода", desc: "стихія — темрява, шкода +10%", element: "dark", pct: 10 },
+           { name: "Крижаний град", desc: "ще 1 ворог поруч з ціллю отримує 50% шкоди", chain: near1, sim: 1 }] },
+    water_heal: {
+      5: [{ name: "Ширша хвиля", desc: "ще 1 союзник (6% → 24%)", extraAdd: 6, sim: 0 },
+          { name: "Сильна хвиля", desc: "лікування +15%", pct: 15 }],
+      10: [{ name: "Очищення", desc: "знімає оглушення й кригу з усіх, кого лікує", cleanse: "healed" },
+           { name: "Тихі води", desc: "ще 2 раунди по 4% здоров'я", hot: 4, sim: 1 }] },
+    water_shield: {
+      5: [{ name: "Спільний щит", desc: "і союзникам до 1 клітинки", area: "near", sim: 0 },
+          { name: "Товстий лід", desc: "сила бафа +15%", pct: 15 }],
+      10: [{ name: "Довгий щит", desc: "+2 ходи", turnsAdd: 2, sim: 0 },
+           { name: "Крижаний панцир", desc: "під бафом стійкість до контролю +50%", ccRes: 50 }] },
+    // Маг вітру
+    wind_blade: {
+      5: [{ name: "Третє лезо", desc: "3 леза по 80%", hits: 3, hitMul: 0.8, sim: 0 },
+          { name: "Гостре лезо", desc: "шкода +15%", pct: 15 }],
+      10: [{ name: "Збиває з ніг", desc: "20% шанс оглушити ціль на 1 хід", stun: { pct: 20 } },
+           { name: "Чорний вихор", desc: "стихія — темрява, шкода +10%", element: "dark", pct: 10, sim: 1 }] },
+    wind_storm: {
+      5: [{ name: "Шостий удар", desc: "6 ударів замість 5", hits: 6, sim: 0 },
+          { name: "Шквал", desc: "шкода +15%", pct: 15 }],
+      10: [{ name: "Вихор, що збиває", desc: "кожен влучений — 10% шанс оглушення на 1 хід", stun: { pct: 10, all: true } },
+           { name: "Темна буря", desc: "стихія — темрява, шкода +10%", element: "dark", pct: 10, sim: 1 }] },
+    wind_tail: {
+      5: [{ name: "Спільний вітер", desc: "і союзникам до 1 клітинки", area: "near", sim: 0 },
+          { name: "Ураган", desc: "сила бафа +15%", pct: 15 }],
+      10: [{ name: "Довгий вітер", desc: "+2 ходи", turnsAdd: 2, sim: 0 },
+           { name: "Легкі ноги", desc: "під бафом стійкість до контролю +50%", ccRes: 50 }] },
+    // Маг землі
+    earth_fist: {
+      5: [{ name: "Оглушливий кулак", desc: "20% шанс оглушити ціль на 1 хід", stun: { pct: 20 } },
+          { name: "Важкий камінь", desc: "шкода +15%", pct: 15, sim: 1 }],
+      10: [{ name: "Уламки", desc: "ще 1 ворог поруч з ціллю отримує 50% шкоди", chain: near1, sim: 0 },
+           { name: "Обсидіан", desc: "стихія — темрява, шкода +10%", element: "dark", pct: 10 }] },
+    earth_quake: {
+      5: [{ name: "Справжній землетрус", desc: "вороги до 1 клітинки від цілі отримують 50% шкоди й те саме зниження захисту",
+            chain: { n: 8, pct: 50, fx: true }, sim: 0 },
+          { name: "Глибокий розлом", desc: "шкода +15%", pct: 15 }],
+      10: [{ name: "Розколини", desc: "кожен влучений — 25% шанс коренів на 2 ходи", rootHit: { pct: 25, turns: 2, all: true } },
+           { name: "Розлом броні", desc: "захист ворога ще −8 п.", debuffAdd: { defensePct: 8 }, sim: 1 }] },
+    earth_skin: {
+      5: [{ name: "Граніт", desc: "сила бафа +15%", pct: 15, sim: 0 },
+          { name: "Довга шкіра", desc: "+2 ходи", turnsAdd: 2 }],
+      10: [{ name: "Шкіра для двох", desc: "ще на 1 союзника під ударами (або на себе)", guard2: true, sim: 0 },
+           { name: "Гірський дух", desc: "під бафом стійкість до контролю +50%", ccRes: 50 }] },
+    // Жрець
+    priest_light: {
+      5: [{ name: "Промінь крізь ряди", desc: "ще 1 ворог поруч з ціллю отримує 50% шкоди", chain: near1, sim: 0 },
+          { name: "Яскраве світло", desc: "шкода +15%", pct: 15 }],
+      10: [{ name: "Засліплення", desc: "20% шанс оглушити ціль на 1 хід", stun: { pct: 20 }, sim: 0 },
+           { name: "Кара нежиті", desc: "по нежиті +110% замість +50%", vsUndead: 110 }] },
+    priest_prayer: {
+      5: [{ name: "Друга молитва", desc: "другий найпораненіший лікується наполовину", wounded2: 50, sim: 0 },
+          { name: "Палка молитва", desc: "лікування +15%", pct: 15 }],
+      10: [{ name: "Очищення", desc: "знімає оглушення й кригу з того, кого лікує", cleanse: "healed" },
+           { name: "Благодать", desc: "ще 2 раунди по 5% здоров'я", hot: 5, sim: 1 }] },
+    // Шаман потойбіччя
+    shaman_blood_chain: {
+      5: [{ name: "Швидкий ланцюг", desc: "перезарядка 2 ходи", cd: -1, sim: 0 },
+          { name: "Глибокі рани", desc: "кровотеча 6% замість 5%", bleedPct: 6 }],
+      10: [{ name: "Довгі кайдани", desc: "2 ходи без руху", rootTurns: 2, sim: 0 },
+           { name: "Вогняна кров", desc: "стихія — вогонь", element: "fire" }] },
+    shaman_green_flame: {
+      5: [{ name: "Ширше полум'я", desc: "4 цілі", magCount: 4, sim: 0 },
+          { name: "Швидке полум'я", desc: "перезарядка 2 ходи", cd: -1 }],
+      10: [{ name: "Довге полум'я", desc: "4 ходи", magTurns: 4, sim: 0 },
+           { name: "Пекуче полум'я", desc: "маг. захист −60%", magPct: 60 }] },
+    // Патріарх
+    patriarch_revive: {
+      5: [{ name: "Швидкий оберіг", desc: "перезарядка на 1 раунд коротша", cd: -1 },
+          { name: "Сильне відродження", desc: "відродження +15%", pct: 15, sim: 1 }],
+      10: [{ name: "Довгий оберіг", desc: "оберіг 6 раундів", turnsAdd: 2, sim: 0 },
+           { name: "Повне відродження", desc: "відродження ще +15%", pct: 15 }] },
+    patriarch_word: {
+      5: [{ name: "Гучне слово", desc: "шкода +15%", pct: 15, sim: 0 },
+          { name: "Сліпуче слово", desc: "кожен влучений — 10% шанс оглушення на 1 хід", stun: { pct: 10, all: true } }],
+      10: [{ name: "Невпинне слово", desc: "перезарядка 1 хід, шкода −20%", cdSet: 1, pct: -20, sim: 0 },
+           { name: "Кара нежиті", desc: "по нежиті +110% замість +50%", vsUndead: 110 }] },
+    patriarch_judgment: {
+      5: [{ name: "Більше милості", desc: "75% шкоди лікує", healShare: 75 },
+          { name: "Сувора кара", desc: "шкода +15%", pct: 15, sim: 1 }],
+      10: [{ name: "Швидка кара", desc: "перезарядка 1 хід, шкода −20%", cdSet: 1, pct: -20, sim: 0 },
+           { name: "Кара двох", desc: "ще 1 ворог поруч з ціллю отримує 50% шкоди", chain: near1 }] },
+    // Єпископ
+    bishop_exalt: {
+      5: [{ name: "Велике піднесення", desc: "сила й лікування +15%", pct: 15 },
+          { name: "Довге піднесення", desc: "4 раунди", turnsAdd: 1, sim: 1 }],
+      10: [{ name: "Часте піднесення", desc: "перезарядка 3 раунди", cd: -1, sim: 0 },
+           { name: "Очищення", desc: "знімає оглушення й кригу з усієї групи", cleanse: "group" }] },
+    bishop_blessing: {
+      5: [{ name: "Гостре око", desc: "сила бафа +15%", pct: 15 },
+          { name: "Довге благословення", desc: "4 раунди", turnsAdd: 1, sim: 1 }],
+      10: [{ name: "Часте благословення", desc: "перезарядка 4 раунди", cd: -1, sim: 0 },
+           { name: "Непохитна віра", desc: "під бафом стійкість до контролю +30%", ccRes: 30 }] },
+    // Убивця
+    assassin_heart: {
+      5: [{ name: "Чуття смерті", desc: "добивання — від 40% здоров'я", executeBelow: 40, sim: 0 },
+          { name: "Холодне лезо", desc: "шкода +15%", pct: 15 }],
+      10: [{ name: "Швидкий удар", desc: "перезарядка 1 хід, шкода −20%", cdSet: 1, pct: -20, sim: 0 },
+           { name: "Удар у нерв", desc: "25% шанс оглушити ціль на 1 хід", stun: { pct: 25 } }] },
+    assassin_step: {
+      5: [{ name: "Далекий крок", desc: "до 6 клітинок", blink: 6 },
+          { name: "Частий крок", desc: "перезарядка 3 раунди", cd: -1, sim: 1 }],
+      10: [{ name: "Удар з тіні", desc: "одразу удар 100% атаки — точно крит", blinkStrike: 100, sim: 0 },
+           { name: "Тіньовий плащ", desc: "ухилення +20 п. на 2 раунди", blinkDodge: 20 }] },
+    // Отруйник
+    poisoner_flask: {
+      5: [{ name: "Швидка рука", desc: "перезарядка 2 ходи", cd: -1, sim: 0 },
+          { name: "Велика фляга", desc: "радіус 2", splash: 2 }],
+      10: [{ name: "Задушливий дим", desc: "кожен влучений — 15% шанс оглушення на 1 хід", stun: { pct: 15, all: true } },
+           { name: "Подвійна отрута", desc: "2 стаки отрути", venomStacks: 2, sim: 1 }] },
+    poisoner_bite: {
+      5: [{ name: "Подвійний укус", desc: "2 стаки отрути", venomStacks: 2, sim: 0 },
+          { name: "Довгі ікла", desc: "шкода +15%", pct: 15 }],
+      10: [{ name: "Паралізуюча отрута", desc: "20% шанс оглушити ціль на 1 хід", stun: { pct: 20 } },
+           { name: "Укус двох", desc: "ще 1 ворог поруч з ціллю отримує 50% шкоди й стак отрути", chain: near1, sim: 1 }] }
+  };
+  const addPair = (pair, d) => (pair ? [pair[0] + d, pair[1]] : pair);
+  // Навичка з урахуванням обраних розвилок: choice — { 5: 0|1, 10: 0|1 } (ch.forks[id]); діє лише розвилка, до якої дійшов рівень lvl.
+  // Повертає нову навичку (або ту саму, якщо розвилок немає); forks — назви чинних варіантів, powMul — множник сили.
+  function forkedSkill(id, choice, lvl) {
+    const sk = SKILLS[id], F = FORKS[id];
+    if (!sk || !F || !choice) return sk;
+    const picks = FORK_TIERS.filter(t => lvl >= t && (choice[t] === 0 || choice[t] === 1)).map(t => F[t][choice[t]]);
+    if (!picks.length) return sk;
+    const o = { ...sk, forks: picks.map(v => v.name), powMul: sk.powMul || 1 };
+    for (const v of picks) {
+      if (v.pct) o.powMul *= 1 + v.pct / 100;
+      if (v.hits) o.hits = v.hits;
+      if (v.hitMul) o.powMul *= v.hitMul;
+      if (v.chain) o.chain = v.chain;
+      if (v.stun) o.stunHit = v.stun;
+      if (v.rootHit) o.rootHit = v.rootHit;
+      if (v.freezeAdd) o.freeze = addPair(o.freeze, v.freezeAdd);
+      if (v.element) o.element = v.element;
+      if (v.cd) { if (o.cdRounds) o.cdRounds = addPair(o.cdRounds, v.cd); else if (o.cooldown) o.cooldown = Math.max(1, o.cooldown + v.cd); }
+      if (v.cdSet) o.cooldown = v.cdSet;
+      if (v.turnsAdd) o.turnsAdd = (o.turnsAdd || 0) + v.turnsAdd;
+      if (v.debuffTurnsAdd) o.debuffTurnsAdd = (o.debuffTurnsAdd || 0) + v.debuffTurnsAdd;
+      if (v.debuffAdd) {
+        o.debuff = { ...o.debuff };
+        for (const [k, d] of Object.entries(v.debuffAdd)) o.debuff[k] = addPair(o.debuff[k], d);
+      }
+      if (v.reach) o.reach = v.reach;
+      if (v.area) o.area = v.area;
+      if (v.ccRes) o.ccRes = v.ccRes;
+      if (v.cleanse) o.cleanse = v.cleanse;
+      if (v.hot) o.hot = v.hot;
+      if (v.wounded2) o.wounded2 = v.wounded2;
+      if (v.extraAdd) o.extra = [...(o.extra || []), v.extraAdd];
+      if (v.guard2) o.guard2 = true;
+      if (v.tauntAll) o.tauntAll = true;
+      if (v.tauntDef) o.tauntDef = v.tauntDef;
+      if (v.tauntRegen) o.tauntRegen = v.tauntRegen;
+      if (v.noPenalty) o.effects = Object.fromEntries(Object.entries(o.effects).filter(([, p]) => p[0] >= 0));
+      if (v.share) o.share = v.share;
+      if (v.blink) o.blink = v.blink;
+      if (v.blinkStrike) o.blinkStrike = v.blinkStrike;
+      if (v.blinkDodge) o.blinkDodge = v.blinkDodge;
+      if (v.shadowRange || v.shadowStun || v.shadowPct) o.shadow = { ...o.shadow,
+        ...(v.shadowRange ? { range: v.shadowRange } : {}), ...(v.shadowStun ? { stun: v.shadowStun } : {}), ...(v.shadowPct ? { pct: v.shadowPct } : {}) };
+      if (v.critDmgAdd) o.critDmgBonus = addPair(o.critDmgBonus || [0, 0], v.critDmgAdd);
+      if (v.dotMul) o.dotMul = v.dotMul;
+      if (v.healShare) o.healShare = v.healShare;
+      if (v.executeBelow) o.execute = { ...o.execute, below: v.executeBelow };
+      if (v.venomStacks) o.venomStacks = v.venomStacks;
+      if (v.splash) o.splash = v.splash;
+      if (v.vsUndead) o.vsUndead = v.vsUndead;
+      if (v.bleedPct) o.bleed = { ...o.bleed, pct: v.bleedPct };
+      if (v.rootTurns) o.root = v.rootTurns;
+      if (v.magCount || v.magTurns || v.magPct) o.magDown = { ...o.magDown,
+        ...(v.magCount ? { count: v.magCount } : {}), ...(v.magTurns ? { turns: v.magTurns } : {}), ...(v.magPct ? { pct: v.magPct } : {}) };
+    }
+    o.powMul = Math.round(o.powMul * 10000) / 10000;
+    return o;
+  }
+  // Розвилки героя ms для бою: { id: навичка з розвилками } — лише навички, де щось уже діє
+  function heroForks(ms) {
+    const ch = ms?.character || {}, out = {};
+    for (const [id, choice] of Object.entries(ch.forks || {})) {
+      const lvl = ch.skills?.[id] || 0, sk = forkedSkill(id, choice, lvl);
+      if (sk && sk !== SKILLS[id]) out[id] = sk;
+    }
+    return out;
+  }
+  // Стан розвилки навички id на рівні tier у героя save: { variants, chosen (0|1|null), open (рівень дійшов), cost (зміна) }
+  function forkState(save, id, tier) {
+    const F = FORKS[id]?.[tier];
+    if (!F) return null;
+    const ch = save.character, chosen = ch.forks?.[id]?.[tier];
+    return { tier, variants: F, chosen: chosen === 0 || chosen === 1 ? chosen : null,
+      open: (ch.skills?.[id] || 0) >= tier, cost: Math.max(1, ch.level || 1) * FORK_CHANGE };
+  }
+  // Обрати розвилку: перший вибір безплатний, зміна — рівень героя × FORK_CHANGE золота (save.character.gold — спільне золото групи)
+  function chooseFork(save, id, tier, idx) {
+    const st = forkState(save, id, tier);
+    if (!st) return { ok: false, reason: "У цієї навички немає розвилки на цьому рівні." };
+    if (idx !== 0 && idx !== 1) return { ok: false, reason: "Такого варіанта немає." };
+    if (!st.open) return { ok: false, reason: `Розвилка відкривається на ${tier} рівні навички.` };
+    if (st.chosen === idx) return { ok: false, reason: `«${st.variants[idx].name}» уже обрано.` };
+    const ch = save.character;
+    const cost = st.chosen === null ? 0 : st.cost;
+    if (cost && (ch.gold || 0) < cost) return { ok: false, reason: `Не вистачає золота (потрібно ${cost}).` };
+    ch.gold -= cost;
+    ch.forks ??= {};
+    ch.forks[id] = { ...ch.forks[id], [tier]: idx };
+    return { ok: true, name: st.variants[idx].name, cost, changed: st.chosen !== null };
+  }
+  // Опис чинних розвилок навички (для підказок): «Широкий замах: ще 1 ворог…; Кістолом: шкода ще +15%»
+  function forkText(save, id) {
+    const ch = save.character, lvl = ch.skills?.[id] || 0, choice = ch.forks?.[id] || {};
+    return FORK_TIERS.filter(t => lvl >= t && FORKS[id]?.[t] && (choice[t] === 0 || choice[t] === 1))
+      .map(t => { const v = FORKS[id][t][choice[t]]; return `${v.name}: ${v.desc}`; }).join("; ");
+  }
+  // Скинути розвилки й досвід навичок ids (зміна професії — навички зникають)
+  function dropSkillProgress(ch, ids) {
+    for (const id of ids) { if (ch.forks) delete ch.forks[id]; if (ch.skillExp) delete ch.skillExp[id]; }
+  }
+
+  // ---------- Навички ростуть у бою (план бойових механік, пункт 16; рішення користувача 2026-12-13) ----------
+  // Досвід навички: кожне застосування у виграному бою +1, вбивство цією навичкою ще +1; пасивна — +1 за кожен виграний бій, де герой живий.
+  // До рівня n — 10·n² (0 → 1 — без досвіду: перше вивчення). Коли шкала повна, Брут піднімає рівень за золото (×30 від старої ціни);
+  // без досвіду рівень не купити. Межа «не вище за володіння» (пасивні — половина рівня героя) лишається; досвід понад повну шкалу не йде.
+  // Джерело Велеса і Тренування з Брутом — по +100%; руни — ні; вороги, слабші на 10+ рівнів, — без досвіду. Прискорення відсталих — немає.
+  const SKILL_EXP = { per: 10, use: 1, kill: 1, passive: 1, spring: 100, trainer: 100, priceMul: 30 };
+  function skillExpNeed(next) { return next <= 1 ? 0 : SKILL_EXP.per * next * next; }
+  // Прогрес навички id: { level, exp, need (до наступного; 0 — на максимумі), full }
+  function skillProgress(save, id) {
+    const ch = save.character, level = ch.skills?.[id] || 0;
+    const need = level >= 1 && level < SKILL_MAX ? skillExpNeed(level + 1) : 0;
+    const exp = need ? Math.min(need, ch.skillExp?.[id] || 0) : 0;
+    return { level, exp, need, full: !!need && exp >= need };
+  }
+  // Множник досвіду навичок зараз: { mul, parts }
+  function skillExpBoost(save) {
+    let pct = 0;
+    const parts = [];
+    if (trainerBoostLeft(save)) { pct += SKILL_EXP.trainer; parts.push("тренування"); }
+    if (RPG.springLeft && RPG.springLeft(save)) { pct += SKILL_EXP.spring; parts.push("Джерело Велеса"); }
+    return { mul: 1 + pct / 100, parts };
+  }
+  // Нарахувати досвід навичок героя ms: sxp — { id: очки з бою } (battle.js / maze.js → heroes[k].sxp), foes — [{ id }] вороги бою.
+  // Повертає { list: [{ id, gain, exp, need, full, nowFull }], parts, none }
+  function addSkillExp(save, ms, sxp, foes = []) {
+    const ch = ms.character;
+    const levels = foes.map(f => RPG.ENEMIES?.[f.id]?.level || 1);
+    if (levels.length && Math.max(...levels) <= (ch.level || 1) - MASTERY_WEAK_GAP) return { list: [], parts: [], none: "вороги значно слабші" };
+    const { mul, parts } = skillExpBoost(save);
+    ch.skillExp ??= {};
+    const list = [];
+    for (const [id, n] of Object.entries(sxp || {})) {
+      const cur = ch.skills?.[id] || 0;
+      if (!SKILLS[id] || cur < 1 || cur >= SKILL_MAX || !(n > 0)) continue;
+      const need = skillExpNeed(cur + 1), before = Math.min(need, ch.skillExp[id] || 0);
+      const exp = Math.min(need, before + n * mul);
+      ch.skillExp[id] = Math.round(exp * 100) / 100;
+      list.push({ id, gain: Math.round(n * mul * 100) / 100, exp: ch.skillExp[id], need, full: exp >= need, nowFull: before < need && exp >= need });
+    }
+    return { list, parts };
+  }
+
 
   // Короткий опис дії навички на рівні s — для інтерфейсу
   const EFFECT_NAMES = {
@@ -727,6 +1125,8 @@
     peakLevel, masteryExpNeed, masteryProgress, TRAINER_BOOST, trainerBoostLeft, trainerBoostCost, buyTrainerBoost, masteryGainFor, addMasteryExp,
     skillValue, skillTurns, skillCost, skillLevel, skillsForWeapon, skillCap, learnSkill, describeSkill,
     SCHOOLS, skillWeaponOk, actionRange, trainerSkills, skillMastery, passiveBonus, EFFECT_NAMES,
-    skillCdRounds, roundsText, skillIconUrl, VENOM, CLASS_ELEMENT, skillElementOf
+    skillCdRounds, roundsText, skillIconUrl, VENOM, CLASS_ELEMENT, skillElementOf,
+    FORKS, FORK_TIERS, FORK_CHANGE, forkedSkill, heroForks, forkState, chooseFork, forkText, dropSkillProgress,
+    SKILL_EXP, skillExpNeed, skillProgress, skillExpBoost, addSkillExp
   });
 })(window.RPG);

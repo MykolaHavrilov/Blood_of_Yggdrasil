@@ -386,7 +386,13 @@
         }
         const learned = Object.entries(ch.skills || {}).filter(([, l]) => l > 0);
         mBox.append(noteP(learned.length
-          ? "Навички: " + learned.map(([id, l]) => `${RPG.SKILLS[id]?.name || id} ${l}`).join(", ")
+          ? "Навички: " + learned.map(([id, l]) => {
+            // досвід до наступного рівня (пункт 16) і чинні розвилки (пункт 15)
+            const pr = RPG.skillProgress ? RPG.skillProgress(ms, id) : { need: 0, exp: 0 };
+            const fk = RPG.forkedSkill ? (RPG.forkedSkill(id, ch.forks?.[id], l)?.forks || []) : [];
+            const extra = [pr.need ? `досвід ${Math.floor(pr.exp)}/${pr.need}` : "", ...fk.map(n => `«${n}»`)].filter(Boolean).join(", ");
+            return `${RPG.SKILLS[id]?.name || id} ${l}${extra ? ` (${extra})` : ""}`;
+          }).join(", ")
           : "Навичок ще немає. Тренер Брут — у Гільдії авантюристів (Дубова Застава, Південний район)."));
       }
     }

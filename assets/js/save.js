@@ -192,6 +192,17 @@
   const needObj = (o, k) => dropIf(o, k, v => !isObj(v));
   const needArr = (o, k) => dropIf(o, k, v => !Array.isArray(v));
   const needNum = (o, k, min = 0) => dropIf(o, k, v => !Number.isFinite(v) || v < min);
+  // Розвилки навичок (пункт 15: { id: { 5: 0|1, 10: 0|1 } }) і досвід навичок (пункт 16: { id: очки }); старі сейви — порожні (досвід з 0)
+  function repairSkillProgress(ch) {
+    if (!isObj(ch.forks)) ch.forks = {};
+    if (!isObj(ch.skillExp)) ch.skillExp = {};
+    for (const id of Object.keys(ch.forks)) {
+      const f = ch.forks[id];
+      if (!RPG.FORKS?.[id] || !isObj(f)) { delete ch.forks[id]; continue; }
+      for (const t of Object.keys(f)) if (!RPG.FORKS[id][t] || (f[t] !== 0 && f[t] !== 1)) delete f[t];
+    }
+    for (const id of Object.keys(ch.skillExp)) if (!RPG.SKILLS?.[id] || !Number.isFinite(ch.skillExp[id]) || ch.skillExp[id] < 0) delete ch.skillExp[id];
+  }
   // Річ: слоти характеристик ref.sl — пари [ключ, число]; зіпсовані пари прибираються
   const ELEMENT_IDS = ["fire", "earth", "water", "wind", "light", "dark"];   // data/enemies.js → ELEMENTS
   function repairRef(ref) {
@@ -214,7 +225,7 @@
     for (const k of ["exp", "totalExp", "gold", "kills", "deaths", "freePoints", "hp", "mp", "regenAt"]) needNum(ch, k);
     needNum(ch, "level", 1);
     needArr(ch, "classHistory");
-    for (const k of ["attrs", "mastery", "skills", "profQuest", "perun"]) needObj(ch, k);
+    for (const k of ["attrs", "mastery", "skills", "profQuest", "perun", "forks", "skillExp"]) needObj(ch, k);
     if (ch.profQuest) repairProgress(ch.profQuest, ["part", "kills"]);   // шлях професії напарника (quests.js → professionState)
     if (isObj(equipment)) for (const slot in equipment) {
       if (isRef(equipment[slot])) repairRef(equipment[slot]); else delete equipment[slot];
@@ -346,6 +357,7 @@
     for (const sid in save.chests) save.chests[sid] = save.chests[sid].map(renameRef);
     save.character.mastery ??= {};
     save.character.skills ??= {};
+    repairSkillProgress(save.character);
 
     // Версія 3: рідкість речей. Старі речі (рядок-ID) стають білими (common)
     for (const slot in save.equipment) save.equipment[slot] = RPG.normalizeRef(save.equipment[slot]);
@@ -376,6 +388,8 @@
       ch.attrs ??= { ...RPG.getClass(ch.classId).baseAttrs };
       ch.freePoints ??= 0; ch.kills ??= 0; ch.deaths ??= 0; ch.regenAt ??= Date.now();
       ch.mastery ??= {}; ch.skills ??= {};
+      // Розвилки навичок (пункт 15) і досвід навичок (пункт 16): { id: { 5: 0|1, 10: 0|1 } } і { id: очки }; старі сейви — порожні (досвід з 0)
+      repairSkillProgress(ch);
       delete ch.gold;                                  // золото групи спільне
       for (const slot in m.equipment) {
         m.equipment[slot] = RPG.normalizeRef(renameRef(m.equipment[slot]));

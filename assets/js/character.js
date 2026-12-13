@@ -142,7 +142,9 @@ function createNewSave(name, classId = DEFAULT_CLASS, gender = null) {
       mp: 0,
       regenAt: Date.now(),  // коли востаннє рахували відновлення
       mastery: {},          // володіння зброєю: { sword: 0..50, ... } (data/skills.js; без професії — до 20)
-      skills: {}            // активні навички: { skillId: 1..10 }
+      skills: {},           // активні навички: { skillId: 1..10 }
+      forks: {},            // розвилки навичок: { skillId: { 5: 0|1, 10: 0|1 } } (data/skills.js → FORKS)
+      skillExp: {}          // досвід навичок до наступного рівня: { skillId: очки } (data/skills.js → addSkillExp)
     },
     equipment: {},
     inventory: [],
@@ -892,6 +894,7 @@ function changeClass(save, newClassId, opts = {}) {
     ? Object.entries(ch.skills || {}).filter(([, l]) => l > 0).map(([id]) => id) : [];
   if (skillsReset.length) {
     ch.skills = {};
+    ch.forks = {}; ch.skillExp = {};               // розвилки й досвід навичок — разом із навичками (data/skills.js, пункти 15–16)
     const q = save.battleQueue || [];                // у тому ж масиві (у напарника — його черга)
     q.forEach((a, i) => { if (RPG.SKILLS?.[a]) q[i] = "attack"; });
   }
@@ -1402,6 +1405,7 @@ function promoteClass(save, classId, opts = {}) {
   const oldId = ch.classId;
   const dropped = Object.keys(ch.skills || {}).filter(id => RPG.SKILLS?.[id]?.cls);
   for (const id of dropped) delete ch.skills[id];
+  RPG.dropSkillProgress?.(ch, dropped);           // розвилки й досвід цих навичок (пункти 15–16)
   const q = save.battleQueue || [];
   q.forEach((a, i) => { if (dropped.includes(a)) q[i] = "attack"; });
   ch.classId = classId;
@@ -1428,6 +1432,7 @@ function adminSetClass(ms, classId) {
   const oldId = ch.classId;
   const dropped = Object.keys(ch.skills || {}).filter(id => RPG.SKILLS?.[id]?.cls && !RPG.classIs(classId, RPG.SKILLS[id].cls));
   for (const id of dropped) delete ch.skills[id];
+  RPG.dropSkillProgress?.(ch, dropped);
   const q = ms.battleQueue || [];
   q.forEach((a, i) => { if (dropped.includes(a)) q[i] = "attack"; });
   // Володіння основною зброєю: якщо основна зброя нової професії ще не прокачана (0) — рівень і досвід рівня

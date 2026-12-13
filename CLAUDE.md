@@ -97,6 +97,8 @@
 - `node tools/balance.js <початок ID ворогів> --rarity epic` — баланс: відсоток перемог героя в повному спорядженні свого рівня над кожним ворогом (напр. `svart_`);
   `--maze [світ] [--dungeons] [--n 20 --sizes 1,3,6]` — відсоток пройдених лабіринтів соло й групами (цілі — `maze.js → MAZE_POWER`, `dungeon.js → GROUP_POWER`);
   `--novice [--loc village_start --n 100]` — герой одразу після «Нової гри» (ціль: Ферма ≥ 90%).
+  Еталонні герої беруть розвилки навичок з позначкою `sim` (`data/skills.js → FORKS`); `--no-forks` — без розвилок,
+  `--legacy-weapon` — старий добір навичок зброї (до v0.9.65 навички професії Воїна в еталон не потрапляли).
 - `node tools/maze.js <id>` / `--gen [--seed N --corner 0…3 --zones 4…7]` — показати карту лабіринту цифрами з зонами й шляхом A → Б і перевірити її;
   `--run --team warrior,priest --level 10 --loc forest_path [--boss id]` — ще й прогнати прохід групою (бої зон, підсумок).
 - `node tools/serve.js` — локальний сервер `http://localhost:8765/` (як GitHub Pages, із service worker); `e2e.js` бере з нього `createServer`.
