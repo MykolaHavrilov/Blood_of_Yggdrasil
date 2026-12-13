@@ -574,11 +574,73 @@
   const runeEliteMult = (H, E) => (H.rb?.elite && (E.champion || E.enemy.boss) ? 1 + H.rb.elite / 100 : 1);
   // Захист ворога з урахуванням пробиття (Хагалаз)
   const penDef = (H, E) => enemyDefense(E) * (1 - (H.rb?.pen || 0) / 100);
+
+  // ---------- Загрози ворогів у «Тактику» (план «Тактика і друга група», етап 3; рішення користувача 2026-12-13) ----------
+  // Перелік і підказки — data/enemies.js → THREATS, у кого яка — enemyThreats. Діють лише в «Тактику» (opts.difficulty.key)
+  //   або з opts.threats === true. Відповідь — самою механікою бою, а не перевіркою ролей у групі:
+  //   armor — фізична шкода героя ×armor, поки броню не розколото (E.defDown > 0: «Розколоти броню», «Пробивна стріла»…);
+  //   ward — магічна шкода ×ward; mender — кожен every-й хід піднімає полеглого (revive) чи лікує (heal; боса — bossHeal);
+  //   horde — по HORDE.per приспішників у зоні лабіринту (hordeSpecs); crush — кожен every-й хід удар ×mult,
+  //   «Провокація» забирає його від будь-якого ворога; venom — удари отруюють: turns раундів по pct% HP (не добиває),
+  //   лікування героя −healCut%, знімає «Очищення»; aura — кожен every-й хід (at-й, 2-й, 5-й…) хвиля стихії по всіх героях:
+  //   mult × сила ворога проти магічного захисту й опору стихії, не добиває, ходу не забирає; ambush — вбивця, що стрибає
+  //   до заднього ряду й б'є його ×mult; танк чи вбивця не далі guard клітинок від цілі перехоплює удар.
+  // off — без загроз (порівняння в tools/balance.js); only — лише ця загроза; force — ця загроза в кожного ворога
+  const THREAT_AI = { off: false, only: null, force: null, armor: 0.5, ward: 0.5,
+    mender: { every: 3, revive: 0.3, heal: 0.15, bossHeal: 0.06 }, crush: { every: 4, mult: 3 },
+    venom: { turns: 3, pct: 8, healCut: 60, guard: 3 }, aura: { every: 3, at: 2, mult: 0.7 }, ambush: { mult: 1.5, guard: 2 } };
+  // Підсилення після замірів (рішення користувача 2026-12-13, три кола): удар ×2,5 → ×3, аура ×0,5 → ×0,7;
+  // отрута 4% → 8%, лікування отруєного −40% → −60%, після «Очищення» venom.guard (3) раундів не чіпляється;
+  // цілитель піднімає / лікує поза своїм ходом (на додачу до удару), себе й інших цілителів — ні;
+  // удар із засідки перехоплює будь-який герой ближнього бою поруч
+  // Загрози ворога id (масив) з урахуванням only / force; «Стихійна аура» — лише зі стихією el
+  function threatList(id, el) {
+    let list = THREAT_AI.force ? [THREAT_AI.force] : (RPG.enemyThreats ? RPG.enemyThreats(id) : []);
+    if (THREAT_AI.only) list = list.filter(t => t === THREAT_AI.only);
+    return list.filter(t => t !== "aura" || el);
+  }
+  // Чи діють загрози: режим «Тактик» (diff — character.js → difficultyOf) або force (opts.threats) — true / false
+  const threatsOn = (diff, force) => !THREAT_AI.off && (force ?? diff?.key === "tactic");
+  // «Важка броня» і «Магічний щит»: частка шкоди героя по ворогу E (magic — магічна дія) і позначка для журналу
+  function guardMul(E, magic) {
+    const t = E.threats;
+    if (!t) return 1;
+    if (magic) return t.has("ward") ? THREAT_AI.ward : 1;
+    return t.has("armor") && !(E.defDown > 0) ? THREAT_AI.armor : 1;
+  }
+  function guardTag(E, magic) {
+    const m = guardMul(E, magic);
+    return m < 1 ? ` (${magic ? "магічний бар'єр" : "важка броня"} −${Math.round((1 - m) * 100)}%)` : "";
+  }
+  // Отрута «Отрути й прокляття» на герої T: лікування слабше на cut%
+  const venomMul = T => (T.venom?.turns > 0 ? 1 - T.venom.cut / 100 : 1);
+  // «Натовп»: до ворогів зони specs — по HORDE.per приспішників за кожного ворога з цією загрозою (усього не більше HORDE.max).
+  //   Приспішник звичайного ворога — його слабка копія (monstergear.js → enemyFromSpec), боса данжу — як його супровід
+  //   (або перший ворог пулу данжу). diff, force — як у threatsOn. Повертає новий масив (нічого не додано — той самий)
+  function hordeSpecs(specs, diff, force) {
+    const HD = RPG.HORDE;
+    if (!HD || !threatsOn(diff, force) || !Array.isArray(specs)) return specs;
+    const out = specs.slice();
+    for (const s of specs) {
+      if (out.length >= HD.max) break;
+      if (s.minion || !threatList(s.id, true).includes("horde")) continue;
+      const boss = !!RPG.ENEMIES[s.id]?.boss;
+      const escort = boss ? specs.find(x => !x.minion && !RPG.ENEMIES[x.id]?.boss) : null;
+      const id = boss ? (escort?.id || (RPG.DUNGEONS?.[RPG.BOSS_DUNGEON?.[s.id]]?.pool || [])[0]) : s.id;
+      if (!id) continue;
+      for (let k = 0; k < HD.per && out.length < HD.max; k++) {
+        const m = { ...(boss ? escort || {} : s), id, champion: false, minion: true };
+        delete m.leader; delete m.gear;
+        out.push(m);
+      }
+    }
+    return out.length > specs.length ? out : specs;
+  }
   // Додаткова вогняна шкода від атаки (Крада) — магічна, проти магічного захисту
   function runeFire(H, E) {
     const pct = H.rb?.fire;
     if (!pct || E.hp <= 0) return 0;
-    const f = Math.max(1, Math.round(mitigate(heroNow(H).attack * pct / 100 * elemMul("fire", E), enemyMagDef(E) * 0.5)));
+    const f = Math.max(1, Math.round(mitigate(heroNow(H).attack * pct / 100 * elemMul("fire", E) * guardMul(E, true), enemyMagDef(E) * 0.5)));
     E.hp = Math.max(0, E.hp - f);
     return f;
   }
@@ -664,6 +726,7 @@
     const enemy = label ? { ...base, name: label } : base;
     return {
       side: "enemy", id: spec.id, champion: !!(spec.champion && !base.noChampion), enemy, name: enemy.name,
+      ...(spec.minion ? { minion: true } : {}),                // приспішник «Натовпу» (hordeSpecs): без загроз, досвіду й здобичі
       hp: enemy.stats.hp, mp: enemy.stats.mp || 0, turn: 0,
       dot: null, defDown: 0, atkDown: { pct: 0, turns: 0 }, frozen: 0,
       bleed: null, rooted: 0, magDown: { pct: 0, turns: 0 },   // прокляття Шамана потойбіччя
@@ -826,12 +889,12 @@
     const crit = critRoll(H, h.crit + RPG.skillValue(sk.critBonus, lvl));
     const blocked = roll(sk.magic ? es.blockMag : es.blockPhys, E, sk.magic ? "blockMag" : "block");
     const el = skillEl(H, sk), em = elemMul(el, E);
-    const raw = (sk.magic ? h.magic : h.attack) * mult * skillMul(H) * variance() * runeEliteMult(H, E) * em;
+    const raw = (sk.magic ? h.magic : h.attack) * mult * skillMul(H) * variance() * runeEliteMult(H, E) * em * guardMul(E, !!sk.magic);
     const dmg = finishHit(mitigate(raw, sk.magic ? enemyMagDef(E) : penDef(H, E)), crit, blocked, critMul(H, E, RPG.skillValue(sk.critDmgBonus, lvl)));
     E.hp = Math.max(0, E.hp - dmg);
     const lh = leech(H, dmg);
     const rt = sk.magic ? "" : runeOnHit(H, E, dmg);
-    return { text: dmg + (crit ? " (крит)" : "") + (exec ? ` (добивання ×${sk.execute.mult})` : "") + (lh ? ` (+${lh} HP)` : "") + rt, crit, dmg, note: elemNote(el, em) };
+    return { text: dmg + (crit ? " (крит)" : "") + (exec ? ` (добивання ×${sk.execute.mult})` : "") + (lh ? ` (+${lh} HP)` : "") + rt, crit, dmg, note: elemNote(el, em) + guardTag(E, !!sk.magic) };   // поправки — раз на рядок (skillAttack → notes)
   }
 
   // Атакувальна навичка. pool — вороги поруч (для spread / splash), уже без заморожених;
@@ -929,7 +992,7 @@
   // Навички другої професії Жреця: power — атака / сила магії за професією цілі (classes.js → classPowerKind),
   // regen — лікування % HP у кінці раунду (з «Силою навичок» того, хто наклав), revive — оберіг «Відродження».
   // Такий самий бафф вищого рівня (від іншого героя) не перебивається слабшим.
-  function castBuff(H, id, sk, lvl, targets = [H]) {
+  function castBuff(H, id, sk, lvl, targets = [H], group = null) {
     /** @type {Record<string, number>} */
     const effects = {};
     const pm = sk.powMul || 1;                         // розвилка «сила бафа +15%» — лише позитивні ефекти (штраф лишається)
@@ -951,7 +1014,7 @@
       }
       T.buffs[id] = { effects: own, turns, lvl, ...extra };
     }
-    const cleansed = sk.cleanse ? cleanseUnits(targets) : [];   // розвилка «Очищення» Піднесення
+    const cleansed = sk.cleanse ? cleanseUnits(targets, group) : [];   // розвилка «Очищення» Піднесення
     const parts = Object.entries(effects).map(([k, v]) => {
       const unit = ["crit", "dodge"].includes(k) ? " п." : "%";
       return `${RPG.EFFECT_NAMES?.[k] || k} ${v > 0 ? "+" : ""}${v}${unit}`;
@@ -968,24 +1031,35 @@
 
   // Лікування: targets — кого лікувати (за замовчуванням себе). Кожен отримує % від СВОГО макс. HP
   // pcts — свій % для кожної цілі (за замовчуванням усім healPct)
-  function castHeal(H, sk, lvl, targets = [H], pcts = null) {
+  function castHeal(H, sk, lvl, targets = [H], pcts = null, group = null) {
     const main = RPG.skillValue(sk.healPct, lvl) / 100;
     const k = skillMul(H) * (sk.powMul || 1);       // Сила навичок (і розвилка «лікування +15%») посилює лікування
     const parts = targets.map((T, i) => {
       const pct = (pcts ? pcts[i] / 100 : main) * k;
       const before = T.hp;
-      T.hp = Math.min(T.base.hp, T.hp + Math.round(T.base.hp * pct * healNow));
+      T.hp = Math.min(T.base.hp, T.hp + Math.round(T.base.hp * pct * healNow * venomMul(T)));   // отрута (THREAT_AI) слабить лікування
       return targets.length === 1 && T === H ? `+${T.hp - before} HP` : `${T.name} +${T.hp - before} HP`;
     });
-    const cleansed = sk.cleanse ? cleanseUnits(targets) : [];   // розвилки «Очищення», «Ясний розум»
+    const cleansed = sk.cleanse ? cleanseUnits(targets, group) : [];   // розвилки «Очищення», «Ясний розум»
     return { who: "hero", text: `${H.name} — «${sk.name}» (−${sk.mp} MP): ${parts.join(", ")}` + (cleansed.length ? `; очищено: ${cleansed.join(", ")}` : ""),
              crit: false, heal: true };
   }
   // Розвилки «Очищення»: зняти оглушення й кригу (H.stun) з героїв; повертає імена очищених
-  function cleanseUnits(list) {
-    const out = [];
-    for (const T of list) if (T.stun > 0 && T.hp > 0) { T.stun = 0; T.stunText = null; out.push(T.name); }
-    return out;
+  // list — з кого зняти оглушення й кригу; group — уся група в бою: з неї — отрута «Отрути й прокляття» (THREAT_AI)
+  // і ще venom.guard раундів захисту (рішення користувача 2026-12-13); без group — лише з list
+  function cleanseUnits(list, group = null) {
+    const out = new Set();
+    for (const T of list) {
+      if (T.hp <= 0 || !(T.stun > 0)) continue;
+      T.stun = 0; T.stunText = null;
+      out.add(T.name);
+    }
+    for (const T of group || list) {
+      if (T.hp <= 0) continue;
+      if (T.venom?.turns > 0) { T.venom = null; out.add(T.name); }
+      T.venomGuard = THREAT_AI.venom.guard;              // очищений ще venom.guard раундів не отруюється
+    }
+    return [...out];
   }
   // Досвід навички (пункт 16): застосування +use, кожне вбивство нею +kill; only — лише вбивства (удар з тіні вже порахованого бафа)
   function useSkill(H, id, kills = 0, only = false) {
@@ -1012,14 +1086,14 @@
     const crit = critRoll(H, h.crit);
     const blocked = roll(es.blockPhys, E, "block");
     const em = elemMul(H.weaponEl, E);
-    const dmg = finishHit(mitigate(h.attack * variance() * runeEliteMult(H, E) * em, penDef(H, E)), crit, blocked, critMul(H, E));
+    const dmg = finishHit(mitigate(h.attack * variance() * runeEliteMult(H, E) * em * guardMul(E, false), penDef(H, E)), crit, blocked, critMul(H, E));
     E.hp = Math.max(0, E.hp - dmg);
     const fire = runeFire(H, E);
     const lh = leech(H, dmg + fire);
     let text = H.weapon.type
       ? `${H.name} б'є (${H.weapon.name}) «${E.name}»: ${dmg} шкоди`
       : `${H.name} б'є кулаками «${E.name}»: ${dmg} шкоди`;
-    text += elemNote(H.weaponEl, em);
+    text += elemNote(H.weaponEl, em) + guardTag(E, false);
     if (fire) text += ` + ${fire} вогнем (Крада)`;
     if (blocked) text += " (ворог частково заблокував)";
     if (crit) text += " — КРИТ!";
@@ -1039,13 +1113,13 @@
       const crit = critRoll(H, h.crit);
       anyCrit = anyCrit || crit;
       const blocked = roll(es.blockPhys, E, "block");
-      const dmg = finishHit(mitigate(atk * DUAL_MULT * variance() * runeEliteMult(H, E) * elemMul(H.weaponEl, E), penDef(H, E)), crit, blocked, critMul(H, E));
+      const dmg = finishHit(mitigate(atk * DUAL_MULT * variance() * runeEliteMult(H, E) * elemMul(H.weaponEl, E) * guardMul(E, false), penDef(H, E)), crit, blocked, critMul(H, E));
       E.hp = Math.max(0, E.hp - dmg);
       const fire = runeFire(H, E);
       healed += leech(H, dmg + fire);
       parts.push(`${name} ${dmg}${fire ? ` +${fire} вогнем` : ""}${crit ? " (крит)" : ""}${blocked ? " (блок)" : ""}${runeOnHit(H, E, dmg)}`);
     }
-    return { who: "hero", text: `${H.name} б'є двома сокирами «${E.name}»: ${parts.join(" + ")} шкоди${leechTxt(healed)}`, crit: anyCrit, sound: "weapon:axe" };
+    return { who: "hero", text: `${H.name} б'є двома сокирами «${E.name}»: ${parts.join(" + ")} шкоди${leechTxt(healed)}${guardTag(E, false)}`, crit: anyCrit, sound: "weapon:axe" };
   }
 
   function spellAttack(H, E) {
@@ -1055,10 +1129,10 @@
     const crit = critRoll(H, h.crit);
     const blocked = roll(E.enemy.stats.blockMag, E, "blockMag");
     const em = elemMul(H.weaponEl, E);
-    const dmg = finishHit(mitigate(h.magic * SPELL_MULT * variance() * runeEliteMult(H, E) * em, enemyMagDef(E)), crit, blocked, critMul(H, E));
+    const dmg = finishHit(mitigate(h.magic * SPELL_MULT * variance() * runeEliteMult(H, E) * em * guardMul(E, true), enemyMagDef(E)), crit, blocked, critMul(H, E));
     E.hp = Math.max(0, E.hp - dmg);
     const lh = leech(H, dmg);
-    let text = `${H.name} кидає «Іскру» (−${cost} MP) в «${E.name}»: ${dmg} шкоди${elemNote(H.weaponEl, em)}${leechTxt(lh)}`;
+    let text = `${H.name} кидає «Іскру» (−${cost} MP) в «${E.name}»: ${dmg} шкоди${elemNote(H.weaponEl, em)}${leechTxt(lh)}${guardTag(E, true)}`;
     if (blocked) text += " (ворог частково заблокував)";
     if (crit) text += " — КРИТ!";
     return { who: "hero", text, crit, sound: "fire" };
@@ -1105,13 +1179,14 @@
   // ---------- Бій групи проти кількох ворогів ----------
   // Однакові вороги отримують номери: «Зелений слайм 1», «Зелений слайм 2»
   function enemyLabels(specs) {
-    const count = {};
-    for (const s of specs) count[s.id] = (count[s.id] || 0) + 1;
+    const count = {}, key = s => s.id + (s.minion ? "+" : "");   // приспішники «Натовпу» нумеруються окремо
+    for (const s of specs) count[key(s)] = (count[key(s)] || 0) + 1;
     const seen = {};
     return specs.map(s => {
-      if (count[s.id] < 2) return null;
-      seen[s.id] = (seen[s.id] || 0) + 1;
-      return `${RPG.getEnemy(s.id, s.champion).name} ${seen[s.id]}`;
+      if (count[key(s)] < 2) return null;
+      seen[key(s)] = (seen[key(s)] || 0) + 1;
+      const name = (s.minion && RPG.enemyFromSpec?.(s)?.name) || RPG.getEnemy(s.id, s.champion).name;
+      return `${name} ${seen[key(s)]}`;
     });
   }
 
@@ -1160,6 +1235,11 @@
     // режим складності сейву (character.js → difficultyOf; пункт 8 плану): множники ворогів, Легкий — без люті й реакцій босів
     const diff = opts.difficulty || null;
     if (diff) foes.forEach(f => applyDifficulty(f, diff));
+    // загрози ворогів (THREAT_AI): лише в «Тактику» (opts.threats — примусово так / ні); приспішники «Натовпу» — без загроз
+    if (threatsOn(diff, opts.threats)) for (const f of foes) {
+      const t = f.minion ? [] : threatList(f.id, f.element);
+      if (t.length) f.threats = new Set(t);
+    }
     const calm = !!diff?.noBossRage;
     const corner = Number.isInteger(opts.corner) ? (opts.corner & 3) : randomCorner();
     const heroPos = placeHeroes(members, opts.heroPos || []).map(p => fieldPos(p, corner));
@@ -1256,7 +1336,7 @@
     const tauntable = E => AI.tauntRoles.includes(E.enemy.role || "melee");
     const tauntAllOf = T => Object.values(T.buffs || {}).some(b => b.taunt && b.all);   // розвилка «Виклик усім» — і дальники з магами
     // Вбивця (AI вище, п. 5): задній ряд — герой з дальністю атаки ≥ 2 або головною роллю «хілер»
-    const isAssassin = E => !AI.off && !AI.assassinOff && E.enemy.role === "assassin";
+    const isAssassin = E => !!E.threats?.has("ambush") || (!AI.off && !AI.assassinOff && E.enemy.role === "assassin");   // «Засідка» (THREAT_AI) — теж
     // дальність героя з магічною дією: лук — 3, посох — 2, решта — 1 (rangeOf); хілер — за головною роллю професії (data/classes.js)
     const backLine = T => rangeOf({ type: "skill", sk: { magic: true } }, T) >= 2 || (RPG.classRoles?.(T.classId) || [])[0] === "healer";
     function assassinPrey(E) {
@@ -1268,6 +1348,23 @@
       if (E.aiT !== T) { E.aiT = T; E.aiTurn = E.turn; }
       return T;
     }
+    // «Засідка» (THREAT_AI): стрибок до цілі T — вільна клітинка поруч із нею, звідки б'є, найближча до вбивці; null — нікуди
+    function leapTo(E, T) {
+      const busy = new Set(bodies().filter(x => x !== E).map(x => keyOf(x.pos)));
+      let best = null, bd = Infinity;
+      for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+        if (!dr && !dc) continue;
+        const q = { r: T.pos.r + dr, c: T.pos.c + dc }, k = keyOf(q);
+        if (!inField(q) || walls.has(k) || busy.has(k) || !canHitFrom(q, T, E.range || 1)) continue;
+        const d = cellDist(q, E.pos);
+        if (d < bd) { best = q; bd = d; }
+      }
+      return best;
+    }
+    // Охоронець героя H від «Засідки»: живий танк чи вбивця (роль у бою або головна роль професії) не далі ambush.guard клітинок
+    const guardLike = G => !backLine(G);                 // охоронець від «Засідки» — будь-хто ближнього бою (не задній ряд)
+    const ambushGuard = H => aliveH().filter(G => G !== H && guardLike(G) && dist(G, H) <= THREAT_AI.ambush.guard)
+      .sort((a, b) => dist(a, H) - dist(b, H))[0] || null;
     // Відступ дальника чи мага (KITE вище). Повертає нову відстань до найближчого героя або null (не відступав)
     function kiteStep(E) {
       if (KITE.off || E.enemy.boss || !KITE.roles.includes(E.enemy.role) || (E.range || 1) < 2) return null;
@@ -1461,7 +1558,7 @@
     function heroHeal(H, act) {
       if (healNow <= 0) return "skip";              // затяжний бій (LONG): лікування не діє — навичка минає
       let { targets, pcts } = healTargets(H, act);
-      const need = act.rule && act.sk.cleanse ? (T => hurt(T) || (T.stun > 0 && T.hp > 0)) : hurt;   // рядок з умовою: «Очищення» — і для оглушених
+      const need = act.rule && act.sk.cleanse ? (T => hurt(T) || (T.hp > 0 && (T.stun > 0 || T.venom?.turns > 0))) : hurt;   // рядок з умовою: «Очищення» — і для оглушених
       if (!targets.some(need)) {
         if (hurt(H)) { targets = [H]; pcts = null; }
         else if (act.rule || othersActed(H)) return "skip";                // рядок з умовою не чекає (pickRule перевірив заздалегідь)
@@ -1474,7 +1571,7 @@
       if (targets.length === 1 && targets[0] !== H) cur.target = targets[0];
       H.mp -= act.sk.mp;
       H.qi++;
-      const ev = castHeal(H, act.sk, act.lvl, targets, pcts);
+      const ev = castHeal(H, act.sk, act.lvl, targets, pcts, heroes.filter(a => a.hp > 0 && !a.away));   // отрута — з усієї групи
       if (act.sk.hot) {                                 // розвилки «Тепле світло», «Тихі води»…: ще 2 раунди лікування (бафф із regen)
         for (const T of targets) if (T.hp > 0) T.buffs[act.id] = { effects: {}, turns: 2, lvl: act.lvl, regen: act.sk.hot * skillMul(H) };
         ev.text += `, ще 2 раунди по ${act.sk.hot}%`;
@@ -1538,7 +1635,7 @@
       H.mp -= sk.mp;
       H.qi++;
       startCdRounds(H, act);
-      push(castBuff(H, act.id, sk, act.lvl, targets));
+      push(castBuff(H, act.id, sk, act.lvl, targets, heroes.filter(a => a.hp > 0 && !a.away)));
       if (sk.share) {                                    // розвилка «Заразна лють»: союзникам до 1 кл. — частка бонусу атаки, без штрафу
         const atk = Math.round(RPG.skillValue(sk.effects.attackPct, act.lvl) * (sk.powMul || 1) * sk.share) / 100;
         const allies = aliveH().filter(a => a !== H && dist(a, H) <= 1 && !a.buffs[act.id]);
@@ -1863,7 +1960,7 @@
       const sk = act.sk;
       if (sk.kind === "heal") {
         if (healNow <= 0) return false;
-        const need = T => hurt(T) || (sk.cleanse && T.stun > 0 && T.hp > 0);
+        const need = T => hurt(T) || (sk.cleanse && T.hp > 0 && (T.stun > 0 || T.venom?.turns > 0));
         return healTargets(H, act).targets.some(need) || hurt(H);
       }
       if (sk.area === "revive") return !reviveBanned() && !!reviveTarget(H, act);
@@ -2009,6 +2106,71 @@
     }
 
     // --- Хід ворога ---
+    // ---------- Загрози ворогів (THREAT_AI угорі) ----------
+    // Перший раунд бою: які загрози тут є — рядок журналу на кожну (значки з підказками — в описі локації й данжу)
+    function threatIntro() {
+      const seen = new Map();
+      for (const f of foes) for (const t of f.threats || []) if (!seen.has(t)) seen.set(t, f.name);
+      const T = RPG.THREATS || {};
+      for (const [t, who] of seen) push({ who: "info", text: `Загроза: ${T[t]?.icon || "⚠"} ${T[t]?.name || t} — «${who}».` });
+    }
+    // «Стихійна аура»: хвиля стихії ворога E по всіх героях у бою — mult × сила (більша з атаки й магії) × опір стихії,
+    //   проти магічного захисту; не добиває (лишає 1 HP)
+    function auraPulse(E) {
+      const es = E.enemy.stats;
+      const power = Math.max(es.magic || 0, es.attack || 0) * THREAT_AI.aura.mult * foeDmgMul(E, true);
+      const parts = [];
+      for (const H of aliveH()) {
+        const raw = Math.max(1, Math.round(mitigate(power * heroElemTake(H, E) * variance(), heroNow(H).magicDefense)));
+        const dmg = Math.min(H.hp - 1, heroTakes(H, raw, true));
+        if (dmg <= 0) continue;
+        H.hp -= dmg;
+        parts.push(`${H.name} −${dmg}`);
+      }
+      const el = RPG.ELEMENTS?.[E.element];
+      if (parts.length) push({ who: "enemy", text: `${E.name} — «Стихійна аура»${el ? ` (${el.icon} ${el.name})` : ""}: ${parts.join(", ")}`, crit: false, sound: "dark" });
+    }
+    // Вільна клітинка для піднятого ворога: його власна або найближча вільна в радіусі 3; null — немає
+    function freeCellNear(p) {
+      const busy = new Set(bodies().map(x => keyOf(x.pos)));
+      for (let r = 0; r <= 3; r++) for (let dr = -r; dr <= r; dr++) for (let dc = -r; dc <= r; dc++) {
+        if (Math.max(Math.abs(dr), Math.abs(dc)) !== r) continue;
+        const q = { r: p.r + dr, c: p.c + dc }, k = keyOf(q);
+        if (inField(q) && !walls.has(k) && !busy.has(k)) return q;
+      }
+      return null;
+    }
+    // «Цілитель ворога»: підняти полеглого союзника (не приспішника; кожного — раз за бій) або полікувати найпораненішого
+    //   (і себе); false — нікого (тоді звичайний хід). Отрута Отруйника й затяжний бій слабять, як і лікування хілерів
+    function menderAct(E) {
+      const M = THREAT_AI.mender;
+      if (healNow <= 0) return false;
+      const mender = f => !!f.threats?.has("mender");     // себе й інших цілителів не лікує й не піднімає: убитий першим — не встане
+      const fallen = foes.find(f => f !== E && f.hp <= 0 && !f.minion && !f.revived && !mender(f));
+      const at = fallen ? freeCellNear(fallen.pos) : null;
+      if (fallen && at) {
+        Object.assign(fallen, { revived: true, pos: at, dot: null, bleed: null, vstacks: [], stunned: 0, frozen: 0, rooted: 0 });
+        if (fallen.asleep) fallen.asleep = false;
+        fallen.hp = Math.max(1, Math.round(fallen.enemy.stats.hp * M.revive * healNow));
+        push({ who: "enemy", text: `${E.name} піднімає полеглого «${fallen.name}»: +${fallen.hp} HP`, crit: false, sound: "heal" });
+        return true;
+      }
+      const ally = aliveE().filter(A => A !== E && !mender(A) && A.hp < A.enemy.stats.hp * 0.9)
+        .sort((x, y) => x.hp / x.enemy.stats.hp - y.hp / y.enemy.stats.hp)[0];
+      if (!ally) return false;
+      const max = ally.enemy.stats.hp, before = ally.hp;
+      ally.hp = Math.min(max, ally.hp + Math.max(1, Math.round(max * (ally.enemy.boss ? M.bossHeal : M.heal) * healMulOf(ally) * healNow)));
+      push({ who: "enemy", text: `${E.name} лікує «${ally.name}»: +${ally.hp - before} HP`, crit: false, sound: "heal" });
+      return true;
+    }
+    // «Отрута й прокляття»: удар ворога, що влучив по живому героєві H, отруює його (строк — заново)
+    function venomHit(H, ev) {
+      if (H.hp <= 0 || ev.sound === "miss" || H.venomGuard > 0) return;   // щойно очищений — не чіпляється
+      const V = THREAT_AI.venom;
+      H.venom = { turns: V.turns, pct: V.pct, cut: V.healCut };
+      ev.text += `; ${H.name} ${H.g === "f" ? "отруєна" : "отруєний"}`;
+    }
+
     function enemyTurn(E, firstInRound) {
       if (E.asleep) return;
       if (E.ccImmune > 0) E.ccImmune--;                    // імунітет до контролю після нього (пункт 2)
@@ -2049,7 +2211,13 @@
       if (rootedNow) E.rooted--;
       E.turn++;
       const inReach = () => pickTarget(E);           // ціль за роллю (пункт 4)
-      const hit = foeHit;
+      const hit = E.threats?.has("venom") ? (H, ev) => { venomHit(H, ev); foeHit(H, ev); } : foeHit;
+      if (E.threats) {                               // загрози «Тактика» (THREAT_AI): аура й цілитель — поза ходом (на додачу)
+        const A = THREAT_AI.aura;
+        if (E.threats.has("aura") && E.turn % A.every === A.at % A.every) auraPulse(E);
+        if (E.threats.has("mender") && E.turn % THREAT_AI.mender.every === 0) menderAct(E);
+        if (E.threats.has("crush") && E.turn % THREAT_AI.crush.every === 0) E.crushReady = true;
+      }
 
       // Хілер (data/enemies.js → role: "healer"): кожен 3-й свій хід лікує найпораненішого монстра групи (і себе)
       if (E.enemy.role === "healer" && E.turn % 3 === 0) {
@@ -2106,6 +2274,13 @@
         const T = assassinPrey(E);
         if (T && canHitFrom(E.pos, T, E.range || 1)) H = T;
         else if (T && !rootedNow) {
+          const jump = E.threats?.has("ambush") && !E.leapt ? leapTo(E, T) : null;   // «Засідка»: уперше — стрибок до цілі
+          if (jump) {
+            E.leapt = true;
+            E.pos = jump;
+            push({ who: "enemy", move: true, text: `${E.name} вистрибує із засідки до ${T.name}`, crit: false });
+            return;
+          }
           const d = moveToward(E, [T], E.range || 1);
           if (d !== null) { push({ who: "enemy", move: true, text: `${E.name} крадеться до ${T.name} (${d} кл.)`, crit: false }); return; }
         }
@@ -2120,11 +2295,29 @@
         if (d !== null) push({ who: "enemy", move: true, text: `${E.name} наближається (до героя ${d} кл.)`, crit: false });
         return;
       }
+      // «Нищівний удар» (THREAT_AI): готовий — замість звичайного удару; «Провокація» забирає його від будь-якого ворога
+      if (E.crushReady) {
+        E.crushReady = false;
+        const T = aliveH().filter(X => tauntOf(X) && canHitFrom(E.pos, X, E.range || 1)).sort((a, b) => dist(E, a) - dist(E, b))[0] || H;
+        hit(T, foeCc(E, T, enemyPhysHit(E, T, "Нищівний удар", THREAT_AI.crush.mult)));
+        return;
+      }
+      // «Засідка»: удар по задньому ряду ×mult; танк чи вбивця поруч із ціллю перехоплює його (звичайної сили)
+      let k = 1, cover = "";
+      if (E.threats?.has("ambush") && backLine(H)) {
+        const G = ambushGuard(H);
+        if (G) { cover = `${G.name} прикриває ${H.name}: `; H = G; } else k = THREAT_AI.ambush.mult;
+      }
+      const lead = ev => {
+        if (cover) ev.text = cover + ev.text;
+        if (k > 1 && ev.sound !== "miss") ev.text += ` (удар із засідки ×${String(k).replace(".", ",")})`;
+        return ev;
+      };
       const sp = E.enemy.spell;
-      if (sp && E.mp >= sp.mp && roll((sp.chance ?? 0.4) * 100, E, "spell")) { hit(H, foeCc(E, H, enemyMagicHit(E, H, sp.name, sp.mp, sp.mult))); return; }
+      if (sp && E.mp >= sp.mp && roll((sp.chance ?? 0.4) * 100, E, "spell")) { hit(H, foeCc(E, H, lead(enemyMagicHit(E, H, sp.name, sp.mp, sp.mult * k)))); return; }
       const mv = E.move;
-      if (mv && roll((mv.chance || 0) * 100, E, "move")) { hit(H, foeCc(E, H, enemyPhysHit(E, H, mv.name, mv.mult))); return; }
-      hit(H, foeCc(E, H, enemyPhysHit(E, H, null, 1)));
+      if (mv && roll((mv.chance || 0) * 100, E, "move")) { hit(H, foeCc(E, H, lead(enemyPhysHit(E, H, mv.name, mv.mult * k)))); return; }
+      hit(H, foeCc(E, H, lead(enemyPhysHit(E, H, null, k))));
     }
 
     // Удар ворога по герою H (подія ev): у журнал; якщо герой упав — порятунок від загибелі, інакше «Ангел-хранитель»
@@ -2217,6 +2410,7 @@
       round++;
       for (const h of heroes) h.roundNo = round;
       push({ who: "round", text: `Раунд ${round} · до найближчого ворога ${minDist()} кл.` });
+      if (round === 1) threatIntro();      // загрози «Тактика» в цьому бою (THREAT_AI)
       longRound();                         // затяжний бій і лють босів (пункт 5)
       const acted = new Set();
       roundActed = acted;
@@ -2246,11 +2440,20 @@
         if (opts.afterSlot) opts.afterSlot(api);
       }
       queue = null;
+      // Отрута «Отрути й прокляття» (THREAT_AI): pct% макс. HP героя за раунд, не добиває
+      if (going()) for (const h of heroes) {
+        if (h.venomGuard > 0) h.venomGuard--;
+        if (!(h.venom?.turns > 0) || h.hp <= 0 || h.away) continue;
+        const before = h.hp;
+        h.hp = Math.max(1, h.hp - Math.max(1, Math.round(h.base.hp * h.venom.pct / 100)));
+        if (--h.venom.turns <= 0) h.venom = null;
+        if (h.hp < before) push({ who: "enemy", text: `Отрута: ${h.name} −${before - h.hp} HP`, crit: false, sound: "hit" });
+      }
       // Відновлення HP / MP героїв: 1 раунд = 1 секунда (character.js → regenPerSecond); дробові частки накопичуються
       if (going()) for (const h of heroes) {
         if (h.hp <= 0 || h.away) continue;
         const rg = h.regen || (h.regen = RPG.regenPerSecond ? RPG.regenPerSecond(h.base) : { hp: 0, mp: 0 });
-        h.rgHp = (h.rgHp || 0) + rg.hp * healNow; h.rgMp = (h.rgMp || 0) + rg.mp * (RPG.MANA?.battleRegen ?? 1);   // затяжний бій (LONG) — HP слабше; мана в бою — частка MANA.battleRegen
+        h.rgHp = (h.rgHp || 0) + rg.hp * healNow * venomMul(h); h.rgMp = (h.rgMp || 0) + rg.mp * (RPG.MANA?.battleRegen ?? 1);   // затяжний бій (LONG) — HP слабше; мана в бою — частка MANA.battleRegen
         const dh = Math.floor(h.rgHp), dm = Math.floor(h.rgMp);
         if (dh > 0) { h.hp = Math.min(h.base.hp, h.hp + dh); h.rgHp -= dh; }
         if (dm > 0) { h.mp = Math.min(h.base.mp, h.mp + dm); h.rgMp -= dm; }
@@ -2273,7 +2476,7 @@
           for (const [id, b] of Object.entries(h.buffs)) {
             if (!b.regen || h.hp >= h.base.hp) continue;
             const before = h.hp;
-            h.hp = Math.min(h.base.hp, h.hp + Math.round(h.base.hp * b.regen / 100 * healNow));
+            h.hp = Math.min(h.base.hp, h.hp + Math.round(h.base.hp * b.regen / 100 * healNow * venomMul(h)));
             if (!healed.has(id)) healed.set(id, []);
             healed.get(id).push(`${h.name} +${h.hp - before} HP`);
           }
@@ -2317,9 +2520,10 @@
         win, draw, stall, rounds: round, events,
         heroes: heroes.map(h => ({ hp: h.hp, mp: h.mp, dead: h.hp <= 0, ...(h.martyrUsed ? { martyrUsed: true } : {}),
                                    ...(win ? { sxp: heroSkillExp(h) } : {}) })),   // досвід навичок — лише за виграний бій (пункт 16)
-        enemies: foes.map(f => ({ id: f.id, champion: f.champion, name: f.enemy.name, exp: f.enemy.exp,
+        // приспішники «Натовпу» (THREAT_AI) — не в списку переможених: без досвіду, здобичі й записів
+        enemies: foes.filter(f => !f.minion).map(f => ({ id: f.id, champion: f.champion, name: f.enemy.name, exp: f.enemy.exp,
                                   maxHp: f.enemy.stats.hp, maxMp: f.enemy.stats.mp || 0 })),   // (bestiary.js — здоров'я й мана в боях)
-        enemyIds: foes.map(f => f.id),
+        enemyIds: foes.filter(f => !f.minion).map(f => f.id),
         heroHp: heroes[0].hp, heroMp: heroes[0].mp,
         champion: foes.some(f => f.champion),
         heroPos, foePos, corner, obstacles, foeSpread,
@@ -2386,7 +2590,7 @@
 
   // Стихії героя для сторінки «Персонаж»: { weapon: стихія зброї | null, resist: { стихія: опір у % } }
   const heroElements = ms => ({ weapon: weaponElementOf(ms), resist: heroResists(ms) });
-  Object.assign(RPG, { heroElements, BATTLE_AI: AI, BATTLE_TACTIC: TACTIC_AI, BATTLE_CRIT_RES: CRIT_RES, BATTLE_BOSS: BOSS, BATTLE_LONG: LONG, healCutAt, bossPct, critMul, foeCritMul, BATTLE_FOE_CC: FOE_CC, BATTLE_KITE: KITE, BATTLE_ACC: ACC, effDodge, BATTLE_CC: CC, ccMult, heroCcRes, simulateBattle, simulatePartyBattle, createBattle, HERO_VISION, ENEMY_VISION, visionOf, rollEnemyGroup, enemyGroupCap, enemyGroupRange, roundSchedule, speedBand, SPEED_BANDS, BATTLE_START_DISTANCE: START_DISTANCE, BATTLE_MAX_TURNS: MAX_TURNS, BATTLE_MAX_ROUNDS: MAX_ROUNDS, applyDifficulty, enemyWithDifficulty, BATTLE_LUCK: LUCK_B, luckTry, luckCurse,
+  Object.assign(RPG, { BATTLE_THREAT: THREAT_AI, hordeSpecs, heroElements, BATTLE_AI: AI, BATTLE_TACTIC: TACTIC_AI, BATTLE_CRIT_RES: CRIT_RES, BATTLE_BOSS: BOSS, BATTLE_LONG: LONG, healCutAt, bossPct, critMul, foeCritMul, BATTLE_FOE_CC: FOE_CC, BATTLE_KITE: KITE, BATTLE_ACC: ACC, effDodge, BATTLE_CC: CC, ccMult, heroCcRes, simulateBattle, simulatePartyBattle, createBattle, HERO_VISION, ENEMY_VISION, visionOf, rollEnemyGroup, enemyGroupCap, enemyGroupRange, roundSchedule, speedBand, SPEED_BANDS, BATTLE_START_DISTANCE: START_DISTANCE, BATTLE_MAX_TURNS: MAX_TURNS, BATTLE_MAX_ROUNDS: MAX_ROUNDS, applyDifficulty, enemyWithDifficulty, BATTLE_LUCK: LUCK_B, luckTry, luckCurse,
     BATTLE_FIELD: FIELD, placeHeroes, placeFoes, placeFoesLocal, fieldPos, zoneCells, randomCorner, oppositeCorner,
     makeObstacles, hasSight, OBSTACLE_KINDS, placeFoesFree, cellDist, inHeroZone: inZone });
 })(window.RPG);

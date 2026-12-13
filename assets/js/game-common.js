@@ -521,6 +521,37 @@
   // Портрет — під круглою рамкою (ui/ui_portrait_frame.webp; «таємничі» — темна рамка), ім'я — на табличці (ui/ui_nameplate.webp)
   const NPC_DARK = new Set(["npc_stranger", "npc_renouncer"]);
   // counter — лічильник ліворуч від імені (доручення Скруджа: «0/100 000»)
+  // ---------- Загрози ворогів у «Тактику» (data/enemies.js → THREATS; дія — battle.js → THREAT_AI) ----------
+  // Ряд значків: наведення — підказка (що робить ворог і чим відповісти), клік / дотик — закріпити. label — підпис перед ними;
+  // немає загроз — null
+  function threatTip(t) {
+    const T = RPG.THREATS[t];
+    const box = el("div", "info-body stat-info quest-tip threat-tip");
+    box.append(el("p", "stat-info-head", `${T.icon} ${T.name}`));
+    const list = el("ul", "quest-tip-list");
+    list.append(el("li", null, T.does), el("li", "threat-answer", "Відповідь: " + T.answer));
+    box.append(list);
+    return box;
+  }
+  function threatBadges(ids, label = "Загрози:") {
+    const T = RPG.THREATS || {};
+    const list = (ids || []).filter(t => T[t]);
+    if (!list.length) return null;
+    const box = el("span", "threat-list");
+    if (label) box.append(el("span", "threat-label", label));
+    for (const t of list) {
+      const b = el("button", "threat-badge", T[t].icon);
+      b.type = "button";
+      b.title = T[t].name;
+      b.setAttribute("aria-label", `${T[t].name} — детальніше`);
+      RPG.bindTip(b, () => threatTip(t), null);
+      box.append(b);
+    }
+    return box;
+  }
+  // Загрози діють лише в «Тактику» (character.js → difficultyOf)
+  const threatsShown = save => !!save && RPG.difficultyOf?.(save).key === "tactic" && !RPG.BATTLE_THREAT?.off;
+
   // ---------- Знаки «!» / «?» завдань (quests.js → npcMark, spotMarks, regionMarks) ----------
   // view — { kind: ready | new | taken | soon, sign, label, lines }; extra — ще рядки підказки (поступ доручення)
   function questMarkTip(view, extra = []) {
@@ -2295,7 +2326,7 @@
     return { get, set: k => { if (!radios[k]) return; key = k; radios[k].checked = true; draw(); } };
   }
 
-  RPG.ui = { difficultyPicker, guildFeeRange, scoreBox, showScore, showBuriedPage, hardcoreCheck, showGameOver, showGameOverPage, showEnding, showHardcoreLosses, gameOverContent, expeditionPanel, fmtHours, perunText, perunGreeting, $, el, noteP, link, button, setBar, fmtNum, fmtDate, fmtStat, MSG_SEC, toastParent, raiseToasts, clearToasts, toastHost, showMsg, showNoGame, requireSave, showKeyPocket, showRunePouch, showLootFilter, renderFilterBtn, whenNoDialog, queueDialog, noticeClose, noticeDialog, showNotice, scroogeNotice, commNotice, npcHead, questMarkTip, questMarkButton, questMarkBadge, npcMarkButton, questEntry, showQuestLog, journalReward, meetStranger, showParchment, BOOK, bookMotionOff, bookWide, bookBlobs, bookAnimUrl, playBookAnim, dropBookAnim, chronicleSection, showChronicle, forgeBookTable, forgeBookAuto, forgeBookSection, dataBookSection, openLibraryBook, showDataBook, showForgeBook, fieldLootAdd, showFieldLoot, TRAVEL_HREFS, blockLink, lockNavForTravel, unlockNavAfterTravel, showTravelBanner, showExpeditionBanner, startRegenTimer, itemLabel, rarityName, itemIcon, rarityTextClass, miniPlaceholder, fillItemCell, socketMarks, lockMark, lockButton, SLOT_SHORT, fillEquipCell, smallIcon, slotClass, renderHeroDoll, renderHeroGs, miniBar, renderPartyList, memberTabs, groupMemberTabs, classTreeLayout, showClassTree, renderHeroBars, expInfo, bindExpInfo, describeStats, describeEffect, useResultText, locImage, TYPE_NAMES, RARITY_NAMES, itemInfo, MSG_MAX };
+  RPG.ui = { difficultyPicker, guildFeeRange, scoreBox, showScore, showBuriedPage, hardcoreCheck, showGameOver, showGameOverPage, showEnding, showHardcoreLosses, gameOverContent, expeditionPanel, fmtHours, perunText, perunGreeting, $, el, noteP, link, button, setBar, fmtNum, fmtDate, fmtStat, MSG_SEC, toastParent, raiseToasts, clearToasts, toastHost, showMsg, showNoGame, requireSave, showKeyPocket, showRunePouch, showLootFilter, renderFilterBtn, whenNoDialog, queueDialog, noticeClose, noticeDialog, showNotice, scroogeNotice, commNotice, npcHead, threatBadges, threatTip, threatsShown, questMarkTip, questMarkButton, questMarkBadge, npcMarkButton, questEntry, showQuestLog, journalReward, meetStranger, showParchment, BOOK, bookMotionOff, bookWide, bookBlobs, bookAnimUrl, playBookAnim, dropBookAnim, chronicleSection, showChronicle, forgeBookTable, forgeBookAuto, forgeBookSection, dataBookSection, openLibraryBook, showDataBook, showForgeBook, fieldLootAdd, showFieldLoot, TRAVEL_HREFS, blockLink, lockNavForTravel, unlockNavAfterTravel, showTravelBanner, showExpeditionBanner, startRegenTimer, itemLabel, rarityName, itemIcon, rarityTextClass, miniPlaceholder, fillItemCell, socketMarks, lockMark, lockButton, SLOT_SHORT, fillEquipCell, smallIcon, slotClass, renderHeroDoll, renderHeroGs, miniBar, renderPartyList, memberTabs, groupMemberTabs, classTreeLayout, showClassTree, renderHeroBars, expInfo, bindExpInfo, describeStats, describeEffect, useResultText, locImage, TYPE_NAMES, RARITY_NAMES, itemInfo, MSG_MAX };
   RPG.ui.classEmblem = classEmblem;
   RPG.ui.meetRenouncer = meetRenouncer;   // «Шлях відреченого»
 })(window.RPG);

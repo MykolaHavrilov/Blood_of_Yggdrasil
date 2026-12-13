@@ -3,7 +3,7 @@
 // а без інтернету — з кешу. Картинки: спершу кеш.
 // Оновлення гри (новий CACHE) НЕ качає все заново: при встановленні файли, вміст яких не змінився
 // (звірка з HASHES — відбитком SHA-1), копіюються зі старого кешу; з сервера беруться лише нові й змінені.
-const CACHE = "rpg-game-v310";
+const CACHE = "rpg-game-v311";
 const PRECACHE = [
   "./",
   "./assets/css/game.css",
@@ -1061,7 +1061,7 @@ const PRECACHE = [
 // Відбитки вмісту файлів гри (перші 10 знаків SHA-1). Пише tools/release.js (для GitHub — tools/sync-github.js з файлів клону).
 // Руками не правити: застарілий відбиток означає лише, що файл завантажиться з сервера заново.
 const HASHES = {
-  "./assets/css/game.css": "6061374a38",
+  "./assets/css/game.css": "ac91f8249c",
   "./assets/css/main.css": "f9b8701ab5",
   "./assets/css/theme.css": "9270846655",
   "./assets/fonts/alegreya-sans-400.woff": "180d1ae835",
@@ -2458,18 +2458,18 @@ const HASHES = {
   "./assets/img/items/weapon_offHand.webp": "07d266e9b5",
   "./assets/js/alchemy.js": "57c137d91b",
   "./assets/js/audio.js": "4a45f3c965",
-  "./assets/js/battle.js": "64e93896cc",
+  "./assets/js/battle.js": "e32f591fa1",
   "./assets/js/bestiary.js": "449150d423",
   "./assets/js/character.js": "680f84b84f",
   "./assets/js/commissions.js": "20f1c783a4",
-  "./assets/js/core.js": "6a0949c21d",
+  "./assets/js/core.js": "7851dd2b68",
   "./assets/js/craft.js": "ab76162dfc",
   "./assets/js/craftknow.js": "0e2a651f24",
   "./assets/js/data/artifacts.js": "9e8ba8ef76",
   "./assets/js/data/books.js": "eab67a2c5d",
   "./assets/js/data/chronicle.js": "3c79c16aed",
   "./assets/js/data/classes.js": "f1a8df22f2",
-  "./assets/js/data/enemies.js": "8e7e827443",
+  "./assets/js/data/enemies.js": "119cc2e7d0",
   "./assets/js/data/items.js": "13d805a50d",
   "./assets/js/data/itemslots.js": "0b1c207f4f",
   "./assets/js/data/levels.js": "75b2755291",
@@ -2484,19 +2484,19 @@ const HASHES = {
   "./assets/js/data/worlds.js": "1c1c651c4d",
   "./assets/js/dungeon.js": "b7c87a1815",
   "./assets/js/expedition.js": "b238c87dc3",
-  "./assets/js/game-common.js": "5f805a623e",
+  "./assets/js/game-common.js": "0f46ef7d0c",
   "./assets/js/game-main.js": "9baed12f14",
   "./assets/js/gearscore.js": "258568607a",
   "./assets/js/hearts.js": "6c1febd267",
-  "./assets/js/i18n.js": "3ac17c15ce",
+  "./assets/js/i18n.js": "331a256736",
   "./assets/js/i18n/en-chronicle.js": "2585f55eb2",
-  "./assets/js/i18n/en.js": "4cca9c8adc",
+  "./assets/js/i18n/en.js": "89236ad95d",
   "./assets/js/journal.js": "53946483a4",
   "./assets/js/lang.js": "5a987e42a1",
   "./assets/js/map_layout.js": "c211351402",
-  "./assets/js/maze.js": "d5a7443524",
+  "./assets/js/maze.js": "679c04fa09",
   "./assets/js/menu.js": "270c845e3c",
-  "./assets/js/monstergear.js": "30a9f6ee33",
+  "./assets/js/monstergear.js": "81539bdf07",
   "./assets/js/orders.js": "b8f271d206",
   "./assets/js/page-character.js": "97a05b7dfc",
   "./assets/js/page-game-alchemy.js": "c4518f89a4",
@@ -2506,7 +2506,7 @@ const HASHES = {
   "./assets/js/page-game-home.js": "1d16d187bb",
   "./assets/js/page-game-places.js": "0ac172200b",
   "./assets/js/page-game-shop.js": "852528f96c",
-  "./assets/js/page-game.js": "923ad662c8",
+  "./assets/js/page-game.js": "db0fb6d407",
   "./assets/js/page-inventory.js": "9ca48e3a32",
   "./assets/js/page-maps.js": "9d59eab81b",
   "./assets/js/page-menu.js": "8a334b2a50",

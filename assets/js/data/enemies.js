@@ -7422,12 +7422,105 @@ const ENEMIES = {
     e.loot.push({ id: ess, chance: d.chance, qty: [...d.qty] });
   }
 
+  // ---------- Загрози ворогів у режимі «Тактик» (план «Тактика і друга група», етап 3, пункт 5; рішення користувача 2026-12-13) ----------
+  // Риса ворога, на яку відповідає певна роль у групі — через саму механіку бою (battle.js → THREAT_AI), а не перевірку складу.
+  // Лише в «Тактику» (character.js → DIFFICULTY.tactic); в інших режимах вороги й боси — як раніше.
+  //   name, icon, does — що робить ворог; answer — чим відповісти (значки з підказкою: game-common.js → threatBadges)
+  const THREATS = {
+    armor:  { name: "Важка броня", icon: "🛡",
+              does: "Звичайні фізичні удари завдають лише половину шкоди.",
+              answer: "Магія (маги, посох), а ще «Розколоти броню» чи «Пробивна стріла»: розколота броня вже не гасить ударів." },
+    ward:   { name: "Магічний бар'єр", icon: "🔮",
+              does: "Магія завдає лише половину шкоди.",
+              answer: "Фізичні удари: ближні й дальні дамагери, танк." },
+    mender: { name: "Цілитель ворога", icon: "✚",
+              does: "Кожен 3-й хід, окрім свого удару, піднімає полеглого союзника (30% здоров'я) або лікує найпораненішого (15%). Себе й інших цілителів — ні.",
+              answer: "Убити цілителя першим: ціль «Небезпечні першими», вбивця, дальник. Отрута Отруйника слабить його лікування." },
+    horde:  { name: "Натовп", icon: "👥",
+              does: "Приводить по 2 слабких приспішники: у зоні стає до 8 ворогів. Приспішники — без досвіду й здобичі.",
+              answer: "Шкода по кількох ворогах: маги, берсерк, удари по площі; рядок черги з умовою «Ворогів у досяжності ≥ 3»." },
+    crush:  { name: "Нищівний удар", icon: "🔨",
+              does: "Кожен 4-й хід заносить удар ×3 по одному героєві.",
+              answer: "Танк з «Провокацією» забирає нищівний удар на себе — від будь-якого ворога; щити й захист від бафера." },
+    venom:  { name: "Отрута й прокляття", icon: "☠",
+              does: "Удари отруюють: 3 раунди по 8% здоров'я (не добиває), лікування героя слабше на 60%.",
+              answer: "Хілер з розвилкою «Очищення» чи «Ясний розум» знімає отруту з усієї групи, і 3 раунди вона не чіпляється; рядок черги з лікуванням бере й отруєних." },
+    aura:   { name: "Стихійна аура", icon: "🌀",
+              does: "Кожен 3-й хід — хвиля своєї стихії по всіх героях у бою (не добиває).",
+              answer: "Опір цій стихії з броні й щита, магічний захист: «Водяний щит», «Кам'яна шкіра», «Магічний щит» посоха." },
+    ambush: { name: "Засідка", icon: "🗡",
+              does: "Стрибає до заднього ряду — хілера, мага чи стрільця — і б'є його ×1,5.",
+              answer: "Будь-хто з ближнього бою не далі 2 клітинок від цілі (танк, воїн, вбивця; «Тримати стрій») перехоплює удар на себе." },
+  };
+  // Звичайні вороги: світ (номер у WORLDS) → [[загроза, роль ворога]] — 1–2 на світ; Гардарика (0) — без загроз
+  const WORLD_THREATS = {
+    1: [["armor", "tank"]],                                  // Темний ліс
+    2: [["ward", "caster"], ["mender", "healer"]],           // Альвгейм
+    3: [["venom", "caster"], ["ambush", "assassin"]],        // Ванагейм
+    4: [["armor", "tank"], ["ambush", "assassin"]],          // Свартальвгейм
+    5: [["crush", "tank"], ["horde", "melee"]],              // Йотунгейм
+    6: [["aura", "caster"], ["horde", "melee"]],             // Муспельгейм
+    7: [["mender", "healer"], ["crush", "melee"]],           // Асгард
+    8: [["venom", "melee"], ["ward", "caster"]],             // Ніфльгейм і Хельгейм
+  };
+  // Боси данжів: id данжу → 2–3 загрози за темою; навчальний Таємний грот (Гардарика) — без загроз
+  const DUNGEON_THREATS = {
+    web_nest: ["venom", "horde"],                     dark_throne: ["armor", "crush"],
+    alf_moth_nest: ["horde", "venom"],                alf_lake_depths: ["aura", "ward"],
+    alf_rot_garden: ["venom", "armor"],               alf_dawn_spire: ["ward", "aura", "mender"],
+    alf_freyr_throne: ["crush", "armor"],             alf_beli_barrow: ["crush", "armor"],
+    van_ghost_ship: ["horde", "armor"],               van_volva_hut: ["venom", "ward"],
+    van_mead_cellar: ["venom", "ambush"],             van_pyre_heart: ["mender", "aura"],
+    van_inner_shrine: ["mender", "ward"],             van_ran_hall: ["horde", "aura"],
+    svart_matriarch_cocoon: ["horde", "venom", "ambush"], svart_andvari_hoard: ["venom", "ward"],
+    svart_obsidian_spire: ["ambush", "armor"],        svart_stone_hall: ["ward", "aura"],
+    svart_sealed_forge: ["armor", "crush"],           svart_rune_well: ["ward", "mender"],
+    svart_clay_heart: ["crush", "armor"],
+    jot_troll_cave: ["horde", "crush"],               jot_eagle_nest: ["ambush", "aura"],
+    jot_angrboda_lair: ["horde", "venom", "mender"],  jot_thrym_hoard: ["crush", "armor"],
+    jot_stone_heart: ["armor", "crush"],              jot_hall_of_illusions: ["ward", "aura"],
+    jot_hymir_cauldron: ["crush", "aura"],            jot_serpent_ring: ["venom", "aura", "armor"],
+    musp_hound_lair: ["horde", "ambush"],             musp_serpent_nest: ["aura", "venom"],
+    musp_sons_forge: ["armor", "crush"],              musp_citadel_vaults: ["horde", "armor"],
+    musp_sinmara_vault: ["ward", "aura"],             musp_ymir_abyss: ["crush", "aura"],
+    musp_volcano_heart: ["crush", "aura", "armor"],
+    asg_himinbjorg_watch: ["armor", "horde"],         asg_fensalir_halls: ["horde", "venom", "mender"],
+    asg_breidablik_meadow: ["crush", "ambush"],       asg_bilskirnir_hall: ["armor", "crush"],
+    asg_valhalla_shields: ["mender", "horde"],        asg_vingolf_garden: ["mender", "aura"],
+    asg_gladsheim_thrones: ["ambush", "venom"],       asg_square_heart: ["ward", "ambush"],
+    asg_hlidskjalf_throne: ["ward", "venom", "mender"],
+    nifl_border_mist: ["aura", "armor"],              nifl_elivagar_rivers: ["crush", "aura"],
+    nifl_hvergelmir_spring: ["venom", "horde"],       nifl_roots_deep: ["venom", "ambush"],
+    nifl_nidafjoll_peaks: ["venom", "ward"],          nifl_nidhogg_nest: ["crush", "venom", "armor"],
+    nifl_gjallarbru_bridge: ["ward", "mender"],       nifl_gnipahellir_cave: ["crush", "ambush"],
+    nifl_helgrind_gate: ["armor", "horde"],           nifl_nastrond_shore: ["ambush", "venom"],
+    nifl_eljudnir_hall: ["horde", "mender"],          nifl_throne_hall: ["ward", "venom", "horde"],
+  };
+  const BOSS_DUNGEON = {};                             // id боса → id данжу
+  for (const [id, d] of Object.entries(DUNGEONS)) if (d.boss) BOSS_DUNGEON[d.boss] = id;
+  // Загрози ворога (масив id з THREATS): бос данжу — з DUNGEON_THREATS, звичайний — за світом і роллю (WORLD_THREATS);
+  //   «Стихійна аура» — лише в ворога зі стихією
+  function enemyThreats(id) {
+    const e = ENEMIES[id];
+    if (!e) return [];
+    const out = e.boss ? (DUNGEON_THREATS[BOSS_DUNGEON[id]] || []).slice()
+      : (WORLD_THREATS[enemyWorld[id] ?? 0] || []).filter(([, role]) => role === (e.role || "melee")).map(([t]) => t);
+    return out.filter(t => THREATS[t] && (t !== "aura" || enemyElement(id)));
+  }
+  // Загрози звичайних ворогів локації (для значків в описі) і боса данжу — без повторів, у порядку THREATS
+  const threatOrder = list => Object.keys(THREATS).filter(t => list.includes(t));
+  const locationThreats = locId => threatOrder((LOCATIONS[locId]?.enemies || []).filter(id => !ENEMIES[id]?.boss).flatMap(enemyThreats));
+  const dungeonThreats = dId => (DUNGEONS[dId]?.boss ? enemyThreats(DUNGEONS[dId].boss) : []);
+  // Приспішник «Натовпу» (maze.js → hordeSpecs): частка здоров'я й атаки (і магії) того, кого він супроводжує
+  const HORDE = { per: 2, max: 8, hp: 0.4, atk: 0.6 };
+
   Object.assign(RPG, { ENEMY_SPEED, enemySpeed, enemyWorld, ENEMY_ATTRS, enemyAttrs, ENEMY_CRIT_RES, enemyCritRes, BOSS_PHASES, bossPhases, PROF_LOSS, profLossPct,
     MONSTER_MOVES, RANGE_NAMES, enemyRange, enemyMove,
     ENEMIES, LOCATIONS, DUNGEONS, DEFAULT_LOCATION, RESPAWN_LOCATION, GUILD_SHOP, isAlfheimOpen, isVanaheimOpen, isSvartalfheimOpen, isJotunheimOpen, isMuspelheimOpen, isAsgardOpen, isNiflheimOpen, HEL_ESCAPE_BOSS, HEL_ESCAPE_TEXT, GAME_END_BOSS, ENDING, DARK_LOC_MAT,
     CHAMPION, rollChampion, rollChampionDrop, championBounty,
     getEnemy, enemyExp, enemySpriteStyle, getLocation, isCombatLocation, canEnterLocation, enemyPool, pickEnemy, rollLoot, isCraftOnlyEnemy, enemyRegions,
     ELEMENTS, ELEMENT_RULES, elementMult, REGION_ELEMENT, LOCATION_ELEMENT, locationElement, enemyElement, elementHint,
-    ELEMENT_RES, resistMult, foeResist, elementVsFoe, ESSENCE_DROP, essenceId
+    ELEMENT_RES, resistMult, foeResist, elementVsFoe, ESSENCE_DROP, essenceId,
+    THREATS, WORLD_THREATS, DUNGEON_THREATS, BOSS_DUNGEON, enemyThreats, locationThreats, dungeonThreats, HORDE
   });
 })(window.RPG);

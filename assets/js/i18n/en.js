@@ -3,6 +3,31 @@ window.RPG = window.RPG || {};
 RPG.I18N = RPG.I18N || {};
 RPG.I18N.en = {
 "phrases": {
+"Звичайні фізичні удари завдають лише половину шкоди.": "Ordinary physical blows deal only half damage.",
+"Магія (маги, посох), а ще «Розколоти броню» чи «Пробивна стріла»: розколота броня вже не гасить ударів.": "Magic (mages, a staff), or «Shatter Armour» / «Piercing Arrow»: shattered armour no longer softens blows.",
+"Магічний бар'єр": "Magic Barrier",
+"Магія завдає лише половину шкоди.": "Magic deals only half damage.",
+"Фізичні удари: ближні й дальні дамагери, танк.": "Physical blows: melee and ranged damage dealers, the tank.",
+"Цілитель ворога": "Enemy Mender",
+"Кожен 3-й хід, окрім свого удару, піднімає полеглого союзника (30% здоров'я) або лікує найпораненішого (15%). Себе й інших цілителів — ні.": "Every 3rd turn, on top of its own attack, it raises a fallen ally (30% health) or heals the most wounded one (15%). Never itself or other healers.",
+"Убити цілителя першим: ціль «Небезпечні першими», вбивця, дальник. Отрута Отруйника слабить його лікування.": "Kill the mender first: target «Dangerous first», an assassin, a ranged fighter. The Poisoner's venom weakens its healing.",
+"Натовп": "Horde",
+"Приводить по 2 слабких приспішники: у зоні стає до 8 ворогів. Приспішники — без досвіду й здобичі.": "Brings 2 weak minions each: up to 8 enemies in the zone. Minions give no experience or loot.",
+"Шкода по кількох ворогах: маги, берсерк, удари по площі; рядок черги з умовою «Ворогів у досяжності ≥ 3».": "Damage to several enemies: mages, the berserker, area blows; a queue row with the condition «Enemies in reach ≥ 3».",
+"Кожен 4-й хід заносить удар ×3 по одному героєві.": "Every 4th turn it winds up a ×3 blow at one hero.",
+"Танк з «Провокацією» забирає нищівний удар на себе — від будь-якого ворога; щити й захист від бафера.": "A tank with «Taunt» draws the crushing blow onto itself — from any enemy; shields and defence from a buffer.",
+"Отрута й прокляття": "Poison and Curse",
+"Удари отруюють: 3 раунди по 8% здоров'я (не добиває), лікування героя слабше на 60%.": "Its blows poison: 8% health for 3 rounds (never lethal), the hero's healing is 60% weaker.",
+"Хілер з розвилкою «Очищення» чи «Ясний розум» знімає отруту з усієї групи, і 3 раунди вона не чіпляється; рядок черги з лікуванням бере й отруєних.": "A healer with the «Cleansing» or «Clear Mind» fork removes the poison from the whole party, and for 3 rounds it won't stick; a queue row with healing also takes the poisoned.",
+"Стихійна аура": "Elemental Aura",
+"Кожен 3-й хід — хвиля своєї стихії по всіх героях у бою (не добиває).": "Every 3rd turn — a wave of its element over all heroes in the battle (never lethal).",
+"Опір цій стихії з броні й щита, магічний захист: «Водяний щит», «Кам'яна шкіра», «Магічний щит» посоха.": "Resistance to this element from armour and shield, magic defence: «Water Shield», «Stone Skin», the staff's «Magic Shield».",
+"Засідка": "Ambush",
+"Стрибає до заднього ряду — хілера, мага чи стрільця — і б'є його ×1,5.": "Leaps to the back line — a healer, mage or archer — and strikes it ×1.5.",
+"Будь-хто з ближнього бою не далі 2 клітинок від цілі (танк, воїн, вбивця; «Тримати стрій») перехоплює удар на себе.": "Any melee hero within 2 cells of the target (tank, warrior, assassin; «Hold the line») intercepts the blow.",
+"Загрози локації:": "Location threats:",
+"Загрози боса:": "Boss threats:",
+"Загрози:": "Threats:",
 "Союзник < 30%": "Ally < 30%",
 "Союзник < 50%": "Ally < 50%",
 "Союзник < 70%": "Ally < 70%",
@@ -5884,6 +5909,111 @@ RPG.I18N.en = {
 "Зілля мани": "Mana potions"
 },
 "patterns": [
+[
+"^Загроза: (\\S+) (.+?) — «(.+)»\\.$",
+"Threat: $1 $2 — «$3».",
+1,
+0,
+"Загроза: "
+],
+[
+"^(.+?) — «Стихійна аура» \\((\\S+) (.+?)\\): (.+)$",
+"$1 — «Elemental Aura» ($2 $3): $4",
+1,
+0,
+" — «Стихійна аура» ("
+],
+[
+"^(.+?) піднімає полеглого «(.+?)»: \\+(\\d+) HP$",
+"$1 raises the fallen «$2»: +$3 HP",
+1,
+0,
+" піднімає полеглого «"
+],
+[
+"^(.+?) лікує себе: \\+(\\d+) HP$",
+"$1 heals itself: +$2 HP",
+1,
+0,
+" лікує себе: +"
+],
+[
+"^(.+?) лікує «(.+?)»: \\+(\\d+) HP$",
+"$1 heals «$2»: +$3 HP",
+1,
+0,
+" лікує «"
+],
+[
+"^Отрута: (.+?) −(\\d+) HP$",
+"Poison: $1 −$2 HP",
+1,
+0,
+"Отрута: "
+],
+[
+"^(.+?) вистрибує із засідки до (.+)$",
+"$1 leaps out of ambush at $2",
+1,
+0,
+" вистрибує із засідки до "
+],
+[
+"^(.+?) прикриває (.+?): (.+)$",
+"$1 covers $2: $3",
+1,
+0,
+" прикриває "
+],
+[
+"^(.+) \\(приспішник\\) (\\d+)$",
+"$1 (minion) $2",
+1,
+0,
+" (приспішник) "
+],
+[
+"^(.+) \\(приспішник\\)$",
+"$1 (minion)",
+1,
+0,
+" (приспішник)"
+],
+[
+"^Відповідь: (.+)$",
+"Answer: $1",
+1,
+0,
+"Відповідь: "
+],
+[
+" \\(важка броня −(\\d+)%\\)",
+" (heavy armour −$1%)",
+0,
+0,
+" (важка броня −"
+],
+[
+" \\(магічний бар'єр −(\\d+)%\\)",
+" (magic barrier −$1%)",
+0,
+0,
+" (магічний бар'єр −"
+],
+[
+" \\(удар із засідки ×([\\d,]+)\\)",
+" (ambush strike ×$1)",
+0,
+0,
+" (удар із засідки ×"
+],
+[
+"; ([^;]+?) отруєн(?:ий|а)",
+"; $1 is poisoned",
+0,
+0,
+" отруєн"
+],
 [
 "^(.*?) діє за умовою «(.*?)»$",
 "$1 acts on the condition «$2»",

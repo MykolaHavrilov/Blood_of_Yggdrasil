@@ -634,6 +634,8 @@
       if (z === "Б" && opts.boss) specs = [typeof opts.boss === "string" ? { id: opts.boss } : { ...opts.boss }, ...(opts.pickFoes ? opts.pickFoes(z, Math.min(3, n - 1)) : pickNormal(Math.min(3, n - 1)))];
       else specs = opts.pickFoes ? opts.pickFoes(z, n) : pickNormal(n);
       specs = specs.slice(0, z === "Б" && opts.boss ? 4 : encounter ? encounterCap(n) : n);
+      // «Натовп» у «Тактику» (battle.js → hordeSpecs): приспішники до ворогів з цією загрозою; opts.threats — примусово так / ні
+      if (specs.length && RPG.hordeSpecs) specs = RPG.hordeSpecs(specs, opts.difficulty, opts.threats);
       if (specs.length && RPG.equipFoes) RPG.equipFoes(specs, alive().map(h => h.ms));
       if (specs.length && RPG.commFoeMods) RPG.commFoeMods(specs, alive().map(h => h.ms));   // нігті Наґльфара: Хелла слабша
       // місця: спершу «В» (випадково), далі — найближчі до них клітинки зони; у Б — найдальші від входу
@@ -703,7 +705,7 @@
         });
       };
       const B = RPG.createBattle(members, Z.specs, { maze, cover: opts.cover, heroCells: liveH.map(h => h.pos), foePos: Z.pos,
-        asleep: true, away, vision: true, afterSlot, difficulty: opts.difficulty,
+        asleep: true, away, vision: true, afterSlot, difficulty: opts.difficulty, threats: opts.threats,
         prd: liveH.map(h => (h.prd ||= {})) });   // псевдовипадкові кидки героя — один лічильник на весь прохід (пункт 3 плану)
       if (why === "shot") B.wake(B.foes[0], `${shooter.name} стріляє здалеку`);
       while (B.round < (RPG.BATTLE_MAX_ROUNDS || 100)) {

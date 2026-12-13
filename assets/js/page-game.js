@@ -71,6 +71,12 @@
     const placeName = locData.house ? (RPG.houseHere(save)?.name || locData.name) : locData.name;
     $("location-name").textContent = placeName;
     $("location-desc").textContent = locData.description;
+    // Загрози звичайних ворогів бойової локації в «Тактику» (data/enemies.js → locationThreats): значки з підказкою
+    if (locData.type === "combat" && RPG.ui.threatsShown(save)) {
+      const row = RPG.ui.threatBadges(RPG.locationThreats(locId), "Загрози локації:");
+      // під шапкою-посиланням на мапу, а не всередині (клік по значку не має вести на мапу)
+      if (row) { row.id = "location-threats"; ($("location-desc").closest("a") || $("location-desc")).after(row); }
+    }
     // Фон локації (assets/images/locations/loc_<id>.webp) — за портретами та в банері.
     // Якщо картинки ще немає, лишається фон теми.
     // у місті район може мати свій фон (districts[…].image → locations/loc_<image>.webp), напр. Затоплена штольня у Свартгарді
@@ -286,6 +292,9 @@
       if (!inGate) return;
       panel.innerHTML = "";
       panel.append(el("h3", null, `Данж «${dungeonInfo.name}»`), noteP(dungeonInfo.description));
+      // загрози боса в «Тактику» (data/enemies.js → dungeonThreats) — щоб підібрати склад і поведінку до входу
+      const bossThreats = RPG.ui.threatsShown(save) ? RPG.ui.threatBadges(RPG.dungeonThreats(dungeonInfo.id), "Загрози боса:") : null;
+      if (bossThreats) { const p = el("p", "note dungeon-threats"); p.append(bossThreats); panel.append(p); }
       panel.append(noteP(
         `Лабіринт від входу до кімнати боса: ${RPG.DUNGEON_POOL_TEXT(dungeonInfo, 0)}; у кімнаті боса — «${RPG.ENEMIES[dungeonInfo.boss].name}» і приспішники.`),
         noteP("Зілля й відновлення HP/MP у данжі не діють — лікують лише навички. Досвід і здобич — тільки за кімнату боса."));
@@ -393,6 +402,13 @@
         Object.assign(face.style, RPG.enemySpriteStyle(f.id));
         const info = el("div", "party-info");
         info.append(el("strong", null, `${e.name} · рів. ${e.level}${gsText(e)}${f.champion ? " · чемпіон" : ""}${e.boss ? " · бос" : ""}${weaponText(e)}`));
+        // загрози цього ворога в «Тактику» (THREATS): значки, назви — у підказці
+        const ft = !f.minion && RPG.ui.threatsShown(save) ? RPG.enemyThreats(f.id) : [];
+        if (ft.length) {
+          const mini = el("span", "threat-mini", ft.map(t => RPG.THREATS[t].icon).join(""));
+          mini.title = ft.map(t => RPG.THREATS[t].name).join(", ");
+          info.append(mini);
+        }
         const hp = miniBar("bar-hp", "HP", "foe-hp-" + i);
         setBar(hp, e.stats.hp, e.stats.hp);
         info.append(hp);
@@ -1385,7 +1401,8 @@
         enemies: paid.flatMap(p => p.result.enemies), events: last ? last.events : [],
         enemyIds: run.win ? battles.flatMap(p => p.result.enemyIds || []) : (last?.result.enemyIds || [])
       };
-      return { run, battles, result, paidSpecs: paid.flatMap(p => p.specs), encounter: dun ? null : loc.encounter };
+      // приспішники «Натовпу» (battle.js → hordeSpecs) не дають майстерності й досвіду навичок
+      return { run, battles, result, paidSpecs: paid.flatMap(p => p.specs.filter(s => !s.minion)), encounter: dun ? null : loc.encounter };
     }
 
     // Показ проходу: хода → поява ворогів → бій зони → зілля. stepByStep — по кроку; інакше одразу все

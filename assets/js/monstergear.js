@@ -280,7 +280,19 @@
   }
 
   // Ворог зі специфікації бою { id, champion, gear }
+  // Приспішник «Натовпу» (battle.js → hordeSpecs; data/enemies.js → HORDE): частка здоров'я, атаки й магії, позначка в імені
+  function minionOf(e) {
+    const H = RPG.HORDE || { hp: 0.4, atk: 0.6 }, s = { ...e.stats };
+    s.hp = Math.max(1, Math.round(s.hp * H.hp));
+    if (s.attack) s.attack = Math.max(1, Math.round(s.attack * H.atk));
+    if (s.magic) s.magic = Math.max(1, Math.round(s.magic * H.atk));
+    return { ...e, name: `${e.name} (приспішник)`, stats: s, exp: 0 };
+  }
   function enemyFromSpec(spec) {
+    const e = enemyFromSpecRaw(spec);
+    return e && spec.minion ? minionOf(e) : e;
+  }
+  function enemyFromSpecRaw(spec) {
     const base = RPG.getEnemy(spec.id, spec.champion);
     if (!base) return null;
     if (!spec.gear) return { ...base, gs: 0 };
