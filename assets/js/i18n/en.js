@@ -3,6 +3,44 @@ window.RPG = window.RPG || {};
 RPG.I18N = RPG.I18N || {};
 RPG.I18N.en = {
 "phrases": {
+"Ближній дамагер": "Melee damage dealer",
+"Асасин": "Assassin",
+"Дальній дамагер": "Ranged damage dealer",
+"Бафер": "Buffer",
+"Новобранець": "Recruit",
+"Уперед": "Forward",
+"іде до найближчого ворога": "goes to the nearest enemy",
+"Тримати стрій": "Hold the line",
+"не далі 2 клітинок від танка (без танка — від того, хто попереду), б'є тих, хто підійшов": "stays within 2 cells of the tank (no tank — of whoever is in front), hits those who come close",
+"Тримати дистанцію": "Keep distance",
+"стоїть на відстані своєї атаки й відступає, коли ворог поруч (ближній бій — як «Тримати стрій»)": "stays at attack range and steps back when an enemy is adjacent (melee — like «Hold the line»)",
+"Найближчий": "Nearest",
+"б'є найближчого ворога": "hits the nearest enemy",
+"Найслабший": "Weakest",
+"добиває того, у кого найменше здоров'я": "finishes off the one with the least health",
+"Небезпечні першими": "Dangerous first",
+"спершу хілер, маг і стрілець ворога": "the enemy healer, caster and archer first",
+"Відступити до танка": "Fall back to the tank",
+"крок до танка (без танка — до найміцнішого союзника), вороги підуть за героєм": "moves to the tank (no tank — to the toughest ally), the enemies follow the hero",
+"Відповісти": "Strike back",
+"захисна навичка чи удар по площі з черги — поза її порядком": "a defensive skill or an area attack from the queue — out of its order",
+"Покликати на допомогу": "Call for help",
+"танк б'є й провокує тих, хто б'є героя, а хілер лікує його першим": "the tank hits and taunts the hero's attackers, and the healer heals the hero first",
+"Боси": "Bosses",
+"Свій": "Custom",
+"Прийняти пресети": "Accept presets",
+"Поведінка героїв — пресети їхніх ролей.": "Hero behaviour — their role presets.",
+"Клітинки": "Cells",
+"Поведінка": "Behaviour",
+"Режим «Тактик»: перед першим боєм гляньте, як діятимуть герої, і підтвердіть — «До бою!» або «Прийняти пресети».": "«Tactician» mode: before the first battle, look at how the heroes will act and confirm — «To battle!» or «Accept presets».",
+"Роль задає пресет поведінки героя в бою. Поведінку можна змінити кожному окремо у трьох наборах: «Локації» чи «Свій» — для звичайних боїв (який — обираєте нижче), «Боси» — вмикається сам у бою з босом. Під натиском — коли поруч 3+ ворогів або героя з його минулого ходу били 3+ різних ворогів. Зміни зберігаються одразу.": "The role sets the hero's behaviour preset in battle. Behaviour can be changed for each hero in three sets: «Locations» or «Custom» — for ordinary battles (choose which below), «Bosses» — switches on by itself in a boss fight. Under pressure — when 3+ enemies are adjacent or 3+ different enemies have hit the hero since their last turn. Changes are saved at once.",
+"Що означають варіанти": "What the options mean",
+"Звичайні бої — набір": "Ordinary battles — set",
+"пресет ролі": "role preset",
+"Пресет ролі": "Role preset",
+"Рух": "Movement",
+"Перша ціль": "First target",
+"Під натиском": "Under pressure",
 "епічна — 60% + 1 епічний, легендарна — 70% + Небесна іскра. Досвід — за кожен матеріал: 1 / 3 / 8 / 25. Руни з гнізд коваль спершу виймає — вони тріскаються й повертаються зламаними. Розбираються лише речі з інвентаря — рецепт не потрібен; вдягнені спершу зніміть, зі скринь — заберіть в інвентар.": "epic — 60% + 1 epic, legendary — 70% + a Heavenly Spark. Experience — for each material: 1 / 3 / 8 / 25. The smith first takes the runes out of the sockets — they crack and come back to you broken. Only items from the inventory are salvaged — no recipe needed; take off equipped ones first, take ones from chests into the inventory.",
 "Вийнята з гнізда руна тріскається і стає зламаною. Так само тріскаються руни в речі, яку розбирають у кузні: коваль спершу виймає їх сам, і зламані руни повертаються вам.": "A rune taken out of a socket cracks and becomes broken. Runes in an item salvaged at the forge crack the same way: the smith takes them out first, and the broken runes come back to you.",
 "Річ із рунами торговець купує дорожче: до її ціни додається половина ціни кожної руни в гніздах — що рідкісніша руна, то більше.": "A merchant pays more for an item with runes: half the price of every rune in its sockets is added to its price — the rarer the rune, the more.",
@@ -5806,6 +5844,76 @@ RPG.I18N.en = {
 "Зілля мани": "Mana potions"
 },
 "patterns": [
+[
+"^(.*?) — веде групу$",
+"$1 — leads the group",
+1,
+0,
+" — веде групу"
+],
+[
+"^Ще не розставлено на клітинках: (.*?) — вкладка «Клітинки»\\.$",
+"Not placed on cells yet: $1 — see the «Cells» tab.",
+1,
+0,
+"Ще не розставлено на клітинках: "
+],
+[
+"^Поведінка героїв — набір «(.*?)»$",
+"Hero behaviour — the «$1» set",
+1,
+0,
+"Поведінка героїв — набір «"
+],
+[
+"^(.*?) просувається, тримаючи стрій \\(до ворога (.*?) кл\\.\\)$",
+"$1 advances, holding the line ($2 cells to the enemy)",
+1,
+0,
+" просувається, тримаючи стрій (до ворога "
+],
+[
+"^(.*?) повертається в стрій до (.*?)$",
+"$1 returns to the line beside $2",
+1,
+0,
+" повертається в стрій до "
+],
+[
+"^(.*?) тримає стрій$",
+"$1 holds the line",
+1,
+0,
+" тримає стрій"
+],
+[
+"^(.*?) відступає й тримає дистанцію \\(до ворога (.*?) кл\\.\\)$",
+"$1 steps back to keep distance ($2 cells to the enemy)",
+1,
+0,
+" відступає й тримає дистанцію (до ворога "
+],
+[
+"^(.*?) під натиском відступає до (.*?)$",
+"$1 falls back under pressure to $2",
+1,
+0,
+" під натиском відступає до "
+],
+[
+"^(.*?) під натиском \\((.*?)\\) кличе на допомогу$",
+"$1 is under pressure ($2) and calls for help",
+1,
+0,
+") кличе на допомогу"
+],
+[
+"^(.*?) під натиском \\((.*?)\\) відповідає поза чергою$",
+"$1 is under pressure ($2) and strikes back out of turn",
+1,
+0,
+") відповідає поза чергою"
+],
 [" — Алхімія (\\d+) рівня!", " — Alchemy level $1!", 0, 0, " — Алхімія "],
 ["^(.+?) — покращення$", "$1 — upgrade", 1, 0, " — покращення"],
 ["^(.+?) \\(з (\\d+) рів\\.\\)$", "$1 (from level $2)", 1, 0, " рів.)"],

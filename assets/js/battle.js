@@ -364,6 +364,21 @@
   // AI.off = true — як до пункту 4 (усі б'ють найближчого); AI.assassinOff — вбивці як звичайні ближні: для порівнянь у симуляції
   const AI = { off: false, assassinOff: false, stickTurns: 2, tauntRoles: ["melee", "tank"], tauntNear: 2 };
 
+  // ---------- Поведінка героїв (план «Тактика і друга група», етап 1; рішення користувача 2026-12-13) ----------
+  // Кожен герой має роль і поведінку з набору бою (character.js → heroTactic; варіанти й пресети — data/classes.js → TACTIC):
+  //  • рух: «Уперед» — як раніше; «Тримати стрій» — не далі lineDist клітинок від танка (без танка — від союзника,
+  //    що найближче до ворогів), б'є тих, хто підійшов; «Тримати дистанцію» — дальник (дальність ≥ 2) стоїть на відстані
+  //    атаки й відступає від ворога поруч (хід без удару, не частіше ніж раз на kiteEvery своїх ходів); ближній бій — як «Стрій»;
+  //  • перша ціль серед досяжних: найближчий / з найменшим HP / «небезпечні першими» (хілер, маг, стрілець ворога —
+  //    до них «Уперед» і йде, в обхід строю);
+  //  • натиск — press і більше ворогів поруч або стільки різних ворогів, що били героя з його минулого ходу:
+  //    «Відступити до танка» (хід руху до танка, без танка — до союзника з найбільшим HP; раз на retreatEvery ходів),
+  //    «Відповісти» (перша готова в черзі захисна навичка чи удар по площі — поза порядком черги),
+  //    «Покликати на допомогу» (до наступного ходу героя танк б'є тих, хто тисне на нього, а хілер лікує його першим).
+  // Бій із босом — набір «Боси» (про це рядок у журналі). TACTIC_AI.off = true — усі герої як до етапу 1 (для порівнянь)
+  const TACTIC_AI = { off: false, lineDist: 2, press: 3, kiteEvery: 3, retreatEvery: 2 };
+  const DANGER = { healer: 3, caster: 2, ranged: 1 };   // «Небезпечні першими»: хто важливіший серед досяжних
+
   // ---------- Контроль звичайних ворогів (решта етапу 1; рішення користувача 2026-12-11) ----------
   // З 4 світу (Ванагейм) танк після влучного удару оглушує героя, маг — сковує кригою: шанс chance% за атаку, на turns хід,
   // через рятівний кидок героя (оглушення — Витривалість, крига — Дух, обидва — стійкість до контролю з речей).
@@ -760,8 +775,8 @@
 
   // ---------- Дії героя ----------
   // Що герой робить зараз: { type: "skill" | "spell" | "attack", id?, sk?, lvl? }
-  function resolveAction(H) {
-    const action = H.queue[H.qi % H.queue.length];
+  function resolveAction(H, at = H.qi) {
+    const action = H.queue[at % H.queue.length];
     const sk = H.heroSk?.[action] || RPG.SKILLS?.[action];   // з розвилками героя (пункт 15) і його ціною мани
     if (sk) {
       const lvl = H.skillLevels[action] || 0;
@@ -1172,6 +1187,9 @@
     };
     const cut = bestPassive("dmgCut").v;
     if (cut) for (const H of heroes) H.dmgCut = cut;
+    // Поведінка героїв (TACTIC_AI): набір «Боси» — коли серед ворогів є бос, інакше — набір звичайних боїв групи
+    const tacSet = opts.tacticSet || (RPG.tacticSetFor ? RPG.tacticSetFor(members[0], foes.some(f => f.enemy.boss)) : "loc");
+    heroes.forEach((h, i) => { h.tac = TACTIC_AI.off || !RPG.heroTactic ? null : RPG.heroTactic(members[i], tacSet); });
     foes.forEach((f, i) => { f.pos = { ...foePos[i] }; f.idx = i; });
     // opts.asleep — true (усі) або [true/false] для кожного ворога: сплячий не ходить, доки герой не зайде в його зону
     //   або доки когось із зони не атакують (тоді прокидається вся зона — f.zone, клітинка карти)
@@ -1301,7 +1319,8 @@
     // до найближчої клітинки, звідки можна вдарити когось із targets; за хід — до MOVE_STEPS клітинок.
     // Якщо такої клітинки не дістатись (усе заступили) — крок «просто ближче», як раніше.
     // Повертає нову відстань до найближчого суперника або null (немає куди)
-    function moveToward(U, targets, reach = 1) {
+    // lim = { at, max } — лише клітинки не далі max від at (герой тримає стрій); не знайшлося — null, без кроку «просто ближче»
+    function moveToward(U, targets, reach = 1, lim = null) {
       const busy = new Set(bodies().filter(x => x !== U).map(x => keyOf(x.pos)));
       const startKey = keyOf(U.pos);
       const prev = new Map([[startKey, null]]);
@@ -1313,11 +1332,13 @@
           if (!dr && !dc) continue;
           const q = { r: p.r + dr, c: p.c + dc }, k = keyOf(q);
           if (!inField(q) || prev.has(k) || walls.has(k) || busy.has(k)) continue;
+          if (lim && cellDist(q, lim.at) > lim.max + 2) continue;
           prev.set(k, keyOf(p));
-          if (targets.some(T => canHitFrom(q, T, reach))) { goal = q; break; }
+          if ((!lim || cellDist(q, lim.at) <= lim.max) && targets.some(T => canHitFrom(q, T, reach))) { goal = q; break; }
           queue.push(q);
         }
       }
+      if (!goal && lim) return null;
       if (!goal) {
         let d = null;
         for (let i = 0; i < MOVE_STEPS; i++) {
@@ -1365,6 +1386,7 @@
     const spreadTxt = foes.length > 1 && foeSpread === "pack" ? " Вороги тримаються купою."
       : foes.length > 1 && foeSpread === "scatter" ? " Вороги розсипались по полю." : "";
     push({ who: "info", text: `Бій починається: ${heroNames} проти ${foeNames}. До найближчого ворога — ${minDist()} кл.${spreadTxt}` });
+    if (tacSet === "boss" && heroes.some(h => h.tac)) push({ who: "info", text: `Поведінка героїв — набір «${RPG.TACTIC?.sets?.boss || "Боси"}»` });
 
     // Пробудження: сплячий ворог f і вся його зона (без карти — лише він сам). why — причина для журналу
     function wake(f, why) {
@@ -1396,12 +1418,14 @@
       const sk = act.sk, area = sk.area || "self";
       const chain = chainOf(H);
       const aliveH = () => (chain ? heroes.filter(a => a.hp > 0 && !a.away && chain.has(a)) : heroes.filter(a => a.hp > 0 && !a.away));
-      const mostWounded = () => aliveH().filter(hurt).sort(byWound)[0] || null;
+      // «Покликати на допомогу» (TACTIC_AI): поранений, що кличе, — першим
+      const callFirst = (a, b) => (b.calling && hurt(b) ? 1 : 0) - (a.calling && hurt(a) ? 1 : 0) || byWound(a, b);
+      const mostWounded = () => aliveH().filter(hurt).sort(callFirst)[0] || null;
       if (sk.extra) {
         // Цілюща хвиля: себе + до 3 союзників (спершу найпораненіші, решта — випадково), кожен слабше
         const others = aliveH().filter(a => a !== H);
         const rest = others.filter(a => !hurt(a)).sort(() => Math.random() - 0.5);
-        const picked = [...others.filter(hurt).sort(byWound), ...rest].slice(0, sk.extra.length);
+        const picked = [...others.filter(hurt).sort(callFirst), ...rest].slice(0, sk.extra.length);
         const grow = sk.healPct[1] * (act.lvl - 1);
         return { targets: [H, ...picked], pcts: [RPG.skillValue(sk.healPct, act.lvl), ...picked.map((_, i) => sk.extra[i] + grow)] };
       }
@@ -1410,7 +1434,7 @@
       if (area === "wounded") {
         const w = mostWounded();
         if (w && sk.wounded2) {                          // розвилка «Друга молитва»: ще другий найпораненіший — на частку основного
-          const w2 = aliveH().filter(a => hurt(a) && a !== w).sort(byWound)[0];
+          const w2 = aliveH().filter(a => hurt(a) && a !== w).sort(callFirst)[0];
           const p = RPG.skillValue(sk.healPct, act.lvl);
           if (w2) return { targets: [w, w2], pcts: [p, Math.round(p * sk.wounded2) / 100] };
         }
@@ -1692,6 +1716,7 @@
 
     function heroTurn(H) {
       H.turnNo++;
+      H.calling = null;                                    // поклик на допомогу (TACTIC_AI) — до наступного ходу героя
       if (H.ccImmune > 0) H.ccImmune--;                    // імунітет до контролю після оглушення (пункт 2)
       if (H.stun > 0) {
         H.stun--;
@@ -1704,8 +1729,129 @@
       heroAct(H);
     }
 
-    // Дія героя з черги. Пропущене лікування (heroHeal → "skip") минає, і береться наступна дія
+    // ---------- Поведінка героя (TACTIC_AI угорі) ----------
+    const isTank = U => U.tac?.role === "tank";
+    // Натиск: стільки ворогів поруч або стільки різних ворогів, що били героя з його минулого ходу
+    const pressOf = H => Math.max(targetE().filter(E => dist(E, H) <= 1).length, H.hitBy?.size || 0);
+    // Ціль серед досяжних за «Першою ціллю» героя; null — ні до кого не дістає
+    function heroTarget(H, list, reach) {
+      const t = H.tac?.target;
+      if (!t || t === "near") return nearestInReach(H, list, reach);
+      const can = list.filter(T => canHitFrom(H.pos, T, reach));
+      if (!can.length) return null;
+      const byD = (a, b) => dist(H, a) - dist(H, b);
+      if (t === "weak") return can.sort((a, b) => a.hp - b.hp || byD(a, b))[0];
+      const dz = T => DANGER[T.enemy.role] || 0;
+      return can.sort((a, b) => dz(b) - dz(a) || byD(a, b))[0];
+    }
+    // «Тримати стрій»: орієнтир — найближчий танк; без танка — союзник, найближчий до ворогів.
+    // Орієнтир — лише той, хто сам не тримає стрій (інакше двоє чекали б одне одного); нікого — null («Уперед»)
+    function lineAnchor(H) {
+      const others = aliveH().filter(a => a !== H && a.tac?.move !== "line");
+      const tanks = others.filter(isTank);
+      if (tanks.length) return tanks.sort((a, b) => dist(H, a) - dist(H, b))[0];
+      const es = awakeE();
+      if (!others.length || !es.length) return null;
+      const front = a => Math.min(...es.map(E => dist(a, E)));
+      return others.sort((a, b) => front(a) - front(b) || dist(H, a) - dist(H, b))[0];
+    }
+    // Рух у строю: до клітинки, звідки дістає ворога, не далі lineDist від орієнтира; інакше — назад у стрій або чекати
+    function holdLine(H, targets, reach) {
+      const A = lineAnchor(H);
+      if (!A) return false;
+      const d = moveToward(H, targets, reach, { at: A.pos, max: TACTIC_AI.lineDist });
+      if (d !== null) { push({ who: "hero", move: true, text: `${H.name} просувається, тримаючи стрій (до ворога ${d} кл.)`, crit: false }); return true; }
+      if (dist(H, A) > TACTIC_AI.lineDist && moveToward(H, [A], 1) !== null) {
+        push({ who: "hero", move: true, text: `${H.name} повертається в стрій до ${A.name}`, crit: false });
+        return true;
+      }
+      push({ who: "hero", move: true, text: `${H.name} тримає стрій`, crit: false });
+      return true;
+    }
+    // «Тримати дистанцію»: ворог поруч — відступ на клітинку, де поруч нікого, а когось ще дістає (як KITE ворогів)
+    function heroKite(H, reach) {
+      if (reach < 2 || H.turnNo - (H.kiteTurn ?? -99) < TACTIC_AI.kiteEvery) return false;
+      const es = targetE();
+      const near = p => Math.min(...es.map(E => cellDist(p, E.pos)));
+      if (!es.length || near(H.pos) > 1) return false;
+      const busy = new Set(bodies().filter(x => x !== H).map(x => keyOf(x.pos)));
+      const seen = new Set([keyOf(H.pos)]);
+      let layer = [H.pos], best = null, bestD = 1;
+      for (let s = 0; s < 2; s++) {
+        const next = [];
+        for (const p of layer) for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+          if (!dr && !dc) continue;
+          const q = { r: p.r + dr, c: p.c + dc }, k = keyOf(q);
+          if (!inField(q) || seen.has(k) || walls.has(k) || busy.has(k)) continue;
+          seen.add(k);
+          next.push(q);
+          const d = near(q);
+          if (d > bestD && d <= reach && es.some(E => canHitFrom(q, E, reach))) { best = q; bestD = d; }
+        }
+        layer = next;
+      }
+      if (!best) return false;
+      H.pos = { r: best.r, c: best.c };
+      H.kiteTurn = H.turnNo;
+      push({ who: "hero", move: true, text: `${H.name} відступає й тримає дистанцію (до ворога ${bestD} кл.)`, crit: false });
+      return true;
+    }
+    // «Відступити до танка» під натиском: хід руху до танка (без танка — до союзника з найбільшим HP)
+    function retreatToTank(H) {
+      if (isTank(H) || H.turnNo - (H.retreatTurn ?? -99) < TACTIC_AI.retreatEvery) return false;
+      const others = aliveH().filter(a => a !== H);
+      const tanks = others.filter(isTank);
+      const T = tanks.length ? tanks.sort((a, b) => dist(H, a) - dist(H, b))[0]
+        : others.sort((a, b) => b.base.hp - a.base.hp || dist(H, a) - dist(H, b))[0];
+      if (!T || dist(H, T) <= 1) return false;
+      const was = keyOf(H.pos);
+      if (moveToward(H, [T], 1) === null || keyOf(H.pos) === was) return false;
+      H.retreatTurn = H.turnNo;
+      push({ who: "hero", move: true, text: `${H.name} під натиском відступає до ${T.name}`, crit: false });
+      return true;
+    }
+    // «Провокація» має сенс: героя ще не провокують, а поруч є кого (так само перевіряє heroDo)
+    const tauntUseful = (H, sk) => !(AI.off || tauntOf(H) ||
+      !targetE().some(E => (tauntable(E) || sk.tauntAll) && dist(E, H) <= Math.max(AI.tauntNear, sk.tauntAll ? E.range : 0)));
+    // «Відповісти»: захисна навичка (щит, ухильність, провокація, захист поруч) чи удар по площі — що вже не діє на героя
+    const answerSkill = (H, a) => a.type === "skill" && (
+      (a.sk.kind === "buff" && !a.sk.blink && (a.sk.taunt ? tauntUseful(H, a.sk) : (a.sk.area === "near" || a.sk.area === "guard" ||
+        ["defensePct", "magicDefensePct", "dodge"].some(k => a.sk.effects?.[k])) && !H.buffs[a.id])) ||
+      (a.sk.kind === "attack" && (a.sk.spread || a.sk.splash)));
+    function answerAt(H) {
+      for (let k = 0; k < H.queue.length; k++) if (answerSkill(H, resolveAction(H, H.qi + k))) return H.qi + k;
+      return null;
+    }
+
+    // Хід героя: спершу поведінка під натиском, далі — дія з черги (heroDo)
     function heroAct(H) {
+      const T = H.tac;
+      H.calling = null;
+      const n = T ? pressOf(H) : 0;
+      const by = H.hitBy;
+      H.hitBy = null;
+      if (!T || n < TACTIC_AI.press) return heroDo(H);
+      if (T.press === "call") {
+        const help = aliveH().some(a => a !== H && (isTank(a) || a.tac?.role === "healer"));
+        if (help) {
+          H.calling = [...new Set([...(by || []), ...targetE().filter(E => dist(E, H) <= 1)])].filter(E => E.hp > 0);
+          push({ who: "hero", move: true, text: `${H.name} під натиском (${n}) кличе на допомогу`, crit: false });
+        }
+        return heroDo(H);
+      }
+      if (T.press === "tank") return retreatToTank(H) ? undefined : heroDo(H);
+      const at = answerAt(H);
+      if (at === null || at === H.qi) return heroDo(H, at !== null);
+      const keep = H.qi;
+      H.qi = at;
+      push({ who: "hero", move: true, text: `${H.name} під натиском (${n}) відповідає поза чергою`, crit: false });
+      heroDo(H, true);
+      H.qi = keep;
+    }
+
+    // Дія героя з черги. Пропущене лікування (heroHeal → "skip") минає, і береться наступна дія.
+    // answer — дія «Відповісти» під натиском (без відступу «Тримати дистанцію»)
+    function heroDo(H, answer = false) {
       let act = { type: "attack" };
       for (let i = 0; i < H.queue.length; i++) {
         const a = resolveAction(H);
@@ -1715,18 +1861,30 @@
         }
         if (a.type === "skill" && a.sk.area === "revive" && (reviveBanned() || !reviveTarget(H, a))) { H.qi++; continue; }   // оберіг уже на всіх або відродження вже неможливе
         if (a.type === "skill" && a.sk.blink && !blinkPlan(H, a)) { H.qi++; continue; }                  // нікого поруч — далі з черги
-        if (a.type === "skill" && a.sk.taunt && (AI.off || tauntOf(H) ||
-          !targetE().some(E => (tauntable(E) || a.sk.tauntAll) && dist(E, H) <= Math.max(AI.tauntNear, a.sk.tauntAll ? E.range : 0)))) { H.qi++; continue; }
+        if (a.type === "skill" && a.sk.taunt && !tauntUseful(H, a.sk)) { H.qi++; continue; }
         act = a;
         break;
       }
       if (act.type === "skill" && act.sk.kind === "buff") { if (heroBuff(H, act)) useSkill(H, act.id); return; }
       const reach = rangeOf(act, H);
-      let target = nearestInReach(H, targetE(), reach);
+      const tac = H.tac;
+      if (tac?.move === "range" && !answer && heroKite(H, reach)) return;
+      // танк іде на поклик: б'є тих, хто тисне на союзника (TACTIC_AI → «Покликати на допомогу»)
+      const called = isTank(H) ? [...new Set(aliveH().filter(a => a !== H && a.calling).flatMap(a => a.calling))]
+        .filter(E => targetE().includes(E)) : [];
+      let target = (called.length ? nearestInReach(H, called, reach) : null) || heroTarget(H, targetE(), reach);
       if (!target && reach > 1) target = nearestInReach(H, aliveE().filter(f => f.asleep && !(f.frozen > 0) && sees(H, f)), reach);
       if (!target) {
         if (!targetE().length) { push({ who: "hero", move: true, text: `${H.name} чекає, поки розтане крига`, crit: false }); return; }
-        const d = moveToward(H, targetE(), reach);
+        let goal = targetE();
+        if (called.length) goal = called;
+        else if (tac?.target === "danger" && tac.move === "advance") {
+          const dz = goal.filter(E => DANGER[E.enemy.role]);
+          if (dz.length) goal = dz;
+        }
+        if (!called.length && (tac?.move === "line" || (tac?.move === "range" && reach < 2)) && holdLine(H, goal, reach)) return;
+        let d = moveToward(H, goal, reach);
+        if (d === null && goal.length < targetE().length) d = moveToward(H, targetE(), reach);
         if (d !== null) push({ who: "hero", move: true, text: `${H.name} просувається вперед (до ворога ${d} кл.)`, crit: false });
         else push({ who: "hero", move: true, text: `${H.name} чекає — шлях уперед зайнятий`, crit: false });
         return;
@@ -1893,6 +2051,7 @@
     // Удар ворога по герою H (подія ev): у журнал; якщо герой упав — порятунок від загибелі, інакше «Ангел-хранитель»
     function foeHit(H, ev) {
       cur.target = H;
+      if (cur.actor?.side === "enemy") (H.hitBy ||= new Set()).add(cur.actor);   // натиск (TACTIC_AI)
       push(ev);
       if (H.hp <= 0) { if (!saveFromDeath(H) && multi && aliveH().length) push({ who: "info", text: `${H.name} падає без сил…` }); }
       else guardianAngel(H);
@@ -2147,7 +2306,7 @@
 
   // Стихії героя для сторінки «Персонаж»: { weapon: стихія зброї | null, resist: { стихія: опір у % } }
   const heroElements = ms => ({ weapon: weaponElementOf(ms), resist: heroResists(ms) });
-  Object.assign(RPG, { heroElements, BATTLE_AI: AI, BATTLE_CRIT_RES: CRIT_RES, BATTLE_BOSS: BOSS, BATTLE_LONG: LONG, healCutAt, bossPct, critMul, foeCritMul, BATTLE_FOE_CC: FOE_CC, BATTLE_KITE: KITE, BATTLE_ACC: ACC, effDodge, BATTLE_CC: CC, ccMult, heroCcRes, simulateBattle, simulatePartyBattle, createBattle, HERO_VISION, ENEMY_VISION, visionOf, rollEnemyGroup, enemyGroupCap, enemyGroupRange, roundSchedule, speedBand, SPEED_BANDS, BATTLE_START_DISTANCE: START_DISTANCE, BATTLE_MAX_TURNS: MAX_TURNS, BATTLE_MAX_ROUNDS: MAX_ROUNDS, applyDifficulty, enemyWithDifficulty, BATTLE_LUCK: LUCK_B, luckTry, luckCurse,
+  Object.assign(RPG, { heroElements, BATTLE_AI: AI, BATTLE_TACTIC: TACTIC_AI, BATTLE_CRIT_RES: CRIT_RES, BATTLE_BOSS: BOSS, BATTLE_LONG: LONG, healCutAt, bossPct, critMul, foeCritMul, BATTLE_FOE_CC: FOE_CC, BATTLE_KITE: KITE, BATTLE_ACC: ACC, effDodge, BATTLE_CC: CC, ccMult, heroCcRes, simulateBattle, simulatePartyBattle, createBattle, HERO_VISION, ENEMY_VISION, visionOf, rollEnemyGroup, enemyGroupCap, enemyGroupRange, roundSchedule, speedBand, SPEED_BANDS, BATTLE_START_DISTANCE: START_DISTANCE, BATTLE_MAX_TURNS: MAX_TURNS, BATTLE_MAX_ROUNDS: MAX_ROUNDS, applyDifficulty, enemyWithDifficulty, BATTLE_LUCK: LUCK_B, luckTry, luckCurse,
     BATTLE_FIELD: FIELD, placeHeroes, placeFoes, placeFoesLocal, fieldPos, zoneCells, randomCorner, oppositeCorner,
     makeObstacles, hasSight, OBSTACLE_KINDS, placeFoesFree, cellDist, inHeroZone: inZone });
 })(window.RPG);

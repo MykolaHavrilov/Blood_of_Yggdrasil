@@ -1871,6 +1871,12 @@ main > a.location { display: flex; margin-bottom: 10px; }
 .quest-entry-head .quest-stars { line-height: 1.5; }
 .quest-take { display: flex; gap: 4px; flex: none; }
 .quest-take .quest-take-star { min-width: 2.6em; padding-inline: 8px; letter-spacing: 1px; }
+/* Рядки завдань Гільдії: назва й нагорода не стискаються в стовпчик по слову — кнопки переходять під них (телефон) */
+.quest-row .shop-name { flex: 1 1 260px; min-width: 0; }
+@media (max-width: 700px) {
+  .quest-take { flex: 1 1 100%; }
+  .quest-take .quest-take-star { flex: 1 1 0; }
+}
 .quest-stars-help { font-size: .86rem; }
 /* Замовлення Мерії (orders.js): у картці Розпорядника Захара — розділ «Замовлення» */
 .order { gap: 6px; padding: 8px 10px; border: 1px solid var(--border, rgba(255,255,255,.15)); border-radius: 8px; }
@@ -1902,3 +1908,24 @@ main > a.location { display: flex; margin-bottom: 10px; }
 .npc-mood-pip { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--gold); background: transparent; }
 .npc-mood-pip.is-on { background: #d0573f; border-color: #ff8a7a; }
 .npc-mood.is-offended .npc-mood-label { color: #ff8a7a; }
+/* Вкладка «Поведінка» у вікні розстановки (page-game.js → openFormation, drawTactic) */
+.formation-tabs { margin: 0 0 10px; }
+.formation-tactic > .note { margin: 0 0 8px; }
+.tac-alert { padding: 6px 10px; border-left: 3px solid var(--gold); background: rgba(201, 163, 90, .12); }
+.tac-help { margin: 0 0 10px; font-size: .85rem; }
+.tac-help summary { cursor: pointer; color: var(--gold); }
+.tac-help ul { margin: 6px 0 0; padding-left: 1.4em; }
+.tac-use { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; font-size: .9rem; }
+.tac-use .alch-select { width: auto; min-width: 140px; }
+.tac-sets { margin: 0 0 6px; }
+.tac-hero { display: grid; gap: 6px; padding: 8px 0; border-top: 1px solid var(--border-color); }
+.tac-hero-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.tac-hero-name { font-weight: 700; color: var(--gold); }
+.tac-role { display: flex; align-items: center; gap: 6px; font-size: .85rem; }
+.tac-role .alch-select { width: auto; }
+.tac-role-name { font-size: .85rem; opacity: .85; }
+.tac-preset { font-size: .78rem; opacity: .65; }
+.tac-reset { padding: 2px 10px; font-size: .8rem; }
+.tac-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.tac-fields label { display: grid; gap: 2px; font-size: .82rem; }
+@media (max-width: 560px) { .tac-fields { grid-template-columns: 1fr; } }

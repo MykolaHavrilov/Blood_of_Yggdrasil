@@ -378,6 +378,59 @@
   // Ролі професії: ["tank", ...] (Селянин — порожньо)
   const classRoles = id => CLASSES[id]?.roles || [];
 
+  // ---------- Тактика: ролі в бою й поведінка героїв (план «Тактика і друга група», етап 1; рішення користувача 2026-12-13) ----------
+  // Роль задає пресет поведінки героя (battle.js → TACTIC_AI). Змішані професії мають дві ролі — гравець обирає одну
+  // в «Розстановці»; решта — одна. Селянин — «Новобранець». Поведінка: рух, перша ціль і що робити під натиском
+  // (3+ ворогів поруч або 3+ різних ворогів, що били героя з його минулого ходу). Діє в усіх режимах складності.
+  const TACTIC_ROLES = {
+    tank:     { name: "Танк" },
+    melee:    { name: "Ближній дамагер" },
+    assassin: { name: "Асасин" },
+    ranged:   { name: "Дальній дамагер" },
+    mage:     { name: "Маг" },
+    healer:   { name: "Хілер" },
+    buffer:   { name: "Бафер" },
+    recruit:  { name: "Новобранець" }
+  };
+  const CLASS_TACTIC = {
+    peasant: ["recruit"],
+    warrior: ["melee"], knight: ["tank"], berserker: ["melee"], rogue: ["assassin"], hunter: ["ranged"],
+    mage_fire: ["mage"], mage_water: ["healer"], mage_wind: ["mage", "buffer"], mage_earth: ["mage"],
+    paladin: ["tank", "buffer"], priest: ["healer"], monk: ["buffer", "healer"], shaman: ["melee", "buffer"],
+    patriarch: ["healer", "mage"], bishop: ["healer"], assassin: ["assassin"], poisoner: ["assassin"]
+  };
+  // Варіанти поведінки (по 3) і набори: «Локації» й «Свій» — для звичайних боїв (який — save.tacticUse), «Боси» — бій із босом
+  const TACTIC = {
+    move: {
+      advance: { name: "Уперед", hint: "іде до найближчого ворога" },
+      line:    { name: "Тримати стрій", hint: "не далі 2 клітинок від танка (без танка — від того, хто попереду), б'є тих, хто підійшов" },
+      range:   { name: "Тримати дистанцію", hint: "стоїть на відстані своєї атаки й відступає, коли ворог поруч (ближній бій — як «Тримати стрій»)" }
+    },
+    target: {
+      near:   { name: "Найближчий", hint: "б'є найближчого ворога" },
+      weak:   { name: "Найслабший", hint: "добиває того, у кого найменше здоров'я" },
+      danger: { name: "Небезпечні першими", hint: "спершу хілер, маг і стрілець ворога" }
+    },
+    press: {
+      tank:   { name: "Відступити до танка", hint: "крок до танка (без танка — до найміцнішого союзника), вороги підуть за героєм" },
+      answer: { name: "Відповісти", hint: "захисна навичка чи удар по площі з черги — поза її порядком" },
+      call:   { name: "Покликати на допомогу", hint: "танк б'є й провокує тих, хто б'є героя, а хілер лікує його першим" }
+    },
+    sets: { loc: "Локації", boss: "Боси", own: "Свій" }
+  };
+  const TACTIC_PRESETS = {
+    tank:     { move: "advance", target: "near",   press: "answer" },
+    melee:    { move: "advance", target: "weak",   press: "answer" },
+    assassin: { move: "advance", target: "danger", press: "tank" },
+    ranged:   { move: "range",   target: "danger", press: "tank" },
+    mage:     { move: "range",   target: "danger", press: "tank" },
+    healer:   { move: "line",    target: "near",   press: "call" },
+    buffer:   { move: "line",    target: "near",   press: "call" },
+    recruit:  { move: "line",    target: "near",   press: "call" }
+  };
+  // Ролі професії в бою: ["tank", "buffer"] (перша — за замовчуванням); невідома професія — «Новобранець»
+  const tacticRoles = id => CLASS_TACTIC[id] || ["recruit"];
+
   // ---------- Номер професії для показу гравцю ----------
   // У коді ранги лишаються tier 1, 2, 3…; гравцю показується на одиницю менше:
   // tier 1 (Селянин) — «професія відсутня», tier 2 — «1 професія», tier 3 — «2 професія» і т.д.
@@ -447,7 +500,7 @@
   // Адреса картинки значка (невідома професія — значок Селянина; гілка без свого значка — emblem, значок батьківської)
   const classEmblemUrl = id => RPG.asset(`assets/images/ui/cls_${CLASSES[id] ? CLASSES[id].emblem || id : DEFAULT_CLASS}.webp`);
 
-  Object.assign(RPG, { DEFAULT_CLASS, CLASSES, ROLES, classRoles, classRankLabel, CLASS_TREE, CLASS_TREE_NEXT, classTreeState, classTreeOpen, profNeedText,classEmblemUrl, PROFESSION_LEVEL, getClass, heroDoll, heroFistStyle, heroSpriteStyle, heroSpriteId,
+  Object.assign(RPG, { DEFAULT_CLASS, CLASSES, ROLES, classRoles, TACTIC_ROLES, CLASS_TACTIC, TACTIC, TACTIC_PRESETS, tacticRoles, classRankLabel, CLASS_TREE, CLASS_TREE_NEXT, classTreeState, classTreeOpen, profNeedText,classEmblemUrl, PROFESSION_LEVEL, getClass, heroDoll, heroFistStyle, heroSpriteStyle, heroSpriteId,
                        availableClassChanges, pickProfession,
                        investedAttrPoints, professionLack, eligibleProfessions, classAllowsWeapon, classAllowsOffHand,
                        SECOND_LEVEL, classLine, classIs, classBase, childClasses, classPowerKind });

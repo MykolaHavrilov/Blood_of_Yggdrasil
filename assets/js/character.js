@@ -772,6 +772,75 @@ function setDifficulty(save, key, custom = null, fresh = false) {
 // Уся гра — на «Тактику» (позначка в літописі, data/chronicle.js)
 const tacticPure = save => difficultyKey(save) === "tactic" && (save.difficultyMin ?? 1) >= 2;
 
+// ---------- Поведінка героїв у бою (план «Тактика і друга група», етап 1; рішення користувача 2026-12-13) ----------
+// Ролі, варіанти й пресети — data/classes.js (TACTIC_ROLES, CLASS_TACTIC, TACTIC, TACTIC_PRESETS); дія в бою — battle.js (TACTIC_AI).
+// Поведінка зберігається в героя: character.tactic = { role?, sets: { loc|boss|own: { move, target, press } } }.
+// Чого немає (або зіпсоване) — береться пресет ролі. role — лише для змішаних професій (друга роль).
+// Сейв групи: save.tacticUse — набір звичайних боїв ("loc" | "own"; бій із босом — завжди "boss");
+// save.tacticOk — гравець підтвердив поведінку (у «Тактику» без цього перший бій не починається).
+const TACTIC_SET_KEYS = ["loc", "boss", "own"];
+function heroTacticRole(ms) {
+  const roles = RPG.tacticRoles ? RPG.tacticRoles(ms.character.classId) : ["recruit"];
+  const want = ms.character.tactic?.role;
+  return roles.includes(want) ? want : roles[0];
+}
+// Поведінка героя в наборі set: { role, move, target, press, preset } (preset — нічого не змінено проти пресету ролі)
+function heroTactic(ms, set = "loc") {
+  const role = heroTacticRole(ms);
+  const pre = RPG.TACTIC_PRESETS?.[role] || { move: "advance", target: "near", press: "answer" };
+  const own = ms.character.tactic?.sets?.[TACTIC_SET_KEYS.includes(set) ? set : "loc"];
+  const pick = k => (own && typeof own === "object" && RPG.TACTIC?.[k]?.[own[k]] ? own[k] : pre[k]);
+  const out = { role, move: pick("move"), target: pick("target"), press: pick("press") };
+  out.preset = out.move === pre.move && out.target === pre.target && out.press === pre.press;
+  return out;
+}
+const tacticObj = ms => {
+  const t = ms.character.tactic;
+  if (!t || typeof t !== "object" || Array.isArray(t)) ms.character.tactic = {};
+  if (!ms.character.tactic.sets || typeof ms.character.tactic.sets !== "object") ms.character.tactic.sets = {};
+  return ms.character.tactic;
+};
+// Змінити рух / першу ціль / натиск героя в наборі set (key — "move" | "target" | "press")
+function setHeroTactic(ms, set, key, value) {
+  if (!TACTIC_SET_KEYS.includes(set) || !RPG.TACTIC?.[key]?.[value]) return false;
+  const t = tacticObj(ms);
+  t.sets[set] = { ...heroTactic(ms, set), [key]: value };
+  delete t.sets[set].role;
+  delete t.sets[set].preset;
+  return true;
+}
+// Друга роль змішаної професії; поведінка героя в усіх наборах — пресет нової ролі
+function setHeroRole(ms, role) {
+  const roles = RPG.tacticRoles ? RPG.tacticRoles(ms.character.classId) : [];
+  if (!roles.includes(role)) return false;
+  const t = tacticObj(ms);
+  if (role === roles[0]) delete t.role; else t.role = role;
+  t.sets = {};
+  return true;
+}
+// Пресети ролі для героя: в одному наборі або (set = null) у всіх
+function resetHeroTactic(ms, set = null) {
+  const t = tacticObj(ms);
+  if (set) delete t.sets[set]; else t.sets = {};
+}
+// Набір поведінки для бою: із босом — "boss", інакше — обраний гравцем для звичайних боїв
+function tacticSetFor(save, boss = false) {
+  if (boss) return "boss";
+  return rootSave(save)?.tacticUse === "own" ? "own" : "loc";
+}
+function setTacticUse(save, set) {
+  if (set !== "loc" && set !== "own") return false;
+  rootSave(save).tacticUse = set;
+  return true;
+}
+// У «Тактику» перший бій — лише після підтвердження поведінки героїв (кнопки «Прийняти пресети» / «До бою!» у «Розстановці»)
+const tacticNeedsSetup = save => difficultyKey(rootSave(save)) === "tactic" && !rootSave(save).tacticOk;
+function confirmTactic(save, presets = false) {
+  const root = rootSave(save);
+  if (presets) for (const ms of (RPG.partyMembers ? RPG.partyMembers(root) : [root])) resetHeroTactic(ms);
+  root.tacticOk = true;
+}
+
 // ---------- Рахунок гри (для смертельного режиму, v0.3.30) ----------
 // Рахунок = n + b + v + c + x + z (hardcoreScore):
 //   n — SCORE.heroLevel за кожен рівень головного героя (усі професії разом: heroLevels);
@@ -2532,7 +2601,8 @@ Object.assign(RPG, {
   createNewSave, calcStats, speedCap, clampHpMp, fullHeal, FEMALE_NAMES, heroGender, gw,
   regenPerTick, regenPerSecond, applyRegen, msToNextRegen,
   addExp, expHold, EXP_HOLD, levelCap, levelCapOpen, LEVEL_CAP_BASE, LEVEL_CAP_PROFESSION, LEVEL_CAP_SECOND, LEVEL_CAP_BOSS, LEVEL_CAP_SECOND_BOSS, removeExp, deathExpPenalty, DEATH_MAX_PCT, expProgress, applyDeath, markFallen, pray,
-  HC_LIVES, livesOf, loseLife, DIFFICULTY, DIFF_CUSTOM, difficultyKey, difficultyCustom, difficultyOf, setDifficulty, tacticPure, noteVictory, noteKills, noteExpedition, hardcoreScore, heroLevels, locLevel, locRankOf, SCORE,
+  HC_LIVES, livesOf, loseLife, DIFFICULTY, DIFF_CUSTOM, difficultyKey, difficultyCustom, difficultyOf, setDifficulty, tacticPure,
+  TACTIC_SET_KEYS, heroTacticRole, heroTactic, setHeroTactic, setHeroRole, resetHeroTactic, tacticSetFor, setTacticUse, tacticNeedsSetup, confirmTactic, noteVictory, noteKills, noteExpedition, hardcoreScore, heroLevels, locLevel, locRankOf, SCORE,
   getClassChanges, changeClass, trimCarryPoints,
   rootSave, countInList, addToList, addRefToList, removeFromList, countItem, addItem, removeItem,
   isAtHome, moveToChest, takeFromChest,

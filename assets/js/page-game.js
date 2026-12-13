@@ -667,10 +667,12 @@
     }
 
     // ---------- Вікно розстановки героїв ----------
-    // Перетягнути портрет на клітинку своєї зони або натиснути героя, потім клітинку.
-    // onDone() — що робити після «Готово» (наприклад, почати бій)
-    function openFormation(onDone = null) {
-      if (document.querySelector("dialog[open]:not(#formation-dialog)")) { queueDialog(() => { openFormation(onDone); return $("formation-dialog"); }); return; }
+    // Дві вкладки: «Клітинки» — перетягнути портрет на клітинку своєї зони або натиснути героя, потім клітинку;
+    // «Поведінка» — роль і поведінка героїв у бою (план «Тактика і друга група», етап 1: character.js → heroTactic,
+    // варіанти — data/classes.js → TACTIC; зміни поведінки зберігаються одразу).
+    // onDone() — що робити після «Готово» (наприклад, почати бій); tab — з якої вкладки почати ("cells" | "tactic")
+    function openFormation(onDone = null, tab = "cells") {
+      if (document.querySelector("dialog[open]:not(#formation-dialog)")) { queueDialog(() => { openFormation(onDone, tab); return $("formation-dialog"); }); return; }
       const team = fighters();
       if (!team.length) { showMsg(msg, "Усі герої групи полягли — розставляти нікого.", true); return; }
       const f = save.formation || {};
@@ -698,27 +700,142 @@
         selected = null;
         draw();
       });
+      let seenTactic = tab === "tactic";
       const btnOk = button(onDone ? "До бою!" : "Готово", "wf wf-button", async () => {
-        if (pos.some(p => !p)) return;
+        if (pos.some(p => !p)) { showTab("cells"); return; }
+        if (RPG.tacticNeedsSetup(save) && !seenTactic) { showTab("tactic"); return; }   // «Тактик»: спершу глянути поведінку
         storeFormation(team, pos);
         save.walkOrder = order.map(i => memberKey(team[i]));
+        if (seenTactic) RPG.confirmTactic(save);
         await RPG.saveGame(save);
         dlg.close();
         renderField();
         if (onDone) onDone();
         else showMsg(msg, "Розстановку збережено.");
       });
+      // «Прийняти пресети»: усім героям у всіх наборах — поведінка їхніх ролей; перед боєм — одразу в бій
+      const btnPresets = button("Прийняти пресети", "wf wf-link", async () => {
+        RPG.confirmTactic(save, true);
+        seenTactic = true;
+        await RPG.saveGame(save);
+        drawTactic();
+        if (onDone && pos.some(p => !p)) showTab("cells");   // ще не всі на клітинках (кнопка «До бою!» неактивна)
+        else if (onDone) btnOk.click();
+        else showMsg(msg, "Поведінка героїв — пресети їхніх ролей.");
+      });
       const row = el("div", "row dialog-actions");
-      row.append(btnOk, btnAuto, button("Скасувати", "wf wf-link", () => dlg.close()));
-      dlg.append(close, el("h3", null, "Розстановка героїв"),
+      row.append(btnOk, btnAuto, btnPresets, button("Скасувати", "wf wf-link", () => dlg.close()));
+      const tabsRow = el("div", "row member-tabs formation-tabs");
+      const cellsBox = el("div", "formation-cells");
+      const tacBox = el("div", "formation-tactic");
+      cellsBox.append(
         noteP("Ваша зона — кімната старту 3×3 у куті лабіринту (щоразу іншому). Розстановка задається відносно " +
           "кута: передній ряд (виділений) дивиться в бік поля. " +
           "Перетягніть героя на клітинку або натисніть на героя, а потім на клітинку. " +
           "Дальність: ближній бій — 1 клітинка, посох (заклинання) — 2, лук — 3. Схема збережеться для наступних боїв і локацій."),
         field, tray, hint);
-      if (team.length > 1) dlg.append(el("h4", null, "Порядок ходьби"),
+      if (team.length > 1) cellsBox.append(el("h4", null, "Порядок ходьби"),
         noteP(`Перший веде групу найкоротшим шляхом до ${mode === "dungeon" ? "кімнати боса" : "кімнати"}, кожен наступний іде за попереднім.`), orderBox);
-      dlg.append(row);
+      dlg.append(close, el("h3", null, "Розстановка героїв"), tabsRow, cellsBox, tacBox, row);
+
+      function showTab(t) {
+        tab = t;
+        if (t === "tactic") seenTactic = true;
+        tabsRow.innerHTML = "";
+        [["cells", "Клітинки"], ["tactic", "Поведінка"]].forEach(([k, text]) => {
+          const b = button(text, "wf member-tab " + (k === tab ? "wf-button" : "wf-link"), () => showTab(k));
+          if (k === tab) b.setAttribute("aria-pressed", "true");
+          tabsRow.append(b);
+        });
+        cellsBox.hidden = t !== "cells";
+        tacBox.hidden = t !== "tactic";
+        btnAuto.hidden = t !== "cells";
+        btnPresets.hidden = t !== "tactic";
+        if (t === "tactic") drawTactic();
+      }
+
+      // ---------- Вкладка «Поведінка» ----------
+      let tacEdit = RPG.tacticSetFor(save);   // який набір зараз на екрані
+      function drawTactic() {
+        tacBox.innerHTML = "";
+        const T = RPG.TACTIC;
+        if (RPG.tacticNeedsSetup(save)) tacBox.append(el("p", "note keep tac-alert",
+          "Режим «Тактик»: перед першим боєм гляньте, як діятимуть герої, і підтвердіть — «До бою!» або «Прийняти пресети»."));
+        const left = pos.filter(p => !p).length;
+        if (left) tacBox.append(el("p", "note keep tac-alert", `Ще не розставлено на клітинках: ${left} — вкладка «Клітинки».`));
+        tacBox.append(noteP("Роль задає пресет поведінки героя в бою. Поведінку можна змінити кожному окремо у трьох наборах: " +
+          "«Локації» чи «Свій» — для звичайних боїв (який — обираєте нижче), «Боси» — вмикається сам у бою з босом. " +
+          "Під натиском — коли поруч 3+ ворогів або героя з його минулого ходу били 3+ різних ворогів. Зміни зберігаються одразу."));
+        const help = el("details", "tac-help");
+        help.append(el("summary", null, "Що означають варіанти"));
+        const ul = el("ul", null);
+        for (const [k, title] of [["move", "Рух"], ["target", "Перша ціль"], ["press", "Під натиском"]]) {
+          for (const v of Object.values(T[k])) {
+            const li = el("li", null);
+            li.append(el("span", null, title), " — ", el("b", null, v.name), ": ", el("span", null, v.hint));   // кожен шматок перекладається окремо
+            ul.append(li);
+          }
+        }
+        help.append(ul);
+        tacBox.append(help);
+        // Набір звичайних боїв і перемикач набору на екрані
+        const use = el("label", "tac-use");
+        const useSel = el("select", "alch-select");
+        for (const k of ["loc", "own"]) {
+          const o = el("option", null, T.sets[k]);
+          o.value = k;
+          if (k === RPG.tacticSetFor(save)) o.selected = true;
+          useSel.append(o);
+        }
+        useSel.addEventListener("change", async () => { RPG.setTacticUse(save, useSel.value); await RPG.saveGame(save); drawTactic(); });
+        use.append(el("span", null, "Звичайні бої — набір"), useSel);
+        tacBox.append(use);
+        const sets = el("div", "row member-tabs tac-sets");
+        for (const k of RPG.TACTIC_SET_KEYS) {
+          const b = button(T.sets[k], "wf member-tab " + (k === tacEdit ? "wf-button" : "wf-link"), () => { tacEdit = k; drawTactic(); });
+          if (k === tacEdit) b.setAttribute("aria-pressed", "true");
+          sets.append(b);
+        }
+        tacBox.append(sets);
+        for (const ms of RPG.partyMembers(save)) {
+          const tac = RPG.heroTactic(ms, tacEdit);
+          const card = el("div", "tac-hero");
+          const head = el("div", "tac-hero-head");
+          head.append(el("span", "tac-hero-name", `${ms.character.name} · ${ms.character.level}`));
+          const roles = RPG.tacticRoles(ms.character.classId);
+          if (roles.length > 1) {
+            const lab = el("label", "tac-role");
+            const sel = el("select", "alch-select");
+            for (const r of roles) {
+              const o = el("option", null, RPG.TACTIC_ROLES[r].name);
+              o.value = r;
+              if (r === tac.role) o.selected = true;
+              sel.append(o);
+            }
+            sel.addEventListener("change", async () => { RPG.setHeroRole(ms, sel.value); await RPG.saveGame(save); drawTactic(); });
+            lab.append(el("span", null, "Роль"), sel);
+            head.append(lab);
+          } else head.append(el("span", "tac-role-name", RPG.TACTIC_ROLES[tac.role].name));
+          if (tac.preset) head.append(el("span", "tac-preset", "пресет ролі"));
+          else head.append(button("Пресет ролі", "wf wf-link tac-reset", async () => { RPG.resetHeroTactic(ms, tacEdit); await RPG.saveGame(save); drawTactic(); }));
+          const fields = el("div", "tac-fields");
+          for (const [k, title] of [["move", "Рух"], ["target", "Перша ціль"], ["press", "Під натиском"]]) {
+            const lab = el("label", null);
+            const sel = el("select", "alch-select");
+            for (const [v, o] of Object.entries(T[k])) {
+              const opt = el("option", null, o.name);
+              opt.value = v;
+              if (v === tac[k]) opt.selected = true;
+              sel.append(opt);
+            }
+            sel.addEventListener("change", async () => { RPG.setHeroTactic(ms, tacEdit, k, sel.value); await RPG.saveGame(save); drawTactic(); });
+            lab.append(el("span", null, title), sel);
+            fields.append(lab);
+          }
+          card.append(head, fields);
+          tacBox.append(card);
+        }
+      }
 
       function placeAt(i, p) {
         const j = pos.findIndex((q, k) => k !== i && q && q.r === p.r && q.c === p.c);
@@ -822,6 +939,7 @@
           : selected !== null ? "Натисніть клітинку своєї зони або іншого героя, щоб помінятися місцями." : "Усі на місцях — можна в бій.";
       }
       draw();
+      showTab(tab);
       if (!dlg.open) dlg.showModal();
     }
 
@@ -1763,7 +1881,13 @@
 
     if (combat) {
       // Після прибуття на локацію перед першим боєм — вікно розстановки героїв
-      startBtn.addEventListener("click", () => { if (fighting) return; if (placedHere()) startBattle(); else openFormation(startBattle); });
+      // «Тактик»: перший бій — лише після того, як гравець гляне й підтвердить поведінку героїв (вкладка «Поведінка»)
+      startBtn.addEventListener("click", () => {
+        if (fighting) return;
+        if (RPG.tacticNeedsSetup(save)) openFormation(startBattle, "tactic");
+        else if (placedHere()) startBattle();
+        else openFormation(startBattle);
+      });
       $("formation-btn")?.addEventListener("click", () => { if (!fighting) openFormation(); });
 
       rerollBtn.addEventListener("click", () => {
