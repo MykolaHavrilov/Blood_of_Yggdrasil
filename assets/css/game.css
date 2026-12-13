@@ -1959,3 +1959,14 @@ main > a.location { display: flex; margin-bottom: 10px; }
 .threat-badge:hover, .threat-badge:focus-visible { background: rgba(160, 40, 25, .6); }
 .threat-tip .threat-answer { color: #9fd89a; }
 .threat-mini { display: block; font-size: .9em; cursor: help; letter-spacing: 2px; }
+
+/* ---------- Друга група (groups.js; v0.9.73) ---------- */
+header nav .group-switch { flex: none; min-height: 42px; padding: 6px 14px; border: 1px solid #c9a24a; border-radius: 6px; color: #f0d68a; font-weight: 600; white-space: nowrap; }
+.quest-group { flex: none; padding: 0 6px; border: 1px solid #c9a24a; border-radius: 8px; color: #f0d68a; font-size: .72rem; line-height: 1.4; white-space: nowrap; cursor: help; }
+.quest-group.is-other { opacity: .55; }
+.quest-entry-head .quest-group { margin-right: 6px; }
+.second-steps { margin: 4px 0 8px; padding-left: 20px; }
+.second-steps li.is-done { opacity: .7; }
+.leader-form { gap: 8px; max-width: 420px; }
+.leader-gender { gap: 8px; }
+.leader-face { width: 64px; height: 64px; flex-basis: 64px; }

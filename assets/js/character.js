@@ -968,7 +968,10 @@ function itemLevelOf(ref) {
   return it ? (it.levelReq || it.gsLevel || 1) : 0;
 }
 function hardcoreScore(save) {
-  const members = RPG.partyMembers ? RPG.partyMembers(save) : [save];
+  // Дві групи (groups.js): головний герой — завжди групи 1; лідер і напарники групи 2 — як найняті
+  const g1 = RPG.groupView?.(save, 1) || save, g2 = RPG.groupView?.(save, 2) || null;
+  const own = s => (RPG.partyMembers ? RPG.partyMembers(s) : [s]);
+  const members = [...own(g1), ...(g2 && g2 !== g1 ? own(g2) : [])];
   const sc = scoreState(save);
   const mercGain = members.slice(1).reduce((n, ms) => n + Math.max(0, heroLevels(ms.character) - (ms.character.hireLevels ?? heroLevels(ms.character))), 0)
     + (save.hcFallen || []).reduce((n, f) => n + (f.gained || 0), 0);
@@ -978,7 +981,7 @@ function hardcoreScore(save) {
     + Object.values(craft.cats || {}).reduce((k, c) => k + SCORE.craftCat * Math.max(0, (c.level || 1) - 1), 0) : 0;
   const rank = locRankOf(save.bestLoc?.level || 0);
   const parts = {
-    n: SCORE.heroLevel * heroLevels(save.character),
+    n: SCORE.heroLevel * heroLevels(g1.character),
     b: SCORE.mercLevel * mercGain,
     v: SCORE.locRank * rank,
     c: sc.kills,
@@ -986,7 +989,7 @@ function hardcoreScore(save) {
     z: SCORE.itemLevel * items + craftPts
   };
   return { ...parts, total: Object.values(parts).reduce((a, b) => a + b, 0),
-           info: { heroLevels: heroLevels(save.character), mercGain, rank, dungeons: sc.dungeons, exps: sc.exps, items, craftPts } };
+           info: { heroLevels: heroLevels(g1.character), mercGain, rank, dungeons: sc.dungeons, exps: sc.exps, items, craftPts } };
 }
 
 // ---------- Храм: молитва за полеглих ----------

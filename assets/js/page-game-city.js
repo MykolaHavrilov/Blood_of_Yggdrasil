@@ -67,7 +67,9 @@
         else if (d.id === "center") renderTownHall(box);
         else if (d.id === "rest") renderRestDistrict(box);
         else if (d.id === "artisans") G.renderArtisansDistrict(box);                // Свартгард: будівничий Двалін, власний дім
-        else if (d.id === "forges") {                                               // Свартгард: знаряддя двергів і філіал Торгової гільдії (колби)
+        else if (d.id === "forges") {                                               // Свартгард: гільдія авантюристів (Радсвід), знаряддя двергів, колби
+          renderNpcCard(box, "svart_guild", { panels: [{ id: "second", label: "Друга група", render: b => renderSecondGroup(b) }] });
+          box.append(el("h3", null, "Знаряддя двергів"));
           renderToolShop(box, { shop: "svartgard" });
           box.append(el("h3", null, "Філіал Торгової гільдії"));
           G.renderFlaskShop(box);
@@ -720,6 +722,91 @@
       const left = Math.max(0, RPG.boardNextAt() - Date.now());
       box.append(el("p", "status", `Нові оголошення — о ${String(next.getHours()).padStart(2, "0")}:00 ` +
         `(через ${Math.floor(left / 3600000)} год ${Math.floor(left / 60000) % 60} хв).`));
+    }
+
+    // --- Свартгард, гільдія авантюристів: друга група (groups.js; етап 6 плану «Тактика і друга група») ---
+    // Завдання «Друга дружина» → новий лідер (ім'я, стать, професія тіру 2) за внесок; напарники розпущеної групи, що чекають тут
+    let leaderForm = { name: "", gender: "m", classId: "" };
+    function renderSecondGroup(b) {
+      const S = RPG.SECOND, st = RPG.secondState(save).stage, ST = RPG.SECOND_STAGE;
+      if (RPG.hasSecondGroup(save)) {
+        const o = RPG.otherGroup(save), now = RPG.activeGroup(save);
+        const lead = now === 2 ? save.character : (o.no === 2 ? o.character : null);
+        b.append(noteP(`Ви зараз граєте групою ${now}. Інша група — ${RPG.otherWhere(save) || "—"}.` +
+          (lead ? ` Лідер групи 2: ${lead.name}, ${RPG.getClass(lead.classId).name}, рів. ${lead.level}.` : "")),
+          noteP("Перемкнутися між групами — кнопка «Група 1 / Група 2» вгорі сторінки (поза боєм і данжем). " +
+            "Золото, скрині домів, завдання й доручення — спільні; завдання зараховується групі, що його взяла."));
+      } else if (st < ST.dungeon) {
+        const steps = [["Лист-рекомендація від Артеміди (Дубова Застава, Гільдія авантюристів)", st >= ST.letter],
+          ["Зачистити будь-який данж Свартальвгейму", st >= ST.dungeon], [`Внесок гільдії — ${fmtNum(S.fee)} золота й вибір лідера`, false]];
+        b.append(noteP(st ? `Завдання «${S.name}»:` : `Другу групу відкриває завдання Радсвіда «${S.name}» — поговоріть з ним.`));
+        if (st) {
+          const ul = el("ul", "second-steps");
+          for (const [t, done] of steps) { const li = el("li", done ? "is-done" : null); li.append(done ? "✓ " : "", el("span", null, t)); ul.append(li); }
+          b.append(ul);
+        }
+      } else renderLeaderForm(b);
+      // Напарники розпущеної групи 2, яким не знайшлось місця в гостьових кімнатах
+      const wait = RPG.waitingList(save);
+      if (wait.length) {
+        b.append(el("h4", null, `Чекають у гільдії: ${wait.length}`));
+        for (const m of wait) {
+          const row = el("div", "shop-row guest-row");
+          const info = el("div", "tool-info");
+          info.append(el("strong", null, `${m.character.name} · ${RPG.getClass(m.character.classId).name}, рів. ${m.character.level}`));
+          const take = button("Забрати", "wf wf-secondary", async () => {
+            const r = RPG.takeWaiting(save, m.id);
+            if (!r.ok) { showMsg(msg, r.reason, true); return; }
+            await RPG.saveGame(save);
+            showMsg(msg, `${r.name} — знову в групі.`);
+            renderAll();
+          });
+          row.append(info, take);
+          b.append(row);
+        }
+      }
+    }
+    function renderLeaderForm(b) {
+      const S = RPG.SECOND, classes = RPG.LEADER_CLASSES();
+      if (!classes.includes(leaderForm.classId)) leaderForm.classId = classes[0];
+      b.append(noteP(`Лідер другої групи — новий герой ${S.leaderLevel} рівня з професією на вибір і спорядженням найманця. ` +
+        `Він завжди перший у своїй групі, як ви — у своїй. Внесок гільдії — ${fmtNum(S.fee)} золота.`));
+      const form = el("div", "stack leader-form");
+      const nameL = el("label", "field", "Ім'я лідера");
+      const name = el("input");
+      Object.assign(name, { type: "text", maxLength: 20, value: leaderForm.name, placeholder: "Напр. «Ярина»" });
+      name.addEventListener("input", () => { leaderForm.name = name.value; });
+      nameL.append(name);
+      const genders = el("div", "row leader-gender");
+      for (const [g, t] of [["m", "Чоловік"], ["f", "Жінка"]]) {
+        genders.append(button(t, "wf " + (leaderForm.gender === g ? "wf-button" : "wf-link"), () => { leaderForm.gender = g; renderPlace(); }));
+      }
+      const clsL = el("label", "field", "Професія");
+      const sel = el("select", "alch-select leader-class");
+      for (const id of classes) {
+        const o = el("option", null, RPG.getClass(id).name);
+        o.value = id;
+        if (id === leaderForm.classId) o.selected = true;
+        sel.append(o);
+      }
+      sel.addEventListener("change", () => { leaderForm.classId = sel.value; renderPlace(); });
+      clsL.append(sel);
+      const face = el("span", "party-face leader-face");
+      Object.assign(face.style, RPG.heroSpriteStyle(leaderForm.classId, leaderForm.gender));
+      const can = RPG.canCreateLeader(save);
+      const ok = button(`Прийняти лідера — ${fmtNum(S.fee)} золота`, "wf wf-button", async () => {
+        const r = RPG.createLeader(save, { name: leaderForm.name, gender: leaderForm.gender, classId: leaderForm.classId });
+        if (!r.ok) { showMsg(msg, r.reason, true); return; }
+        leaderForm = { name: "", gender: "m", classId: "" };
+        await RPG.saveGame(save);
+        RPG.ui.mountGroupSwitch?.(save);                     // кнопка «Група 1 ⇄ 2» у заголовку — одразу
+        showMsg(msg, `${r.name} очолює другу групу. Вона чекає тут, у гільдії; перемкнутися — кнопка «Група 1 / Група 2» вгорі.`);
+        renderAll();
+      });
+      ok.disabled = !can.ok;
+      form.append(nameL, genders, clsL, face, ok);
+      if (!can.ok) form.append(el("p", "status", can.reason));
+      b.append(form);
     }
 
     return { renderCity };

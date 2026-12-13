@@ -184,7 +184,7 @@
   const isObj = v => !!v && typeof v === "object" && !Array.isArray(v);
   const isRef = v => typeof v === "string" || (isObj(v) && typeof v.id === "string");
   // Поля save.story, що мають бути об'єктами (решта — позначки true/false), і лічильники в них (quests.js)
-  const STORY_OBJ = ["blueprints", "board", "coal", "comm", "craftOrders", "explore", "gate", "hearts", "houseQuest", "orders", "potionOrders", "profession", "scrooge", "shaman", "veles"];
+  const STORY_OBJ = ["blueprints", "board", "coal", "comm", "craftOrders", "explore", "gate", "hearts", "houseQuest", "orders", "potionOrders", "profession", "scrooge", "second", "shaman", "veles"];
   const STORY_NUM = { gate: ["part", "kills"], explore: ["part", "kills"], profession: ["part", "kills"], coal: ["part"],
     shaman: ["stage", "kills"], veles: ["stage"] };
   const QUEST_KINDS = ["kill", "bring"];
@@ -236,7 +236,47 @@
       if (isRef(equipment[slot])) repairRef(equipment[slot]); else delete equipment[slot];
     }
   }
+  // ---------- Дві групи (groups.js; етап 6 плану «Тактика і друга група», v0.9.73) ----------
+  // Поля активної групи лежать у корені сейву, неактивної — у save.groups.other (той самий вигляд + no: 1|2).
+  // swapGroupFields міняє їх місцями; спільне героя (золото, знання й майстерність ремесла, алхімія) лишається з активним героєм.
+  const GROUP_KEYS = ["character", "equipment", "battleQueue", "party", "inventory", "location", "travel", "dungeon", "belt", "fieldLoot",
+    "formation", "formationAt", "walkOrder", "expeditions", "expedition", "keys", "runePouch", "runes", "embers", "logLoc"];
+  const GROUP_SHARED_CHAR = ["gold", "know", "craft", "alchemy"];
+  function swapGroupFields(save) {
+    const g = save.groups, o = isObj(g) ? g.other : null;
+    if (!isObj(o)) return false;
+    const out = {};
+    for (const k of GROUP_KEYS) {
+      if (k in save) out[k] = save[k];
+      delete save[k];
+      if (o[k] !== undefined) save[k] = o[k];
+    }
+    const from = out.character, to = save.character;
+    if (isObj(from) && isObj(to)) for (const k of GROUP_SHARED_CHAR) {
+      if (k in from) { to[k] = from[k]; delete from[k]; } else delete to[k];
+    }
+    out.no = g.active === 2 ? 2 : 1;
+    g.active = out.no === 2 ? 1 : 2;
+    g.other = out;
+    return true;
+  }
+  // Напарник групи, гість кімнати чи герой, що чекає в гільдії: { id, character, equipment, battleQueue }
+  const isMember = m => isObj(m) && isObj(m.character) && isObj(m.equipment);
+  function repairGroups(save) {
+    if (!("groups" in save)) return;
+    const g = save.groups;
+    if (!isObj(g)) { delete save.groups; return; }
+    if (g.active !== 1 && g.active !== 2) g.active = 1;
+    if (g.other != null && !(isObj(g.other) && isObj(g.other.character))) g.other = null;
+    if (!g.other) { g.other = null; g.active = 1; }   // неактивної групи немає — чинні поля й є групою 1
+    else g.other.no = g.active === 2 ? 1 : 2;
+    g.waiting = Array.isArray(g.waiting) ? g.waiting.filter(isMember) : [];
+    for (const m of g.waiting) { repairHero(m.character, m.equipment); needArr(m, "battleQueue"); }
+    if (g.notice !== undefined && typeof g.notice !== "string") delete g.notice;
+  }
+
   function repairTypes(save) {
+    repairGroups(save);
     for (const k of ["character", "equipment", "quests", "story", "settings", "location", "lootLuck", "keys"]) needObj(save, k);
     for (const k of ["inventory", "party", "battleQueue", "belt"]) needArr(save, k);
     if (save.character) repairHero(save.character, save.equipment);
@@ -254,6 +294,7 @@
         for (const m of h.guests) { repairHero(m.character, m.equipment); needArr(m, "battleQueue"); }
       }
       if (h.soloIds !== undefined && !Array.isArray(h.soloIds)) delete h.soloIds;
+      if (h.soloIds2 !== undefined && !Array.isArray(h.soloIds2)) delete h.soloIds2;   // «самотужки» групи 2 (party.js → soloKey)
     }
     // Завдання гільдії: списки — масиви об'єктів; у взятих і запропонованих є вид і нагорода { exp, gold, items: [] }
     const q = save.quests;
@@ -280,7 +321,8 @@
     }
   }
 
-  function migrateSave(save) {
+  // inner — повторний прохід для неактивної групи (поля підставлено swapGroupFields)
+  function migrateSave(save, inner = false) {
     const ITEMS = RPG.ITEMS;
     repairTypes(save);
     // Заповнюємо поля, яких могло не бути у старих сейвах
@@ -419,6 +461,7 @@
     };
     for (const m of save.party) fixMember(m);
     for (const h of save.houses) for (const m of (Array.isArray(h?.guests) ? h.guests : [])) fixMember(m);
+    for (const m of save.groups?.waiting || []) fixMember(m);   // напарники розпущеної групи 2 чекають у гільдії Свартгарда (groups.js)
 
     // HP/MP мають бути числами (у старих сейвах могло бути 0 «до підрахунку»)
     if (typeof save.character.hp !== "number" || typeof save.character.mp !== "number") {
@@ -501,6 +544,11 @@
     // за вже набуту майстерність (кузня 2 × (рівень − 1), алхімія — рівень); зіпсоване — лагодиться
     RPG.knowState?.(save);
 
+    // Неактивна група (groups.js): ті самі виправлення — її поля на час проходу підставляються в корінь сейву
+    if (!inner && save.groups?.other) {
+      swapGroupFields(save);
+      try { migrateSave(save, true); } finally { swapGroupFields(save); }
+    }
     save.saveVersion = SAVE_VERSION;
     return save;
   }
@@ -686,8 +734,11 @@
   // Додаткова перевірка: значення мають бути «можливими» в грі
   function checkSaveSanity(save) {
     const okNum = (n, min = 0) => typeof n === "number" && Number.isFinite(n) && n >= min;
-    const heroes = [save.character, ...(Array.isArray(save.party) ? save.party.map(m => m && m.character) : []),
-      ...(Array.isArray(save.houses) ? save.houses.flatMap(h => (Array.isArray(h?.guests) ? h.guests.map(m => m && m.character) : [])) : [])];
+    const og = isObj(save.groups) && isObj(save.groups.other) ? save.groups.other : null;   // неактивна група (groups.js)
+    const chars = list => (Array.isArray(list) ? list.map(m => m && m.character) : []);
+    const heroes = [save.character, ...chars(save.party),
+      ...(Array.isArray(save.houses) ? save.houses.flatMap(h => chars(h?.guests)) : []),
+      ...(og ? [og.character, ...chars(og.party)] : []), ...(isObj(save.groups) ? chars(save.groups.waiting) : [])];
     for (const ch of heroes) {
       if (!ch) continue;
       if (ch.level !== undefined && !(Number.isInteger(ch.level) && ch.level >= 1)) throw new Error(TAMPERED_MSG);
@@ -695,7 +746,7 @@
         if (ch[f] !== undefined && !okNum(ch[f])) throw new Error(TAMPERED_MSG);
       }
     }
-    const lists = [save.inventory, ...Object.values(save.chests || {})];
+    const lists = [save.inventory, ...Object.values(save.chests || {}), og?.inventory];
     for (const list of lists) {
       if (!Array.isArray(list)) continue;
       for (const it of list) {
@@ -789,7 +840,7 @@
   }
 
   Object.assign(RPG, {
-    SAVE_VERSION, CURRENT_SLOT_KEY,
+    SAVE_VERSION, CURRENT_SLOT_KEY, GROUP_KEYS, GROUP_SHARED_CHAR, swapGroupFields,
     saveGame, loadGame, listSaves, deleteSave,
     setCurrentSlot, getCurrentSlot, loadCurrentGame, newSlotId,
     migrateSave, exportSave, importSave, pickJsonFile, hcBury, hcBuried, BURIED_TEXT,

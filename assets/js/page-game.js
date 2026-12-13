@@ -1149,7 +1149,7 @@
       for (const q of tr.list) {
         const row = el("span", "quest-tracker-row" + (q.ready ? " is-ready" : ""));
         row.append(...(q.stars ? [el("span", "quest-stars", "★".repeat(q.stars))] : []), ...(q.solo ? [RPG.ui.soloBadge()] : []),
-          el("span", "quest-tracker-title", q.title), el("span", "quest-tracker-progress", q.ready ? "✔ готово" : trackerProgress(q)));
+          ...[RPG.ui.groupBadge(q.grp, save)].filter(Boolean), el("span", "quest-tracker-title", q.title), el("span", "quest-tracker-progress", q.ready ? "✔ готово" : trackerProgress(q)));
         list.append(row);
       }
       box.append(list);
@@ -1295,6 +1295,7 @@
 
     function setFighting(on) {
       fighting = on;
+      RPG.battleBusy = on;     // groups.js → canSwitch: посеред бою групу не змінити
       startBtn.disabled = rerollBtn.disabled = saveBtn.disabled = on;
       document.body.classList.toggle("is-fighting", on);
       drawHero();          // на час бою — портрет головного героя, після — знову обраного
@@ -1767,6 +1768,7 @@
       // Смертельний режим: хто втратив останнє життя — напарник іде з групи, головний герой — кінець гри (party.js)
       const hc = RPG.hardcoreResolve?.(save);
       const lifeLines = [];
+      if (hc?.dissolve) lifeLines.push(`☠ ${save.character.name}, ${RPG.gw(save, "лідер", "лідерка")} другої групи, ${RPG.gw(save, "загинув", "загинула")} утретє — група 2 розпускається.`);
       if (save.hardcore) {
         team.forEach((ms, k) => {
           if (!result.heroes[k]?.dead || !RPG.partyMembers(save).some(m => m.character === ms.character)) return;
@@ -1851,13 +1853,24 @@
       // Смертельний режим: головний герой втратив останнє життя — кінець гри (вікно з підсумком)
       if (save.gameOver) {
         document.body.classList.remove("is-fighting");
-        fighting = false;
+        fighting = RPG.battleBusy = false;
         startBtn.disabled = rerollBtn.disabled = true;
         const li = el("li", "log-action");
         li.append(button("☠ Підсумок гри", "wf wf-link", () => RPG.ui.showGameOver(save)));
         logBox.append(li);
         logBox.scrollTop = logBox.scrollHeight;
         setTimeout(() => RPG.ui.showGameOver(save), 1200);
+        return;
+      }
+      // Смертельний режим: лідер групи 2 втратив останнє життя — групу 2 розпустить наступне завантаження сторінки (groups.js)
+      if (hc?.dissolve) {
+        document.body.classList.remove("is-fighting");
+        fighting = RPG.battleBusy = false;
+        startBtn.disabled = rerollBtn.disabled = true;
+        const li = el("li", "log-action");
+        li.append(link("☠ Друга група розпускається — далі", "game.html"));
+        logBox.append(li);
+        logBox.scrollTop = logBox.scrollHeight;
         return;
       }
       if (hc?.removed.length) RPG.ui.showHardcoreLosses(hc.removed);
@@ -1868,7 +1881,7 @@
         logBox.append(wake);
         logBox.scrollTop = logBox.scrollHeight;
         document.body.classList.remove("is-fighting");
-        fighting = false;
+        fighting = RPG.battleBusy = false;
         drawHero();
         renderQuickSlots();
         startBtn.disabled = rerollBtn.disabled = true;   // бій звідси вже неможливий

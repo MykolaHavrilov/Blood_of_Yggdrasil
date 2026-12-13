@@ -228,7 +228,7 @@
       gr.append(el("p", "house-soon", "Тут герої не отримують досвіду, але відпочивають: здоров'я й мана відновлюються, як у домі. " +
         "Забрати їх можна лише в цьому домі."));
       const mates = RPG.partyMembers(save).slice(1);
-      const soloLeft = (h.soloIds || []).filter(id => guests.some(g => g.id === id)).length;
+      const soloLeft = (h[RPG.soloKey(save)] || []).filter(id => guests.some(g => g.id === id)).length;
       const row = el("div", "row guest-room-actions");
       if (mates.length) row.append(button("Вирушити самотужки", "wf wf-button", async () =>
         done(RPG.goSolo(save), "Напарники лишаються в гостьовій кімнаті — ви вирушаєте соло. Повернути їх — «Зібрати групу» тут же.")));

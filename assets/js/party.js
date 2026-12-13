@@ -5,6 +5,7 @@
 // Напарники — save.party: [{ id, character, equipment, battleQueue }], до 5 штук
 // (разом з головним — до 6). Інвентар, скриня, золото, локація — СПІЛЬНІ.
 // Залишені в гостьовій кімнаті дому — house.guests (той самий вигляд; розділ «Гостьова кімната» нижче).
+// Друга група (groups.js): поля АКТИВНОЇ групи — у корені сейву, тож усе тут працює з активною групою.
 //
 // memberSave(save, i) повертає «вигляд» сейву для i-го героя (0 — головний):
 //   у нього свої character / equipment / battleQueue, а все інше (inventory,
@@ -109,7 +110,8 @@
   }
 
   function takenNames(save) {
-    return new Set([...partyMembers(save).map(ms => ms.character.name), ...allGuests(save).map(g => g.character.name)]);
+    return new Set([...partyMembers(save).map(ms => ms.character.name), ...allGuests(save).map(g => g.character.name),
+      ...(RPG.otherGroupNames?.(save) || [])]);                // друга група й ті, що чекають у гільдії Свартгарда (groups.js)
   }
 
   // Номер шестигодинного проміжку за місцевим часом (0:00–6:00, 6:00–12:00, …)
@@ -344,11 +346,18 @@
       (save.hcFallen ??= []).push({ name: r.name, f: r.f, cls: r.cls, level: r.level, kills: r.kills, gained, at: now });
       out.removed.push(r);
     }
+    // Лідер групи 2 без життів — група 2 розпускається (groups.js → dissolveSecond). Не посеред підсумку бою:
+    // позначка save.groups.dissolve, сам розпуск — під час наступного завантаження сторінки (game-common.js → requireSave → groupPending)
+    if ((save.character.lives ?? RPG.HC_LIVES) <= 0 && RPG.activeGroup?.(save) === 2) {
+      save.groups.dissolve = true;
+      out.dissolve = true;
+      return out;
+    }
     if ((save.character.lives ?? RPG.HC_LIVES) <= 0) {
       out.over = true;
       save.gameOver = {
         at: now,
-        heroes: partyMembers(save).map(heroSummary),
+        heroes: [...partyMembers(save), ...(RPG.otherMembers?.(save) || [])].map(heroSummary),
         fallen: save.hcFallen || [],
         totalKills: save.totalKills || 0,
         best: save.bestLoc ? { ...save.bestLoc, name: RPG.getLocation(save.bestLoc.loc)?.name || save.bestLoc.loc } : null,
@@ -369,6 +378,8 @@
   // повертає їх. Соло — коли в групі один герой (isSolo): так рахуються соло-доручення й соло-завдання Артеміди.
   const GUEST_ROOM_SIZE = 10;
   const isSolo = save => partySize(rootOf(save)) === 1;
+  // Лишені «самотужки» — окремо для кожної групи (groups.js): група 1 — house.soloIds, група 2 — house.soloIds2
+  const soloKey = save => (RPG.activeGroup?.(save) === 2 ? "soloIds2" : "soloIds");
   function rootOf(save) { let r = save; while (r && r.memberIndex) r = Object.getPrototypeOf(r); return r; }
   function allGuests(save) {
     return (rootOf(save).houses || []).flatMap(h => (Array.isArray(h.guests) ? h.guests : []));
@@ -425,7 +436,7 @@
     restGuests(save, c.h);
     const [g] = list.splice(i, 1);
     partyState(save).push(g);
-    if (c.h.soloIds) c.h.soloIds = c.h.soloIds.filter(x => x !== id);
+    for (const k of ["soloIds", "soloIds2"]) if (c.h[k]) c.h[k] = c.h[k].filter(x => x !== id);
     return { ok: true, name: g.character.name };
   }
   // «Вирушити самотужки»: усі напарники — у кімнату цього дому
@@ -440,15 +451,17 @@
     if (team.length > free) return { ok: false, reason: `У кімнаті лише ${free} вільних місць, а напарників — ${team.length}.` };
     const moved = team.splice(0, team.length);
     guestsOf(c.h).push(...moved);
-    c.h.soloIds = [...(c.h.soloIds || []), ...moved.map(m => m.id)];
+    const sk = soloKey(save);
+    c.h[sk] = [...(c.h[sk] || []), ...moved.map(m => m.id)];
     return { ok: true, names: moved.map(m => m.character.name) };
   }
   // «Зібрати групу»: повертає лишених кнопкою «Вирушити самотужки» (по черзі, поки є місце в групі)
   function gatherGroup(save) {
     const c = guestCheck(save);
     if (!c.ok) return c;
-    const ids = (c.h.soloIds || []).filter(id => guestsOf(c.h).some(g => g.id === id));
-    if (!ids.length) { delete c.h.soloIds; return { ok: false, reason: "Тут немає напарників, лишених для соло." }; }
+    const sk = soloKey(save);
+    const ids = (c.h[sk] || []).filter(id => guestsOf(c.h).some(g => g.id === id));
+    if (!ids.length) { delete c.h[sk]; return { ok: false, reason: "Тут немає напарників, лишених для соло." }; }
     if (partySize(save) >= MAX_PARTY) return { ok: false, reason: `Група вже повна (${MAX_PARTY} героїв).` };
     restGuests(save, c.h);
     const names = [];
@@ -459,13 +472,13 @@
       partyState(save).push(g);
       names.push(g.character.name);
     }
-    c.h.soloIds = ids.filter(id => guestsOf(c.h).some(g => g.id === id));
-    if (!c.h.soloIds.length) delete c.h.soloIds;
-    return { ok: true, names, left: c.h.soloIds?.length || 0 };
+    c.h[sk] = ids.filter(id => guestsOf(c.h).some(g => g.id === id));
+    if (!c.h[sk].length) delete c.h[sk];
+    return { ok: true, names, left: c.h[sk]?.length || 0 };
   }
 
   Object.assign(RPG, { PARTY_EXP_BONUS, DEATH_BAG_MS, deathBag, takeFromDeathBag, hardcoreResolve,
-    GUEST_ROOM_SIZE, isSolo, allGuests, guestRoomHere, guestView, restGuests, leaveGuest, takeGuest, goSolo, gatherGroup,
+    GUEST_ROOM_SIZE, isSolo, allGuests, guestRoomHere, guestView, restGuests, leaveGuest, takeGuest, goSolo, gatherGroup, soloKey, makeRecruit, takenNames,
     RECRUIT_GEAR, gearText, MAX_PARTY, HIRE_COSTS, HIRE_PROF_FEE, HIRE_LEVEL_FEE, HIRE_FREE_LEVELS, HIRE_MIN_LEVEL, BOARD_HOURS, RECRUIT_PEASANT_MAX,
     partyState, partySize, memberSave, partyMembers, aliveMembers, isMemberDead: isDead, applyRegenAll,
     nextHireCost, hireCost, boardState, boardNextAt, canHire, hireMember, dismissMember

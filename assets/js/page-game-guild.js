@@ -39,7 +39,7 @@
       // Тадеуш і Брут — без розмов: лише «Лавка» / «Навчання», що розкривають товари й навички під кнопкою (page-game-places.js → renderNpcCard)
       if (guildNpc === "admin") {
         npc.append(RPG.ui.npcHead(pic, who, "", RPG.ui.npcMarkButton(save, "guild_admin")));   // портрет у рамці + знак «!» / «?» + табличка з ім'ям (game-common.js)
-        giveRunePouch(); renderProfTalk(npc); renderQuestBoard(npc);
+        giveRunePouch(); renderProfTalk(npc); renderSecondLetter(npc); renderQuestBoard(npc);
       }
       else if (guildNpc === "trader") G.renderNpcCard(npc, "guild_trader", { portrait: pic, name: who, shop: b => {
         b.append(noteP(
@@ -68,6 +68,22 @@
 
     // --- Артеміда пояснює шляхи професій: одноразова кнопка, коли героя прислав Остап (save.story.profTree === "ostap").
     // Після пояснення — "open": на сторінці «Персонаж» і в картці квесту професії з'являється кнопка «Древо професій» (classes.js → classTreeOpen)
+    // --- «Друга дружина» (groups.js): Радсвід зі Свартгарда просить лист-рекомендацію від Артеміди ---
+    function renderSecondLetter(box) {
+      if (RPG.secondState?.(save).stage !== RPG.SECOND_STAGE?.asked) return;
+      box.append(button("Радсвід зі Свартгарда просить для мене рекомендацію", "wf wf-link npc-reply", async () => {
+        const r = RPG.secondLetter(save);
+        if (!r.ok) { showMsg(msg, r.reason, true); return; }
+        await RPG.saveGame(save);
+        showNotice(`«${RPG.SECOND.name}»`, [
+          "Артеміда пише швидко, не відриваючи пера. «Радсвід — старий буквоїд, але слово тримає. Друга дружина — це вдвічі більше " +
+            "ротів і вдвічі більше клопоту. Та якщо вже береш — бери з головою.» Вона запечатує лист воском із гербом гільдії.",
+          "Далі — Свартальвгейм: зачистіть будь-який його данж і поверніться до Радсвіда в Кузні «Свартгарда»."
+        ]);
+        renderAll();
+      }));
+    }
+
     function renderProfTalk(box) {
       if (save.story?.profTree !== "ostap" || RPG.classTreeOpen(save)) return;
       const g = (m, f) => RPG.gw(save, m, f);
@@ -175,6 +191,7 @@
         const r = el("div", "shop-row quest-row" + (done ? " quest-done" : ""));
         const info = el("span", "shop-name");
         info.append(el("span", "quest-stars", "★".repeat(RPG.questStars(quest))), ...(quest.solo ? [" ", RPG.ui.soloBadge()] : []),
+          ...[RPG.ui.groupBadge(quest.grp, save)].filter(Boolean).flatMap(b => [" ", b]),
           ` ${RPG.questTitle(quest)} — ${RPG.questProgress(save, quest)}/${quest.need}`);
         info.append(el("small", null, ` · нагорода: ${RPG.describeReward(quest.reward)}`));
         if (RPG.questStars(quest) >= 3 && quest.kind === "kill") {

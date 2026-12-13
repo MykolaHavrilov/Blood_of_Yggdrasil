@@ -306,6 +306,8 @@
       if (RPG.hcBuried?.(save)) { showBuriedPage(); return null; }   // смертельний режим: цей герой уже загинув в іншій копії
       RPG.currentSave = save;                        // для сповіщень → журнал бою
       setTimeout(() => RPG.bindBestiaryButtons?.(save), 0);   // кнопки «📖 Бестіарій» (bestiary.js)
+      // Друга група (groups.js): лідер групи 2 втратив останнє життя — група 2 розпускається, далі грає група 1
+      const dissolved = !!RPG.groupPending?.(save)?.dissolved;
       // старий сейв: зайва річ з лівої руки — в інвентар (для кожного героя групи)
       const fixed = RPG.partyMembers(save).map(ms => RPG.fixHands(ms)).some(Boolean);
       const arrived = RPG.finishTravel(save);          // дорога скінчилась, поки гра була закрита
@@ -315,9 +317,13 @@
       const hc = RPG.hardcoreResolve ? RPG.hardcoreResolve(save) : null;
       if (RPG.deathBag && bagWas) RPG.deathBag(save);
       const hcMoved = !!(hc && (hc.removed.length || hc.over)) || (save.deathBag?.length || 0) !== bagWas;
-      if (RPG.applyRegenAll(save) || fixed || arrived || expMoved || hcMoved) await RPG.saveGame(save);
+      if (RPG.applyRegenAll(save) || fixed || arrived || expMoved || hcMoved || dissolved) await RPG.saveGame(save);
       if (save.gameOver) { showGameOverPage(save); return null; }
       if (hc?.removed.length) showHardcoreLosses(hc.removed);
+      // Друга група: повідомлення про розпуск групи 2 і кнопка «Група 1 / Група 2» у заголовку
+      const groupNote = RPG.groupNoticePop?.(save);
+      if (groupNote) { await RPG.saveGame(save); showNotice("Друга група", [groupNote]); }
+      mountGroupSwitch(save);
       // У дорозі доступні лише «Персонаж», «Інвентар» і «Мапа»
       if (RPG.isTraveling(save)) {
         const page = document.body.dataset.page;
@@ -338,6 +344,34 @@
       showNoGame();
       return null;
     }
+  }
+
+  // ---------- Друга група (groups.js): кнопка перемикання в заголовку кожної сторінки ----------
+  // Поза боєм, данжем і лабіринтом (RPG.canSwitch); після перемикання — сторінка «Локація» нової групи
+  function mountGroupSwitch(save) {
+    const nav = document.querySelector("header nav");
+    nav?.querySelector(".group-switch")?.remove();
+    if (!nav || !RPG.hasSecondGroup?.(save)) return;
+    const now = RPG.activeGroup(save), to = now === 2 ? 1 : 2;
+    const b = button(`Група ${now} ⇄ ${to}`, "wf wf-link group-switch", () => {
+      const can = RPG.canSwitch(save);
+      if (!can.ok) { showNotice("Друга група", [can.reason]); return; }
+      const { dlg, closeBtn } = noticeDialog("group-dialog");
+      const row = el("div", "row");
+      row.append(button(`Перейти до групи ${to}`, "wf wf-button", async () => {
+        const r = RPG.switchGroup(save);
+        if (!r.ok) { dlg.close(); showNotice("Друга група", [r.reason]); return; }
+        await RPG.saveGame(save);
+        location.href = "game.html";
+      }), button("Скасувати", "wf wf-secondary", () => dlg.close()));
+      dlg.append(closeBtn(), el("h3", null, `Група ${to}`),
+        el("p", null, `Група ${to} — ${RPG.otherWhere(save) || "—"}. Група ${now} лишиться, де стоїть зараз; її дорога чи експедиція йтиме далі.`),
+        row);
+      document.body.append(dlg);
+      dlg.showModal();
+    });
+    b.title = `Зараз — група ${now}. Група ${to}: ${RPG.otherWhere(save) || "—"}`;
+    nav.prepend(b);
   }
 
   // ---------- Кишеня для ключів (dungeon.js): вікно зі списком ключів, без картинок ----------
@@ -595,11 +629,20 @@
     b.title = RPG.SOLO_HINT || "Зараховується лише бій, коли в групі один герой.";
     return b;
   }
+  // Значок групи (groups.js): завдання чи доручення взяла група n — зараховується лише їй; видно, лише коли груп дві
+  function groupBadge(n, save) {
+    if (!n || !save || !RPG.hasSecondGroup?.(save)) return null;
+    const b = el("span", "quest-group" + (n === RPG.activeGroup(save) ? "" : " is-other"), `Г${n}`);
+    b.title = `Взяла група ${n} — зараховуються лише її перемоги, здати може лише вона.`;
+    return b;
+  }
   function questEntry(q, save = null, onPin = null) {
     const item = el("div", "quest-entry" + (q.ready ? " is-ready" : "") + (q.special ? " is-special" : ""));
     const head = el("div", "quest-entry-head");
     if (q.stars) head.append(el("span", "quest-stars", "★".repeat(q.stars)));   // зірки завдання Артеміди (quests.js → QUEST_STARS)
     if (q.solo) head.append(soloBadge());
+    const gb = groupBadge(q.grp, save);
+    if (gb) head.append(gb);
     head.append(el("strong", "quest-entry-title", q.title));
     if (save && q.key && RPG.toggleQuestPin) {
       const on = RPG.isQuestPinned(save, q.key);
@@ -2333,7 +2376,7 @@
     return { get, set: k => { if (!radios[k]) return; key = k; radios[k].checked = true; draw(); } };
   }
 
-  RPG.ui = { difficultyPicker, guildFeeRange, scoreBox, showScore, showBuriedPage, hardcoreCheck, showGameOver, showGameOverPage, showEnding, showHardcoreLosses, gameOverContent, expeditionPanel, fmtHours, perunText, perunGreeting, $, el, noteP, link, button, setBar, fmtNum, fmtDate, fmtStat, MSG_SEC, toastParent, raiseToasts, clearToasts, toastHost, showMsg, showNoGame, requireSave, showKeyPocket, showRunePouch, showLootFilter, renderFilterBtn, whenNoDialog, queueDialog, noticeClose, noticeDialog, showNotice, scroogeNotice, commNotice, npcHead, threatBadges, threatTip, threatsShown, questMarkTip, questMarkButton, questMarkBadge, npcMarkButton, soloBadge, questEntry, showQuestLog, journalReward, meetStranger, showParchment, BOOK, bookMotionOff, bookWide, bookBlobs, bookAnimUrl, playBookAnim, dropBookAnim, chronicleSection, showChronicle, forgeBookTable, forgeBookAuto, forgeBookSection, dataBookSection, openLibraryBook, showDataBook, showForgeBook, fieldLootAdd, showFieldLoot, TRAVEL_HREFS, blockLink, lockNavForTravel, unlockNavAfterTravel, showTravelBanner, showExpeditionBanner, startRegenTimer, itemLabel, rarityName, itemIcon, rarityTextClass, miniPlaceholder, fillItemCell, socketMarks, lockMark, lockButton, SLOT_SHORT, fillEquipCell, smallIcon, slotClass, renderHeroDoll, renderHeroGs, miniBar, renderPartyList, memberTabs, groupMemberTabs, classTreeLayout, showClassTree, renderHeroBars, expInfo, bindExpInfo, describeStats, describeEffect, useResultText, locImage, TYPE_NAMES, RARITY_NAMES, itemInfo, MSG_MAX };
+  RPG.ui = { difficultyPicker, groupBadge, mountGroupSwitch, guildFeeRange, scoreBox, showScore, showBuriedPage, hardcoreCheck, showGameOver, showGameOverPage, showEnding, showHardcoreLosses, gameOverContent, expeditionPanel, fmtHours, perunText, perunGreeting, $, el, noteP, link, button, setBar, fmtNum, fmtDate, fmtStat, MSG_SEC, toastParent, raiseToasts, clearToasts, toastHost, showMsg, showNoGame, requireSave, showKeyPocket, showRunePouch, showLootFilter, renderFilterBtn, whenNoDialog, queueDialog, noticeClose, noticeDialog, showNotice, scroogeNotice, commNotice, npcHead, threatBadges, threatTip, threatsShown, questMarkTip, questMarkButton, questMarkBadge, npcMarkButton, soloBadge, questEntry, showQuestLog, journalReward, meetStranger, showParchment, BOOK, bookMotionOff, bookWide, bookBlobs, bookAnimUrl, playBookAnim, dropBookAnim, chronicleSection, showChronicle, forgeBookTable, forgeBookAuto, forgeBookSection, dataBookSection, openLibraryBook, showDataBook, showForgeBook, fieldLootAdd, showFieldLoot, TRAVEL_HREFS, blockLink, lockNavForTravel, unlockNavAfterTravel, showTravelBanner, showExpeditionBanner, startRegenTimer, itemLabel, rarityName, itemIcon, rarityTextClass, miniPlaceholder, fillItemCell, socketMarks, lockMark, lockButton, SLOT_SHORT, fillEquipCell, smallIcon, slotClass, renderHeroDoll, renderHeroGs, miniBar, renderPartyList, memberTabs, groupMemberTabs, classTreeLayout, showClassTree, renderHeroBars, expInfo, bindExpInfo, describeStats, describeEffect, useResultText, locImage, TYPE_NAMES, RARITY_NAMES, itemInfo, MSG_MAX };
   RPG.ui.classEmblem = classEmblem;
   RPG.ui.meetRenouncer = meetRenouncer;   // «Шлях відреченого»
 })(window.RPG);

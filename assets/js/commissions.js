@@ -275,6 +275,8 @@
     for (const c of COMMISSIONS) {
       const q = s.q[c.id];
       if (q?.st !== "active") continue;
+      // доручення іншої групи (groups.js) — перевіряється, коли та група знову активна: її предмети — в її торбі
+      if (!ownGroup(r, q)) continue;
       if (c.timeMs && q.until && now >= q.until) { fail(r, c, `Строк минув: ${Math.round(c.timeMs / MIN)} хв.`); changed = true; continue; }
       if (c.noDeath && anyDead(r)) { fail(r, c, "Хтось із групи поліг."); changed = true; continue; }
       if (c.ttlMs) for (const it of c.items) {
@@ -301,6 +303,9 @@
 
   const have = (save, c) => c.items.map(it => ({ ...it, have: Math.min(it.need, count(save, it.id)), name: RPG.ITEMS[it.id]?.name || it.id }));
   const complete = (save, c) => have(save, c).every(h => h.have >= h.need);
+
+  // Дві групи (groups.js): доручення з позначкою grp — лише для своєї групи
+  const ownGroup = (save, q) => !q?.grp || !RPG.hasSecondGroup?.(save) || q.grp === RPG.activeGroup(save);
 
   // ---------- Падіння ----------
   function ruleMatches(rule, enemyId) {
@@ -329,6 +334,7 @@
       if (q?.st !== "active") continue;
       if (c.night && !isNight(new Date(now))) continue;
       if (c.solo && !(RPG.isSolo ? RPG.isSolo(r) : partyOf(r).length === 1)) continue;
+      if (!ownGroup(r, q)) continue;                                            // доручення іншої групи
       const rule = c.drops.find(d => ruleMatches(d, enemyId));
       if (!rule) continue;
       if (rule.when && !rule.when(r)) continue;
@@ -412,7 +418,8 @@
     clearItems(r, c);
     const s = cstate(r), bonus = s.deal[id] || 0;
     delete s.deal[id];
-    s.q[id] = { st: "active", at: now, until: c.timeMs ? now + c.timeMs : null, first: null, got: {}, ttl: {}, ...(bonus ? { bonus } : {}) };
+    s.q[id] = { st: "active", at: now, until: c.timeMs ? now + c.timeMs : null, first: null, got: {}, ttl: {}, ...(bonus ? { bonus } : {}),
+      ...(RPG.hasSecondGroup?.(r) ? { grp: RPG.activeGroup(r) } : {}) };   // дві групи (groups.js): зараховується лише групі, що взяла
     return { ok: true, bonus };
   }
   function commAbandon(save, id) {
@@ -483,6 +490,7 @@
     const c = BY_ID[id], r = root(save);
     commTick(r);
     if (!isActive(r, id)) return { ok: false, reason: qOf(r, id)?.st === "failed" ? "Доручення провалено." : "Доручення не взято." };
+    if (!ownGroup(r, qOf(r, id))) return { ok: false, reason: `Це доручення взяла група ${qOf(r, id).grp} — здати його може лише вона.` };
     if (!complete(r, c)) return { ok: false, reason: "Ще не все зібрано: " + have(r, c).map(h => `${h.name} ${h.have}/${h.need}`).join(", ") + "." };
     const chs = c.choices ? choicesOf(c) : null;
     const ch = chs ? chs[choice] : null;
@@ -690,7 +698,9 @@
     const out = [];
     for (const c of COMMISSIONS) {
       if (!isActive(save, c.id)) continue;
-      out.push({ key: "comm:" + c.id, local: commLocal(c), title: `«${c.name}»`, special: true, solo: !!c.solo, where: npcPlace[c.giver] || c.giver, ready: complete(save, c),
+      const own = ownGroup(save, qOf(save, c.id));
+      out.push({ key: "comm:" + c.id, local: commLocal(c), title: `«${c.name}»`, special: true, solo: !!c.solo, grp: qOf(save, c.id)?.grp || 0,
+        where: npcPlace[c.giver] || c.giver, ready: own && complete(save, c),
         lines: [...have(save, c).map(h => itemLine(save, c, h)), ...condText(c), commProgress(save, c.id) && `Стан: ${commProgress(save, c.id)}`,
           `Нагорода: ${rewardText(c)}`].filter(Boolean) });
     }

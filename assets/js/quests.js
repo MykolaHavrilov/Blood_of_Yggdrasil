@@ -266,6 +266,9 @@
     return Math.min(Math.max(0, RPG.countItem(save, quest.item) - reserved), quest.need);
   }
 
+  // Дві групи (groups.js): завдання з позначкою grp — лише для своєї групи; без позначки — для будь-якої
+  const ownGroup = (save, quest) => !quest.grp || !RPG.hasSecondGroup?.(save) || quest.grp === RPG.activeGroup(save);
+
   function isComplete(save, quest) {
     return questProgress(save, quest) >= quest.need && !leaderPending(quest);
   }
@@ -291,6 +294,7 @@
     }
     const [offer] = q.offers.splice(i, 1);
     const quest = starQuest(offer, s);
+    if (RPG.hasSecondGroup?.(save)) quest.grp = RPG.activeGroup(save);   // дві групи (groups.js): завдання зараховується лише групі, що взяла
     q.active.push(quest);
     fillOffers(save);
     return { ok: true, quest };
@@ -310,6 +314,7 @@
     const i = q.active.findIndex(o => o.id === questId);
     if (i < 0) return { ok: false, reason: "Завдання немає." };
     const quest = q.active[i];
+    if (!ownGroup(save, quest)) return { ok: false, reason: `Це завдання взяла група ${quest.grp} — здати його може лише вона.` };
     if (!isComplete(save, quest)) return { ok: false, reason: "Завдання ще не виконане." };
     if (quest.kind === "bring") RPG.removeItem(save, quest.item, quest.need);
     q.active.splice(i, 1);
@@ -330,6 +335,7 @@
     for (const quest of q.active) {
       if (quest.kind !== "kill" || !targetOf(quest.target).match(enemyId)) continue;
       if (quest.solo && !RPG.isSolo?.(save)) continue;   // соло-завдання — лише коли в групі один герой
+      if (!ownGroup(save, quest)) continue;              // завдання іншої групи (groups.js)
       if (quest.have < quest.need) {
         quest.have++;
         lines.push(`${questTitle(quest)}: ${quest.have}/${quest.need}`);
@@ -352,6 +358,7 @@
     }
     // Квести другої професії (prof2.js): вбивства й квестові предмети — учасникам, у кого таке завдання
     lines.push(...(RPG.p2OnKill?.(save, enemyId, members, opts) || []));
+    lines.push(...(RPG.secondOnKill?.(save, enemyId) || []));   // «Друга дружина»: бос данжу Свартальвгейму (groups.js)
     // Квест капітана варти: частина «убити»
     const gs = gateState(save);
     const gpart = GATE.parts[gs.part - 1];
@@ -1303,6 +1310,7 @@
     if (sc.stage === "sell") out.push({ key: "scrooge:sell", title: `«${SCROOGE.name}»: ранг «${SCROOGE.rankName}»`, special: true,
       lines: [`Продати речей Скруджу: ${scf(Math.min(sc.spent, sc.need))}/${scf(sc.need)} золота`,
         `Нагорода: усі торговці купуватимуть за ${Math.round(SCROOGE.rankSellRate * 100)}% ціни замість ${Math.round(RPG.SHOP_BUY_RATE * 100)}%`], where: SC_PLACE, ready: false });
+    out.push(...(RPG.secondQuestLog?.(save) || []));  // «Друга дружина» (groups.js)
     out.push(...(RPG.p2QuestLog?.(save) || []));     // квести другої професії (prof2.js) — окремо для кожного героя
     out.push(...(RPG.commQuestLog?.(save) || []));   // особливі доручення NPC (commissions.js)
     out.push(...(RPG.heartQuestLog?.(save) || []));  // серця локацій (hearts.js)
@@ -1322,8 +1330,8 @@
       if (st >= QUEST_STARS.hardFrom && quest.kind === "kill") lines.push("Бої на локації завдання — «Важкий бій», поки завдання взяте");
       if (quest.solo) lines.push(SOLO_HINT);
       lines.push(`Нагорода: ${describeReward(quest.reward)}`);
-      out.push({ key: "guild:" + quest.id, local: guildLocal(quest), title: questTitle(quest), stars: st, solo: !!quest.solo, lines,
-        where: GUILD_PLACE, ready: isComplete(save, quest) });
+      out.push({ key: "guild:" + quest.id, local: guildLocal(quest), title: questTitle(quest), stars: st, solo: !!quest.solo, grp: quest.grp || 0, lines,
+        where: GUILD_PLACE, ready: isComplete(save, quest) && ownGroup(save, quest) });
     }
     for (const b of state(save).bounties) {
       out.push({ key: "bounty:" + b.id, title: `Нагорода за чемпіона: ${b.name}`, lines: [`${b.exp} EXP кожному герою групи + бонуси (група, тимчасові ефекти, руни й речі), ${b.gold} золота`], where: GUILD_PLACE, ready: true });
@@ -1469,7 +1477,7 @@
     const heart = loc ? log.find(q => q.key === "heart:" + loc) || null : null;
     const rest = log.filter(q => q !== heart);
     if (pins.length) return { list: rest.filter(q => pins.includes(q.key)), pinned: true, heart };
-    return { list: loc ? rest.filter(q => !q.heart && q.local?.(loc)).slice(0, QUEST_TRACK.max) : [], pinned: false, heart };
+    return { list: loc ? rest.filter(q => !q.heart && q.local?.(loc) && (!q.grp || !RPG.hasSecondGroup?.(save) || q.grp === RPG.activeGroup(save))).slice(0, QUEST_TRACK.max) : [], pinned: false, heart };
   }
   // Щойно виконані завдання (готові здати), про які ще не повідомляли: [запис журналу]. Перший виклик у сейві — без сповіщень.
   function questsJustReady(save, log = questLog(save)) {
