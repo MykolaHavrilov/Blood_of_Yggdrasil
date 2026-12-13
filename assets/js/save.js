@@ -184,7 +184,7 @@
   const isObj = v => !!v && typeof v === "object" && !Array.isArray(v);
   const isRef = v => typeof v === "string" || (isObj(v) && typeof v.id === "string");
   // Поля save.story, що мають бути об'єктами (решта — позначки true/false), і лічильники в них (quests.js)
-  const STORY_OBJ = ["blueprints", "board", "coal", "comm", "explore", "gate", "hearts", "houseQuest", "orders", "profession", "scrooge", "shaman", "veles"];
+  const STORY_OBJ = ["blueprints", "board", "coal", "comm", "craftOrders", "explore", "gate", "hearts", "houseQuest", "orders", "potionOrders", "profession", "scrooge", "shaman", "veles"];
   const STORY_NUM = { gate: ["part", "kills"], explore: ["part", "kills"], profession: ["part", "kills"], coal: ["part"],
     shaman: ["stage", "kills"], veles: ["stage"] };
   const QUEST_KINDS = ["kill", "bring"];
@@ -225,7 +225,7 @@
     for (const k of ["exp", "totalExp", "gold", "kills", "deaths", "freePoints", "hp", "mp", "regenAt"]) needNum(ch, k);
     needNum(ch, "level", 1);
     needArr(ch, "classHistory");
-    for (const k of ["attrs", "mastery", "skills", "profQuest", "perun", "forks", "skillExp"]) needObj(ch, k);
+    for (const k of ["attrs", "mastery", "skills", "profQuest", "perun", "forks", "skillExp", "know"]) needObj(ch, k);
     if (ch.profQuest) repairProgress(ch.profQuest, ["part", "kills"]);   // шлях професії напарника (quests.js → professionState)
     if (isObj(equipment)) for (const slot in equipment) {
       if (isRef(equipment[slot])) repairRef(equipment[slot]); else delete equipment[slot];
@@ -479,6 +479,10 @@
         RPG.trimCarryPoints(view);
       }
     }
+
+    // Етап 7 плану бойових механік: знання ремесла (craftknow.js). Старий сейв без поля know отримує знання
+    // за вже набуту майстерність (кузня 2 × (рівень − 1), алхімія — рівень); зіпсоване — лагодиться
+    RPG.knowState?.(save);
 
     save.saveVersion = SAVE_VERSION;
     return save;

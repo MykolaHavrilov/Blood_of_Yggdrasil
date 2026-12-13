@@ -1880,6 +1880,22 @@ main > a.location { display: flex; margin-bottom: 10px; }
 .order-star .order-head strong { color: var(--gold); }
 .order-item { align-items: center; }
 .order-icon { width: 32px; height: 32px; flex: none; }
+.order-mat { opacity: .95; }
+/* Знання ремесла (craftknow.js, page-game-crafts.js): вкладка «Знання» кузні й вікно станка алхіміка */
+.know-head { font-weight: 600; margin: 4px 0; }
+.know-tree { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 6px 0 10px; }
+.know-branch { gap: 6px; padding: 8px; border: 1px solid var(--border, rgba(255,255,255,.15)); border-radius: 8px; min-width: 0; background: rgba(12, 8, 5, .72); }
+.know-branch > strong { color: var(--gold); }
+.know-spent { color: var(--text-dim); }
+.know-node { display: flex; align-items: center; gap: 6px; }
+.know-node .know-info { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.know-node .know-info small { color: var(--text-dim); font-size: .82rem; }
+.know-node.is-on .know-name { color: #ffd27a; }
+.know-node.is-max .know-name { color: var(--gold); }
+.know-plus { flex: none; }
+.know-badge { display: inline-block; margin-left: 6px; min-width: 1.4em; padding: 0 5px; border-radius: 9px; background: #d0573f; color: #fff; font-size: .78rem; line-height: 1.4; text-align: center; }
+.alch-know-btn { margin: 2px 0 6px; }
+@media (max-width: 700px) { .know-tree { grid-template-columns: minmax(0, 1fr); } }
 /* Торг за нагороду доручень (commissions.js → commMood): шкала роздратування у вікні розмови */
 .npc-mood { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; font-size: .88rem; color: var(--text-dim); }
 .npc-mood-pips { display: inline-flex; gap: 4px; }

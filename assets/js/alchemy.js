@@ -15,6 +15,9 @@
 // Готове зілля лежить у казані, доки його не заберуть (collectBrew) — лише в інвентар; що не влізло — лишається в казані.
 // Досвід Алхімії — як у кузні: 10 × (рівень + 1)² до наступного рівня, за зілля тіру 1…8 — ALCH_EXP; нараховується,
 // коли забирають зварене (уперше). Рівень Алхімії — у головного героя: save.character.alchemy = { level, exp }.
+// Знання алхіміка (craftknow.js, етап 7 плану бойових механік): гілки «Зілля здоров'я» / «Зілля мани» — Ощадливість (менше трав
+// чи мінералів на всю варку, alchNeed) і Щедрий казан (більше зілль); «Майстер казана» — Швидкий вогонь (час) і Учена рука (досвід).
+// Перша варка кожного рецепта (коли зварене вперше забирають) дає очко знань.
 // Підключається ПІСЛЯ character.js, data/items.js, data/worlds.js.
 // ============================================================
 
@@ -109,7 +112,7 @@
     if (!t || (mode === "upgrade" && t.tier === 1)) return null;
     const kind = t.hp === potion ? "hp" : "mp", mat = kind === "hp" ? t.herb : t.mineral;
     const need = mode === "upgrade" ? [[ALCH_TIERS[t.tier - 2][kind], 3], [mat, 1]] : [[mat, 6]];
-    return { id: `${potion}:${mode}`, potion, mode, tier: t.tier, kind, need, flask: t.flask };
+    return { id: `${potion}:${mode}`, potion, mode, tier: t.tier, kind, need, flask: t.flask, mat };
   }
   function alchRecipes() {
     const out = [];
@@ -154,13 +157,26 @@
     }
     return true;
   }
+  // Скільки інгредієнта id (q на одне зілля) піде на варку count зілль: трави й мінерали — з «Ощадливістю» гілки зілля (вгору)
+  const knowAlch = (save, branch, node) => RPG.knowBonus?.(save, "alch", branch, node) || 0;
+  function alchNeed(save, rec, id, q, count) {
+    if (id !== rec.mat) return q * count;
+    return Math.ceil(q * count * (1 - knowAlch(save, rec.kind, "thrift")) - 1e-9);
+  }
   // Скільки зілль цього рецепта вистачить інгредієнтів (не більше MAX_BATCH; all — без цієї межі, «МАКСИМУМ»)
   function alchMaxCount(save, rec, all = false) {
     if (!rec) return 0;
     let n = all ? Infinity : MAX_BATCH;
-    for (const [id, q] of [...rec.need, [rec.flask, 1]]) n = Math.min(n, Math.floor(countIng(save, id) / q));
+    for (const [id, q] of [...rec.need, [rec.flask, 1]]) {
+      const have = countIng(save, id), per = id === rec.mat ? q * (1 - knowAlch(save, rec.kind, "thrift")) : q;
+      let k = per > 0 ? Math.floor(have / per + 1e-9) : Infinity;
+      while (k > 0 && alchNeed(save, rec, id, q, k) > have) k--;
+      n = Math.min(n, k);
+    }
     return Number.isFinite(n) ? Math.max(0, n) : 0;
   }
+  // Час одного зілля з урахуванням «Швидкого вогню» (с)
+  const alchUnitSec = (save, rec) => Math.round(brewSec(rec.tier, alchState(save).level) * (1 - knowAlch(save, "pot", "speed")) * 10) / 10;
 
   // ---------- Казан станка ----------
   // save.alchemy[station] = { potion, mode, count, unitMs, start, end, left, exp, expGiven }
@@ -179,7 +195,8 @@
     }
     return { state: "ready", brew: b, leftMs: 0, done: b.count };
   }
-  function startBrew(save, station, recipeId, count, now = Date.now()) {
+  // rng — для тестів («Щедрий казан»: дробова частка зілль — з шансом)
+  function startBrew(save, station, recipeId, count, now = Date.now(), rng = Math.random) {
     if (!ALCH_STATIONS[station]) return { ok: false, reason: "Тут немає алхімічного станка." };
     if (brewOf(save, station)) return { ok: false, reason: "Казан зайнятий: дочекайтеся кінця варки й заберіть зілля." };
     if (!stationRentLeft(save, station, now)) return { ok: false, reason: `Станок філіалу — за плату: ${ALCH_STATIONS[station].fee} золота за годину роботи. Спершу оплатіть годину.` };
@@ -194,24 +211,29 @@
     if (all && count < 1) return { ok: false, reason: "Не вистачає інгредієнтів." };
     if (!(count >= 1 && (all || count <= MAX_BATCH))) return { ok: false, reason: `Варити можна від 1 до ${MAX_BATCH} зілль за раз.` };
     if (alchMaxCount(save, rec, all) < count) return { ok: false, reason: "Не вистачає інгредієнтів." };
-    for (const [id, q] of [...rec.need, [rec.flask, 1]]) takeIng(save, id, q * count);
-    const unitMs = brewMs(rec.tier, alchState(save).level);
+    for (const [id, q] of [...rec.need, [rec.flask, 1]]) takeIng(save, id, alchNeed(save, rec, id, q, count));
+    const unitMs = Math.round(alchUnitSec(save, rec) * 1000);
+    // «Щедрий казан»: +1% зілль за ранг (ціла частина — завжди, дробова — з шансом); часу не додає
+    const extra = count * knowAlch(save, rec.kind, "plenty"), bonus = Math.floor(extra + 1e-9) + (rng() < extra - Math.floor(extra + 1e-9) ? 1 : 0);
     RPG.rootSave(save).alchemy[station] = { potion, mode, count, unitMs, start: now, end: now + unitMs * count,
-      left: count, exp: ALCH_EXP[rec.tier] * count, expGiven: false };
-    return { ok: true, potion, count, ms: unitMs * count, unitMs };
+      left: count + bonus, bonus, exp: Math.round(ALCH_EXP[rec.tier] * count * (1 + knowAlch(save, "pot", "learn"))), expGiven: false };
+    return { ok: true, potion, count, bonus, ms: unitMs * count, unitMs };
   }
   // Забрати зварене в інвентар (що влізе). Досвід — при першому забиранні.
   function collectBrew(save, station, now = Date.now()) {
     const st = brewStatus(save, station, now);
     if (st.state !== "ready") return { ok: false, reason: st.state === "idle" ? "Казан порожній." : "Зілля ще вариться." };
     const b = st.brew;
-    let levelUps = [], exp = 0;
-    if (!b.expGiven) { exp = b.exp; levelUps = addAlchExp(save, exp); b.expGiven = true; }
+    let levelUps = [], exp = 0, know = 0;
+    if (!b.expGiven) {
+      know = RPG.knowFirst?.(save, "alch", `${b.potion}:${b.mode}`) || 0;   // перша варка рецепта — очко знань (craftknow.js)
+      exp = b.exp; levelUps = addAlchExp(save, exp); b.expGiven = true;
+    }
     const fit = RPG.fitQty(save, b.potion, b.left);
     if (fit) { RPG.addItem(save, b.potion, fit); b.left -= fit; }
     const left = b.left;
     if (!left) delete RPG.rootSave(save).alchemy[station];
-    return { ok: true, potion: b.potion, taken: fit, left, full: left > 0, exp, levelUps };
+    return { ok: true, potion: b.potion, taken: fit, left, full: left > 0, exp, levelUps, know, bonus: b.bonus || 0 };
   }
 
   // ---------- Порожні колби: Торгова гільдія (Дубова Застава) і її філіал у Свартгарді ----------
@@ -249,7 +271,7 @@
     ALCH_FLASK_SHOPS: FLASK_SHOPS, alchFlaskStock: flaskStock, alchFlaskStockByLevel: flaskStockByLevel, alchFlaskPrice: flaskPrice, alchBuyFlask: buyFlask,
     ALCH_MAX_LEVEL: MAX_LEVEL, ALCH_MAX_BATCH: MAX_BATCH, ALCH_TIER_LEVEL, ALCH_TIER_WORLD, ALCH_EXP, ALCH_TIERS, ALCH_STATIONS, alchRentLeft: stationRentLeft, alchRent: rentStation,
     ALCH_YIELD, alchYields, alchState, alchExpToNext: expToNext, addAlchExp, alchBrewSec: brewSec, alchBrewMs: brewMs,
-    alchRecipe: recipeOf, alchRecipes, alchTierOpen, alchCountIng: countIng, alchMaxCount,
+    alchRecipe: recipeOf, alchRecipes, alchTierOpen, alchCountIng: countIng, alchMaxCount, alchNeed, alchUnitSec,
     alchBrew: brewOf, alchBrewStatus: brewStatus, alchStartBrew: startBrew, alchCollect: collectBrew
   });
 })(window.RPG);

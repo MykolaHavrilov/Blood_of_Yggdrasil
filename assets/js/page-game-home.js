@@ -243,8 +243,12 @@
           ` · успіх ${pct(RPG.craftSuccessChance(save, house))}`));
         if (forgeResult) dlg.append(el("p", "forge-result" + (forgeResult.error ? " is-error" : ""), forgeResult.text));
         const tabs = el("div", "row npc-tabs forge-tabs");
-        for (const gr of [...RPG.RECIPE_GROUPS, { id: "smelt", name: "Переплавка" }, { id: "dis", name: "Розбір" }]) {
-          tabs.append(button(gr.name, "wf " + (forgeTab === gr.id ? "wf-button" : "wf-link"), () => { forgeTab = gr.id; forgeResult = null; disConfirm = null; draw(); }));
+        // «Знання» — дерево знань коваля (craftknow.js, page-game-crafts.js); на вкладці — скільки вільних очок
+        const knowFree = RPG.knowFree ? RPG.knowFree(save, "forge") : 0;
+        for (const gr of [...RPG.RECIPE_GROUPS, { id: "smelt", name: "Переплавка" }, { id: "dis", name: "Розбір" }, ...(RPG.KNOW ? [{ id: "know", name: "Знання" }] : [])]) {
+          const tb = button(gr.name, "wf " + (forgeTab === gr.id ? "wf-button" : "wf-link"), () => { forgeTab = gr.id; forgeResult = null; disConfirm = null; draw(); });
+          if (gr.id === "know" && knowFree > 0) tb.append(el("span", "know-badge", String(knowFree)));
+          tabs.append(tb);
         }
         dlg.append(tabs);
         // рівень майстерності виду (відкриває тіри); загальна майстерність — лише шанс успіху й рідкість
@@ -255,6 +259,7 @@
             (cs.level < cmax ? ` · досвід ${fmtNum(cs.exp)}/${fmtNum(RPG.craftExpToNext(cs.level))}` : " · максимум") +
             ` · відкрито тір ${(() => { let t = RPG.craftCatOpenTier(cs.level); while (t > 1 && RPG.craftTierOpen && !RPG.craftTierOpen(save, t).ok) t--; return t; })()}`));
         }
+        if (forgeTab === "know") { G.drawKnowTree(dlg, "forge", (text, error) => { forgeResult = { text, error: !!error }; draw(); }); return; }
         if (forgeTab === "smelt") { drawSmelt(); return; }
         if (forgeTab === "dis") { drawDis(); return; }
         drawAnvil(curGroup);
@@ -430,12 +435,18 @@
           await RPG.saveGame(save);
           forgeBp[id] = Math.max(0, (forgeBp[id] || 0) - r.blueprints);
           const by = {};
-          for (const m of r.made) by[m.rarity] = (by[m.rarity] || 0) + 1;
+          for (const m of r.made) {
+            by[m.rarity] = (by[m.rarity] || 0) + 1;
+            if (m.twin) { const tr = RPG.rarityOf(m.twin); by[tr] = (by[tr] || 0) + 1; }   // «Друга пара рук» (craftknow.js)
+          }
           const parts = ["legendary", "epic", "magic", "common", "broken"].filter(k => by[k]).map(k => `${RARITY_LABEL[k]} ×${by[k]}`);
-          const one = r.made.length === 1 ? RPG.itemFullName(r.made[0].ref) : `${item.name} ×${r.made.length}`;
+          const total = r.made.length + (r.twins || 0);
+          const one = total === 1 ? RPG.itemFullName(r.made[0].ref) : `${item.name} ×${total}`;
           forgeResult = { text: `Викувано: ${one} (${parts.join(", ")}). +${fmtNum(r.exp)} досвіду майстерності` +
             (r.sparks ? `, Небесних іскор згоріло: ${r.sparks}` : "") + (r.blueprints ? `, креслень витрачено: ${r.blueprints}` : "") +
             (r.fee ? `, плата гільдії −${fmtNum(r.fee)} золота` : "") +
+            (r.know ? `, знання коваля +${r.know}` : "") + (r.twins ? `, Друга пара рук: ще ${r.twins} шт.` : "") +
+            (r.saved ? `, Ощадливість зберегла матеріали: ${r.saved} р.` : "") +
             craftUpsText({ levelUps: r.levelUps, catUps: r.catUps, cat: r.cat }) + (r.stop === "full" ? " Інвентар повний — кування зупинено." : r.stop === "mats" ? ` ${r.reason}` : "") };
           draw();
           if (r.stop === "full") showMsg(msg, `Інвентар повний — викувано ${r.made.length}, кування зупинено.`, true);

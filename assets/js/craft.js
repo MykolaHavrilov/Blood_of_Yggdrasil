@@ -22,6 +22,9 @@
 // для матеріалів, що падають лише з босів, — мінімум +1). Переплавка й розбір у гільдії — без плати.
 // Комплекти професій (profSet: броня prof_* і зброя profw_*) Кузьма не кує — лише власна кузня або Горно Сварога (guildBans).
 // Зачарування стихією (v0.9.54) — у кузні дому й у гільдії: золото + есенції стихії (ENCHANT, enchantItem).
+// Знання коваля (craftknow.js, етап 7 плану бойових механік): вузли гілки виду — Тверда рука (+шанс успіху), Око майстра
+// (частина звичайних спроб — у магічні й епічні), Ощадливість (шанс, що матеріали не витратяться), Друга пара рук (подвійний виріб).
+// Викувана річ має позначку ref.mk = 1 — лише такі приймає Кузьма в замовлення; перший успішний виріб рецепта дає очко знань.
 // Підключається ПІСЛЯ character.js, data/items.js, data/recipes.js, rarity.js.
 // ============================================================
 
@@ -92,8 +95,16 @@
     for (const [id, t] of Object.entries(RPG.FORGE_TOOLS)) if (t.bonus && house?.forge?.tools?.[id]) b += t.bonus / 100;
     return b;
   }
-  function successChance(save, house) {
-    return Math.min(MAX_CHANCE, baseChance(craftState(save).level) + toolBonus(house));
+  // cat — вид ремесла рецепта: + «Тверда рука» його гілки знань (craftknow.js)
+  function successChance(save, house, cat = null) {
+    return Math.min(MAX_CHANCE, baseChance(craftState(save).level) + toolBonus(house) + (cat ? RPG.knowBonus?.(save, "forge", cat, "sure") || 0 : 0));
+  }
+  // «Око майстра»: частка e усіх спроб переходить зі звичайних у магічні (2/3) й епічні (1/3); легендарних не додає
+  function applyEye(tab, e) {
+    if (!(e > 0)) return tab;
+    const t = { ...tab }, a = Math.min(t.common, e);
+    t.common -= a; t.magic += a * 2 / 3; t.epic += a / 3;
+    return t;
   }
   // Частки рідкостей для рівня (без бонусів якості): { broken, common, magic, epic, legendary }
   function rarityTable(level, success) {
@@ -447,12 +458,12 @@
   // Шанси для показу перед куванням (з урахуванням вибраних матеріалів та іскри)
   function craftOdds(save, itemId, opts = {}) {
     const recipe = RPG.RECIPES[itemId];
-    const house = craftHouse(save);
-    const success = successChance(save, house);
+    const house = craftHouse(save), cat = RPG.recipeGroupOf(itemId);
+    const success = successChance(save, house, cat);
     const pick = recipe ? pickMaterials(save, craftMats(save, itemId), 1, !!opts.preferRare, opts.grades) : null;
     const spark = !!opts.spark && countMat(save, "heavenly_spark") > 0;
-    return applyQuality(rarityTable(craftState(save).level, success), pick?.quality ?? gradesQuality(recipe, opts.grades), spark, !!house?.svarog,
-      Math.min(BLUEPRINT_MAX, Math.max(0, Math.floor(opts.blueprints || 0))));
+    return applyEye(applyQuality(rarityTable(craftState(save).level, success), pick?.quality ?? gradesQuality(recipe, opts.grades), spark, !!house?.svarog,
+      Math.min(BLUEPRINT_MAX, Math.max(0, Math.floor(opts.blueprints || 0)))), RPG.knowBonus?.(save, "forge", cat, "eye") || 0);
   }
 
   // Якість, якщо матеріалів вибраної рідкості поки не вистачає (для показу шансів)
@@ -468,8 +479,8 @@
     return id ? { id, have: countMat(save, id) } : null;
   }
 
-  // Кувати річ. opts: { preferRare, spark, grades: { базовий id: рідкість }, blueprints: 0–10 }.
-  // Повертає { ok, reason } або { ok, ref, rarity, exp, levelUps, blueprints }
+  // Кувати річ. opts: { preferRare, spark, grades: { базовий id: рідкість }, blueprints: 0–10, rng — для тестів (Ощадливість, Друга пара рук) }.
+  // Повертає { ok, reason } або { ok, ref, rarity, exp, levelUps, blueprints, saved, twin, know }
   function craftItem(save, itemId, opts = {}) {
     const info = recipeInfo(save, itemId);
     if (!info) return { ok: false, reason: "Такого рецепта немає." };
@@ -480,18 +491,32 @@
     const slot = blueprintSlot(save, itemId);
     const bps = slot ? Math.min(BLUEPRINT_MAX, slot.have, Math.max(0, Math.floor(opts.blueprints || 0))) : 0;
     const tab = craftOdds(save, itemId, { ...opts, blueprints: bps });
-    for (const [id, qty] of pick.plan) takeMat(save, id, qty);
+    const rng = opts.rng || Math.random;
+    // «Ощадливість» гілки виду (craftknow.js): з шансом матеріали рецепта не витрачаються (плата, іскра й креслення — так)
+    const saved = rng() < (RPG.knowBonus?.(save, "forge", info.cat, "thrift") || 0);
+    if (!saved) for (const [id, qty] of pick.plan) takeMat(save, id, qty);
     if (info.fee) RPG.rootSave(save).character.gold -= info.fee;   // плата Гільдії ремісників
     else if (atGuildForge(save)) RPG.commUseFree?.(save, "forge");   // безплатне кування (commissions.js)
     if (spark) takeMat(save, "heavenly_spark", 1);
     if (bps) takeMat(save, slot.id, bps);
     const rarity = rollFrom(tab);
     const ref = RPG.makeItem(itemId, rarity);
+    if (typeof ref === "object") ref.mk = 1;       // викувано героєм — для замовлень Кузьми (craftknow.js)
     save.inventory.push(ref);
+    // «Друга пара рук»: друга річ того ж рецепта, рідкість — окремим кидком (зламана стає звичайною); лише якщо є місце
+    let twin = null;
+    if (rarity !== "broken" && rng() < (RPG.knowBonus?.(save, "forge", info.cat, "twin") || 0) && RPG.invFree(save)) {
+      const r2 = rollFrom(tab);
+      twin = RPG.makeItem(itemId, r2 === "broken" ? "common" : r2);
+      if (typeof twin === "object") twin.mk = 1;
+      save.inventory.push(twin);
+    }
+    // перший успішний виріб рецепта — очко знань коваля
+    const know = rarity !== "broken" ? RPG.knowFirst?.(save, "forge", itemId) || 0 : 0;
     const exp = Math.round(CRAFT_EXP[info.recipe.tier] * (rarity === "broken" ? 0.5 : 1));
     const levelUps = addCraftExp(save, exp);
     const catUps = addCatExp(save, info.cat, exp);
-    return { ok: true, ref, rarity, exp, levelUps, cat: info.cat, catUps, spark, blueprints: bps, fee: info.fee || 0 };
+    return { ok: true, ref, rarity, exp, levelUps, cat: info.cat, catUps, spark, blueprints: bps, fee: info.fee || 0, saved, twin, know };
   }
 
   // Скільки речей вистачить матеріалів (з вибраною рідкістю)
@@ -511,13 +536,13 @@
   // Серія кувань за одне натискання. count — 1, 5, 10 або "all" (на всі матеріали).
   // opts.blueprints — скільки креслень-дублікатів покладено (кожне кування бере до 10, доки є).
   // Зупиняється, коли бракує матеріалів або місця в інвентарі (stop: "full").
-  // Повертає { ok, made: [результати craftItem], stop, reason, exp, levelUps, catUps, blueprints, sparks }
+  // Повертає { ok, made: [результати craftItem], stop, reason, exp, levelUps, catUps, blueprints, sparks, know, saved, twins }
   function craftBatch(save, itemId, count = 1, opts = {}) {
     const all = count === "all";
     const want = all ? 999 : Math.max(1, Math.floor(count) || 1);
     let bpLeft = Math.max(0, Math.floor(opts.blueprints || 0));
     const made = [], levelUps = [], catUps = [];
-    let exp = 0, blueprints = 0, sparks = 0, fee = 0, stop = null, reason = "";
+    let exp = 0, blueprints = 0, sparks = 0, fee = 0, know = 0, saved = 0, twins = 0, stop = null, reason = "";
     while (made.length < want) {
       if (!RPG.invFree(save)) { stop = "full"; reason = "Інвентар повний — кування зупинено."; break; }
       const r = craftItem(save, itemId, { ...opts, blueprints: Math.min(BLUEPRINT_MAX, bpLeft) });
@@ -525,6 +550,7 @@
       made.push(r);
       bpLeft -= r.blueprints; blueprints += r.blueprints; fee += r.fee || 0;
       if (r.spark) sparks++;
+      know += r.know || 0; if (r.saved) saved++; if (r.twin) twins++;
       exp += r.exp;
       levelUps.push(...(r.levelUps || []));
       catUps.push(...(r.catUps || []));
@@ -532,7 +558,7 @@
     if (!made.length) return { ok: false, reason: reason || "Не вдалося кувати.", stop };
     // «усі»: зупинка через матеріали — це звичайний кінець серії
     if (all && stop === "mats") { stop = null; reason = ""; }
-    return { ok: true, made, stop, reason, exp, levelUps, catUps, cat: made[0].cat, blueprints, sparks, fee };
+    return { ok: true, made, stop, reason, exp, levelUps, catUps, cat: made[0].cat, blueprints, sparks, fee, know, saved, twins };
   }
 
   // ---------- Переплавка руди ----------
@@ -690,7 +716,7 @@
   Object.assign(RPG, {
     disassembleAll, disassembleAllCandidates,
     CRAFT_MAX_LEVEL: MAX_LEVEL, CRAFT_CAT_MAX_LEVEL: CAT_MAX_LEVEL, CRAFT_EXP, craftState, craftExpToNext: expToNext, baseCraftChance: baseChance,
-    craftSuccessChance: successChance, craftRarityTable: rarityTable, craftOdds, haveMaterial, recipeInfo,
+    craftSuccessChance: successChance, craftRarityTable: rarityTable, craftApplyEye: applyEye, craftOdds, haveMaterial, recipeInfo,
     craftForgeReady: forgeReady, craftItem, craftBatch, craftMaxCount, blueprintSlot, CRAFT_BATCH, BLUEPRINT_LEGEND_BONUS, BLUEPRINT_MAX, CRAFT_GRADES: GRADE_ORDER, addCraftExp, smeltInfo, smelt,
     DISASSEMBLE_SHARE, DISASSEMBLE_EXP, disassembleInfo, disassemble, salvageRecipe,
     craftCountMat: countMat, craftHouse,

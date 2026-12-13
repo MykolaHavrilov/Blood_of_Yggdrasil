@@ -83,6 +83,7 @@
       const { dlg, closeBtn } = noticeDialog("alchemy-dialog rune-forge-dialog", () => { clearInterval(timer); renderAll(); });
       const recipes = RPG.alchRecipes();
       let pickId = null, count = 1, note = null, maxAll = false;   // maxAll — прапорець «МАКСИМУМ» (повзунок у крайньому правому положенні)
+      let view = "pot";                                           // "know" — дерево знань алхіміка замість казана (craftknow.js)
       // Перший відкритий рецепт, на який вистачає інгредієнтів, інакше — перший відкритий
       const openRecipes = recipes.filter(r => RPG.alchTierOpen(save, r.tier).ok);
       pickId = (openRecipes.find(r => RPG.alchMaxCount(save, r) > 0) || openRecipes[0] || recipes[0]).id;
@@ -103,6 +104,19 @@
         bar.firstChild.style.width = (A.level >= RPG.ALCH_MAX_LEVEL ? 100 : Math.min(100, A.exp / next * 100)) + "%";
         lvlLine.append(bar);
         dlg.append(lvlLine);
+        // Знання алхіміка (етап 7 плану бойових механік): перемикач між казаном і деревом знань
+        if (RPG.KNOW) {
+          const free = RPG.knowFree(save, "alch");
+          dlg.append(button(view === "know" ? "До казана" : (free > 0 ? `Знання алхіміка · вільних очок ${free}` : "Знання алхіміка"), "wf wf-secondary alch-know-btn",
+            () => { view = view === "know" ? "pot" : "know"; note = null; draw(); }));
+          if (view === "know") {
+            if (note) dlg.append(el("p", "forge-result" + (note.error ? " is-error" : ""), note.text));
+            G.drawKnowTree(dlg, "alch", (text, error) => { note = { text, error: !!error }; draw(); });
+            RPG.collapseNotes?.(dlg);
+            dlg.scrollTop = keep;
+            return;
+          }
+        }
         dlg.append(noteP("Пряма варка: 6 матеріалів тіру + порожня колба тіру. Покращення: 3 зілля попереднього тіру + колба + 1 матеріал. " +
           "Трави дають Лісопилки, мінерали — Шахти (експедиції), колби продає Торгова гільдія. Інгредієнти беруться з інвентаря та скринь складу вашого дому. " +
           "Варка йде, навіть коли ви пішли від станка чи закрили гру; зварене зілля треба забрати з казана самому."));
@@ -115,7 +129,7 @@
         const max = busy ? n : RPG.alchMaxCount(save, rec);
         const maxFull = busy ? n : RPG.alchMaxCount(save, rec, true);   // без межі ALCH_MAX_BATCH — для «МАКСИМУМ»
         if (!busy) count = Math.min(Math.max(1, count), Math.max(1, max));
-        const unitSec = busy ? st.brew.unitMs / 1000 : RPG.alchBrewSec(rec.tier, A.level);
+        const unitSec = busy ? st.brew.unitMs / 1000 : RPG.alchUnitSec(save, rec);   // зі «Швидким вогнем» (craftknow.js)
 
         const body = el("div", "alch-body");
         // ---------- ліворуч: вибір зілля й кількості ----------
@@ -150,7 +164,7 @@
           if (!r.ok) { note = { text: r.reason, error: true }; draw(); return; }
           await RPG.saveGame(save);
           pickId = rec.id; maxAll = false;
-          note = { text: `Казан закипів: ${potionName(r.potion)} ×${r.count}. Буде готово за ${clock(r.ms)}.` };
+          note = { text: `Казан закипів: ${potionName(r.potion)} ×${r.count}` + (r.bonus ? ` (+${r.bonus} — Щедрий казан)` : "") + `. Буде готово за ${clock(r.ms)}.` };
           draw();
         });
         // «МАКСИМУМ»: з'являється, коли повзунок у найбільшому положенні; ставить у варку все, на що вистачає інгредієнтів
@@ -193,6 +207,7 @@
             const parts = [];
             if (r.taken) parts.push(`У інвентар: ${potionName(r.potion)} ×${r.taken}.`);
             if (r.exp) parts.push(`+${fmtNum(r.exp)} досвіду Алхімії` + (r.levelUps.length ? ` — Алхімія ${r.levelUps.at(-1)} рівня!` : "."));
+            if (r.know) parts.push(`Перша варка цього зілля — знання алхіміка +${r.know}.`);
             if (r.full) parts.push(`В інвентарі немає місця: у казані лишилось ×${r.left}. Звільніть місце й заберіть решту.`);
             note = { text: parts.join(" "), error: r.full && !r.taken };
             if (r.full) showMsg(msg, "В інвентарі немає місця для зілля — воно лишилось у казані.", true);
@@ -219,7 +234,7 @@
           right.innerHTML = "";
           const k = busy ? n : (maxAll ? maxFull : count);
           for (const [id, q] of [...rec.need, [rec.flask, 1]]) {
-            const need = q * k, have = RPG.alchCountIng(save, id);
+            const need = RPG.alchNeed(save, rec, id, q, k), have = RPG.alchCountIng(save, id);   // трави й мінерали — з «Ощадливістю»
             const wrap = el("div", "alch-slot-wrap" + (id === rec.flask ? " is-flask" : ""));
             const cell = el("span", "wf wf-slot alch-slot" + (busy ? " is-used" : have < need ? " is-short" : ""));
             fillItemCell(cell, id, need);

@@ -208,7 +208,7 @@
     //   page-game-alchemy.js — Алхімічний станок (Гільдія ремісників, Храм), колби
     // G — спільне для частин: дані екрана й функції, які частини кличуть одна в одної та в цьому файлі
     const G = { save, msg, place, locData, renderPlace, renderAll, get fighting() { return fighting; } };
-    for (const part of ["home", "places", "shop", "city", "guild", "alchemy"]) Object.assign(G, RPG.gameParts[part](G));
+    for (const part of ["home", "places", "shop", "city", "guild", "alchemy", "crafts"]) Object.assign(G, RPG.gameParts[part](G));
     const { renderHome, renderTemple, renderTavern, renderCity, renderDarkGate, renderCityGate, renderPortalPlace, portalOpen, portalCard } = G;
 
     // ---------- Бій ----------

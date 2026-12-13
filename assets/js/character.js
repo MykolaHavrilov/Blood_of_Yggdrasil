@@ -144,7 +144,8 @@ function createNewSave(name, classId = DEFAULT_CLASS, gender = null) {
       mastery: {},          // володіння зброєю: { sword: 0..50, ... } (data/skills.js; без професії — до 20)
       skills: {},           // активні навички: { skillId: 1..10 }
       forks: {},            // розвилки навичок: { skillId: { 5: 0|1, 10: 0|1 } } (data/skills.js → FORKS)
-      skillExp: {}          // досвід навичок до наступного рівня: { skillId: очки } (data/skills.js → addSkillExp)
+      skillExp: {},         // досвід навичок до наступного рівня: { skillId: очки } (data/skills.js → addSkillExp)
+      know: {}              // знання ремесла (craftknow.js): новий герой — з нуля, без знань за майстерність
     },
     equipment: {},
     inventory: [],

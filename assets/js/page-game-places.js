@@ -135,7 +135,8 @@
       place.append(noteP(
         `Сюди повертаються загиблі. Відроджені мають ${Math.round(RPG.RESPAWN_HP_PCT * 100)}% здоров'я та 0% мани — ` +
         "відновіться зіллям або вирушайте відпочити в Домівку."));
-      renderNpcCard(place, "nun");
+      // «Замовлення» сестри Ївги — зілля від 3-го тіру (craftknow.js, page-game-crafts.js)
+      renderNpcCard(place, "nun", RPG.potionOrdersState ? { panels: [{ id: "orders", label: "Замовлення", render: b => G.renderPotionOrders(b) }] } : {});
       G.renderAlchemyRow(place, "temple");       // Алхімічний станок Храму — свій казан (alchemy.js)
       const sh = RPG.shamanState(save).stage;
       if (sh >= 1 && sh <= 4) renderRenouncer(place);

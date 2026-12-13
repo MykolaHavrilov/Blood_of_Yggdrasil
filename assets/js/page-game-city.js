@@ -122,7 +122,9 @@
         return;
       }
       // Лавка Кузьми (знаряддя для кузні й книга) — лише героям з професією
-      renderNpcCard(box, "kuzma", RPG.hasCraftAccess(save) ? { shop: b => renderToolShop(b) } : {});
+      // «Замовлення» Кузьми — речі, викувані героєм (craftknow.js, page-game-crafts.js)
+      renderNpcCard(box, "kuzma", { ...(RPG.hasCraftAccess(save) ? { shop: b => renderToolShop(b) } : {}),
+        ...(RPG.craftOrdersState ? { panels: [{ id: "orders", label: "Замовлення", render: b => G.renderCraftOrders(b) }] } : {}) });
       // Кузня Гільдії ремісників: ковадло Кузьми за плату (craft.js → GUILD_FORGE)
       {
         const fr = el("div", "shop-row tool-row fbook-row guild-forge-row");
@@ -564,7 +566,9 @@
     }
     // Замовлення Мерії (orders.js): зброя й броня за видом і тіром; нагорода — досвід × рідкість, золото як у скупника
     function mayorOrders(box) {
+      const old = RPG.rootSave(save).story?.orders, was = `${old?.slot}|${old?.day}`;
       const st = RPG.ordersState(save), O = RPG.ORDERS;
+      if (`${st.slot}|${st.day}` !== was) RPG.saveGame(save).catch(e => console.error(e));   // нові замовлення — одразу в сейв (без перекидання перезавантаженням)
       box.append(el("h3", null, "Замовлення Мерії"));   // до заголовка чіпляється (i) з поясненням нижче
       // сталий текст (для перекладу): множники — orders.js → ORDERS.mult, temperPct
       box.append(noteP("Мерія закуповує зброю, щити й броню для варти. Золотом платить, як скупник, а досвідом — щедро, і що рідкісніша річ, " +
