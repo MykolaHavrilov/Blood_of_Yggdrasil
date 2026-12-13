@@ -1148,7 +1148,8 @@
       }
       for (const q of tr.list) {
         const row = el("span", "quest-tracker-row" + (q.ready ? " is-ready" : ""));
-        row.append(...(q.stars ? [el("span", "quest-stars", "★".repeat(q.stars))] : []), el("span", "quest-tracker-title", q.title), el("span", "quest-tracker-progress", q.ready ? "✔ готово" : trackerProgress(q)));
+        row.append(...(q.stars ? [el("span", "quest-stars", "★".repeat(q.stars))] : []), ...(q.solo ? [RPG.ui.soloBadge()] : []),
+          el("span", "quest-tracker-title", q.title), el("span", "quest-tracker-progress", q.ready ? "✔ готово" : trackerProgress(q)));
         list.append(row);
       }
       box.append(list);

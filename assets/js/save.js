@@ -246,6 +246,15 @@
       save.party = save.party.filter(m => isObj(m) && isObj(m.character) && isObj(m.equipment));
       for (const m of save.party) { repairHero(m.character, m.equipment); needArr(m, "battleQueue"); }
     }
+    // Гостьова кімната дому (party.js → house.guests): напарники того ж вигляду, що в save.party; soloIds — масив id
+    if (Array.isArray(save.houses)) for (const h of save.houses) {
+      if (!isObj(h)) continue;
+      if (h.guests !== undefined) {
+        h.guests = Array.isArray(h.guests) ? h.guests.filter(m => isObj(m) && isObj(m.character) && isObj(m.equipment)) : [];
+        for (const m of h.guests) { repairHero(m.character, m.equipment); needArr(m, "battleQueue"); }
+      }
+      if (h.soloIds !== undefined && !Array.isArray(h.soloIds)) delete h.soloIds;
+    }
     // Завдання гільдії: списки — масиви об'єктів; у взятих і запропонованих є вид і нагорода { exp, gold, items: [] }
     const q = save.quests;
     if (q) {
@@ -386,7 +395,8 @@
     // Версія 5: група героїв (save.party), сюжет (save.story: «Час дослідити», дошка оголошень)
     save.party = (Array.isArray(save.party) ? save.party : []).filter(m => m && m.character && m.equipment);
     save.story ??= {};
-    for (const m of save.party) {
+    // Напарник групи чи гість кімнати дому (party.js → house.guests) — ті самі виправлення
+    const fixMember = m => {
       const ch = m.character;
       ch.classId = RPG.CLASSES[ch.classId] ? ch.classId : RPG.DEFAULT_CLASS;
       ch.level ??= 1; ch.exp ??= 0; ch.totalExp ??= ch.exp; ch.classHistory ??= [];
@@ -406,7 +416,9 @@
         const st = RPG.calcStats({ ...save, character: ch, equipment: m.equipment });
         ch.hp = st.hp; ch.mp = st.mp;
       }
-    }
+    };
+    for (const m of save.party) fixMember(m);
+    for (const h of save.houses) for (const m of (Array.isArray(h?.guests) ? h.guests : [])) fixMember(m);
 
     // HP/MP мають бути числами (у старих сейвах могло бути 0 «до підрахунку»)
     if (typeof save.character.hp !== "number" || typeof save.character.mp !== "number") {
@@ -674,7 +686,8 @@
   // Додаткова перевірка: значення мають бути «можливими» в грі
   function checkSaveSanity(save) {
     const okNum = (n, min = 0) => typeof n === "number" && Number.isFinite(n) && n >= min;
-    const heroes = [save.character, ...(Array.isArray(save.party) ? save.party.map(m => m && m.character) : [])];
+    const heroes = [save.character, ...(Array.isArray(save.party) ? save.party.map(m => m && m.character) : []),
+      ...(Array.isArray(save.houses) ? save.houses.flatMap(h => (Array.isArray(h?.guests) ? h.guests.map(m => m && m.character) : [])) : [])];
     for (const ch of heroes) {
       if (!ch) continue;
       if (ch.level !== undefined && !(Number.isInteger(ch.level) && ch.level >= 1)) throw new Error(TAMPERED_MSG);

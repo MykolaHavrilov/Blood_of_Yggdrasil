@@ -2134,13 +2134,14 @@ const HOUSES = {
            build: { gold: 100000, mats: { ironwood: 600, iron_ore: 400, yew_wood: 200, rock_crystal: 100 } },
            warehouse: { gold: 50000, mats: { ironwood: 200, iron_ore: 150 } },
            forge: { gold: 50000, mats: { iron_ore: 300, rock_crystal: 50 } },
+           guest: { gold: 60000, mats: { ironwood: 200, yew_wood: 150 } },
            chests: SVART_CHESTS, toolShop: "у Кузнях «Свартгарда»" }
 };
-// Ціна будови: "build" (дім за завданням), "warehouse", "forge" → { gold, mats }
+// Ціна будови: "build" (дім за завданням), "warehouse", "forge", "guest" (гостьова кімната) → { gold, mats }
 function houseCost(key, what) {
   const conf = HOUSES[key] || {};
   if (conf[what]) return { gold: conf[what].gold || 0, mats: conf[what].mats || {} };
-  return { gold: what === "warehouse" ? WAREHOUSE_PRICE : what === "forge" ? FORGE_PRICE : conf.price || 0, mats: {} };
+  return { gold: what === "warehouse" ? WAREHOUSE_PRICE : what === "forge" ? FORGE_PRICE : what === "guest" ? GUEST_PRICE : conf.price || 0, mats: {} };
 }
 // Чого бракує на будову (матеріали — з інвентаря): [{ id, need, have }] + gold
 function costShort(save, cost) {
@@ -2341,6 +2342,22 @@ function buildForge(save, key) {
   const pay = payCost(save, cost);
   if (!pay.ok) return pay;
   h.forge = { tools: {} };
+  return { ok: true, price: cost.gold };
+}
+// ---------- Гостьова кімната (план «Тактика і друга група», етап 5, пункт 10; рішення користувача 2026-12-13) ----------
+// Добудова власного дому: Дубова Застава — GUEST_PRICE золота, Свартгард — золото й матеріали (HOUSES.svart.guest).
+// Герої в кімнаті — party.js (house.guests, GUEST_ROOM_SIZE місць, «Вирушити самотужки» / «Зібрати групу»).
+// Стан: house.guest = true (збудовано), house.guests = [напарник як у save.party], house.soloIds = [id] (лишені кнопкою соло)
+const GUEST_PRICE = 60000;
+function buildGuestRoom(save, key) {
+  const h = houseOf(save, key);
+  if (!h) return { ok: false, reason: "Дім вам не належить." };
+  if (h.guest) return { ok: false, reason: "Гостьову кімнату вже збудовано." };
+  const cost = houseCost(key, "guest");
+  const pay = payCost(save, cost);
+  if (!pay.ok) return pay;
+  h.guest = true;
+  h.guests ??= [];
   return { ok: true, price: cost.gold };
 }
 // Кузні «Свартгарда» продають усі знаряддя (v0.9.32), Кузьма — усі, крім двергських (shop: "svartgard").
@@ -2653,6 +2670,7 @@ Object.assign(RPG, {
   SVART_TEMPLE, RESPAWN_PLACES, svartTempleBuilt, respawnAt, respawnPlace, placeAtRespawn, setRespawn, buildSvartTemple, enterSvartTemple,
   SVART_CHESTS, houseChestTypes, houseChestIds, houseCost, costShort, houseQuestState, askHouseQuest, buildQuestHouse, forgeHouses,
   FORGE_PRICE, FORGE_TOOLS, hasCraftAccess, forgeHouse, buildForge, buyForgeTool, forgeMissing, hasForgeBook, buyForgeBook, hasGodsBook, buyGodsBook,
+  GUEST_PRICE, buildGuestRoom,
   WAREHOUSE_PRICE, CRAFT_CHESTS, CRAFT_CHEST_ALLOW_TEXT, parseCraftChest, chestAllows, chestsHere, buildWarehouse, buyCraftChest, sortToCraftChests,
   QUEUE_SIZE, queueRule, setQueueRule, queuePlan, queueRoleWhen, presetQueueRules, BUY_MAX, GRACE, graceCost, graceLeft, buyGrace, PERUN, grantPerun, perunLeft, perunActive, perunLifesteal, noviceGuard,
   HERO_LUCK, luckRerolls, groupLuck, lootLuckUp, DRUNK, drunkLeft, drunkActive, meadCost, buyMead, attrResetCost, attrResetPrice, investedAttrs, resetAttrs,

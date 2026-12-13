@@ -174,7 +174,8 @@
         const done = RPG.isQuestComplete(save, quest);
         const r = el("div", "shop-row quest-row" + (done ? " quest-done" : ""));
         const info = el("span", "shop-name");
-        info.append(el("span", "quest-stars", "★".repeat(RPG.questStars(quest))), ` ${RPG.questTitle(quest)} — ${RPG.questProgress(save, quest)}/${quest.need}`);
+        info.append(el("span", "quest-stars", "★".repeat(RPG.questStars(quest))), ...(quest.solo ? [" ", RPG.ui.soloBadge()] : []),
+          ` ${RPG.questTitle(quest)} — ${RPG.questProgress(save, quest)}/${quest.need}`);
         info.append(el("small", null, ` · нагорода: ${RPG.describeReward(quest.reward)}`));
         if (RPG.questStars(quest) >= 3 && quest.kind === "kill") {
           info.append(el("small", null, quest.leader ? " · ватажка переможено" : RPG.isQuestComplete(save, quest) ? "" : quest.have >= quest.need ? " · чекає ватажок-чемпіон" : " · наприкінці — ватажок-чемпіон"));
@@ -208,11 +209,15 @@
         "Складність обирають, коли беруть завдання, — потім лише відмовитись. ★ — як є; ★★ — цілей ×1,5, досвід і золото ×2; " +
         "★★★ — цілей ×2, досвід і золото ×3, ще зілля світу. На 2–3 зірки завдання «убити» робить усі бої на своїй локації «Важким боєм», " +
         "а на 3 зірки наприкінці чекає ватажок-чемпіон" + (maxS < 3 ? ". 3 зірки — лише героям з професією." : ".")));
+      if ([...qs.offers, ...qs.active].some(q => q.solo)) box.append(el("p", "status keep quest-stars-help",
+        `«Соло» — завдання для одного героя: цілей удвічі менше, досвід і золото ×${String(RPG.SOLO_QUEST.reward).replace(".", ",")}. ` +
+        "Зараховуються лише перемоги, коли в групі один герой; напарників можна лишити в гостьовій кімнаті власного дому."));
       const full = qs.active.length >= RPG.questMaxActive(save);
       for (const quest of qs.offers) {
         const r = el("div", "shop-row quest-row");
-        const info = el("span", "shop-name", RPG.questTitle(quest));
-        info.append(el("small", null, ` · нагорода: ${RPG.describeReward(quest.reward)}`));
+        const info = el("span", "shop-name");
+        if (quest.solo) info.append(RPG.ui.soloBadge(), " ");
+        info.append(RPG.questTitle(quest), el("small", null, ` · нагорода: ${RPG.describeReward(quest.reward)}`));
         if (RPG.questWhere(quest)) info.append(el("small", "quest-where", ` · де: ${RPG.questWhere(quest)}`));
         const takes = el("span", "quest-take");
         for (let s = 1; s <= 3; s++) {

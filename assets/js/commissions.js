@@ -328,7 +328,7 @@
       const q = s.q[c.id];
       if (q?.st !== "active") continue;
       if (c.night && !isNight(new Date(now))) continue;
-      if (c.solo && partyOf(r).length > 1) continue;
+      if (c.solo && !(RPG.isSolo ? RPG.isSolo(r) : partyOf(r).length === 1)) continue;
       const rule = c.drops.find(d => ruleMatches(d, enemyId));
       if (!rule) continue;
       if (rule.when && !rule.when(r)) continue;
@@ -675,7 +675,7 @@
       if (d.when && itemId === "sinmara_casket") out.push("Падає, лише коли в торбі всі 9 обсидіанових ключиків.");
     }
     if (c.night) out.push("Падає лише вночі: 22:00–06:00 за годинником пристрою.");
-    if (c.solo) out.push("Падає, лише якщо в групі один герой (бій соло).");
+    if (c.solo) out.push("Падає, лише якщо в групі один герой (бій соло). Напарників можна лишити в гостьовій кімнаті власного дому.");
     if (c.ttlMs) out.push(`Кожен предмет зникає через ${Math.round(c.ttlMs / MIN)} хв після того, як упав — несіть одразу.`);
     if (c.pairMs) out.push(`Усе треба зібрати за ${Math.round(c.pairMs / MIN)} хв від першого предмета, інакше розсиплеться.`);
     if (c.noDeath) out.push("Ніхто з групи не повинен полягти, поки доручення триває.");
@@ -690,7 +690,7 @@
     const out = [];
     for (const c of COMMISSIONS) {
       if (!isActive(save, c.id)) continue;
-      out.push({ key: "comm:" + c.id, local: commLocal(c), title: `«${c.name}»`, special: true, where: npcPlace[c.giver] || c.giver, ready: complete(save, c),
+      out.push({ key: "comm:" + c.id, local: commLocal(c), title: `«${c.name}»`, special: true, solo: !!c.solo, where: npcPlace[c.giver] || c.giver, ready: complete(save, c),
         lines: [...have(save, c).map(h => itemLine(save, c, h)), ...condText(c), commProgress(save, c.id) && `Стан: ${commProgress(save, c.id)}`,
           `Нагорода: ${rewardText(c)}`].filter(Boolean) });
     }

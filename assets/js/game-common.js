@@ -589,10 +589,17 @@
 
   // ---------- Запис журналу квестів (сторінка «Персонаж», вікно журналу з трекера на екрані «Локація») ----------
   // q — запис quests.js → questLog; save і onPin — кнопка «📌» (позначити для трекера), якщо в запису є key
+  // Значок «соло» (соло-завдання Артеміди, соло-доручення NPC): підказка — про гостьову кімнату (quests.js → SOLO_HINT)
+  function soloBadge() {
+    const b = el("span", "quest-solo", "соло");
+    b.title = RPG.SOLO_HINT || "Зараховується лише бій, коли в групі один герой.";
+    return b;
+  }
   function questEntry(q, save = null, onPin = null) {
     const item = el("div", "quest-entry" + (q.ready ? " is-ready" : "") + (q.special ? " is-special" : ""));
     const head = el("div", "quest-entry-head");
     if (q.stars) head.append(el("span", "quest-stars", "★".repeat(q.stars)));   // зірки завдання Артеміди (quests.js → QUEST_STARS)
+    if (q.solo) head.append(soloBadge());
     head.append(el("strong", "quest-entry-title", q.title));
     if (save && q.key && RPG.toggleQuestPin) {
       const on = RPG.isQuestPinned(save, q.key);
@@ -2326,7 +2333,7 @@
     return { get, set: k => { if (!radios[k]) return; key = k; radios[k].checked = true; draw(); } };
   }
 
-  RPG.ui = { difficultyPicker, guildFeeRange, scoreBox, showScore, showBuriedPage, hardcoreCheck, showGameOver, showGameOverPage, showEnding, showHardcoreLosses, gameOverContent, expeditionPanel, fmtHours, perunText, perunGreeting, $, el, noteP, link, button, setBar, fmtNum, fmtDate, fmtStat, MSG_SEC, toastParent, raiseToasts, clearToasts, toastHost, showMsg, showNoGame, requireSave, showKeyPocket, showRunePouch, showLootFilter, renderFilterBtn, whenNoDialog, queueDialog, noticeClose, noticeDialog, showNotice, scroogeNotice, commNotice, npcHead, threatBadges, threatTip, threatsShown, questMarkTip, questMarkButton, questMarkBadge, npcMarkButton, questEntry, showQuestLog, journalReward, meetStranger, showParchment, BOOK, bookMotionOff, bookWide, bookBlobs, bookAnimUrl, playBookAnim, dropBookAnim, chronicleSection, showChronicle, forgeBookTable, forgeBookAuto, forgeBookSection, dataBookSection, openLibraryBook, showDataBook, showForgeBook, fieldLootAdd, showFieldLoot, TRAVEL_HREFS, blockLink, lockNavForTravel, unlockNavAfterTravel, showTravelBanner, showExpeditionBanner, startRegenTimer, itemLabel, rarityName, itemIcon, rarityTextClass, miniPlaceholder, fillItemCell, socketMarks, lockMark, lockButton, SLOT_SHORT, fillEquipCell, smallIcon, slotClass, renderHeroDoll, renderHeroGs, miniBar, renderPartyList, memberTabs, groupMemberTabs, classTreeLayout, showClassTree, renderHeroBars, expInfo, bindExpInfo, describeStats, describeEffect, useResultText, locImage, TYPE_NAMES, RARITY_NAMES, itemInfo, MSG_MAX };
+  RPG.ui = { difficultyPicker, guildFeeRange, scoreBox, showScore, showBuriedPage, hardcoreCheck, showGameOver, showGameOverPage, showEnding, showHardcoreLosses, gameOverContent, expeditionPanel, fmtHours, perunText, perunGreeting, $, el, noteP, link, button, setBar, fmtNum, fmtDate, fmtStat, MSG_SEC, toastParent, raiseToasts, clearToasts, toastHost, showMsg, showNoGame, requireSave, showKeyPocket, showRunePouch, showLootFilter, renderFilterBtn, whenNoDialog, queueDialog, noticeClose, noticeDialog, showNotice, scroogeNotice, commNotice, npcHead, threatBadges, threatTip, threatsShown, questMarkTip, questMarkButton, questMarkBadge, npcMarkButton, soloBadge, questEntry, showQuestLog, journalReward, meetStranger, showParchment, BOOK, bookMotionOff, bookWide, bookBlobs, bookAnimUrl, playBookAnim, dropBookAnim, chronicleSection, showChronicle, forgeBookTable, forgeBookAuto, forgeBookSection, dataBookSection, openLibraryBook, showDataBook, showForgeBook, fieldLootAdd, showFieldLoot, TRAVEL_HREFS, blockLink, lockNavForTravel, unlockNavAfterTravel, showTravelBanner, showExpeditionBanner, startRegenTimer, itemLabel, rarityName, itemIcon, rarityTextClass, miniPlaceholder, fillItemCell, socketMarks, lockMark, lockButton, SLOT_SHORT, fillEquipCell, smallIcon, slotClass, renderHeroDoll, renderHeroGs, miniBar, renderPartyList, memberTabs, groupMemberTabs, classTreeLayout, showClassTree, renderHeroBars, expInfo, bindExpInfo, describeStats, describeEffect, useResultText, locImage, TYPE_NAMES, RARITY_NAMES, itemInfo, MSG_MAX };
   RPG.ui.classEmblem = classEmblem;
   RPG.ui.meetRenouncer = meetRenouncer;   // «Шлях відреченого»
 })(window.RPG);

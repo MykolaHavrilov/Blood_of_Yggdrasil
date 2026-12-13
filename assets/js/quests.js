@@ -174,6 +174,13 @@
     };
     if (t.world) quest.world = t.world;
     if (t.from) quest.from = t.from;
+    // Соло-завдання (SOLO_QUEST): лише «убити» і лише коли вже відкрито найм — ціль удвічі менша, нагорода ×1,5
+    if (quest.kind === "kill" && isHiringOpen(save) && Math.random() < SOLO_QUEST.chance) {
+      quest.solo = true;
+      quest.need = Math.max(1, Math.ceil(n * SOLO_QUEST.need));
+      quest.reward.exp = Math.round(quest.reward.exp * SOLO_QUEST.reward);
+      quest.reward.gold = Math.round(quest.reward.gold * SOLO_QUEST.reward);
+    }
     // Складніші завдання — зілля тіру світу (світи 1–2 — великі)
     if (ai >= 1) {
       const tier = WORLD_POTION[t.world || 1];
@@ -191,6 +198,11 @@
   //   «убити» на 3 зірки: коли лічильник повний, у наступному бою на локації — ватажок-чемпіон; перемога над ним довершує завдання;
   //   3 зірки — лише з професією (Селянину — до 2).
   const QUEST_STARS = { need: [1, 1.5, 2], reward: [1, 2, 3], hardFrom: 2, leaderAt: 3, encounter: "hard" };
+  // Соло-завдання Артеміди (етап 5 плану «Тактика і друга група»; рішення користувача 2026-12-13): «убити» з шансом chance
+  //   буває «соло» — перемоги зараховуються, лише коли в групі один герой (party.js → isSolo; напарників можна лишити
+  //   в гостьовій кімнаті дому); ціль ×need, досвід і золото ×reward (зірки — поверх цього)
+  const SOLO_QUEST = { chance: 0.2, need: 0.5, reward: 1.5 };
+  const SOLO_HINT = "Соло: зараховуються лише перемоги, коли в групі один герой. Напарників можна лишити в гостьовій кімнаті власного дому.";
   const starsOf = quest => Math.min(3, Math.max(1, Math.floor(quest?.stars || 1)));
   const maxStars = save => (save.character.classId === RPG.DEFAULT_CLASS ? 2 : 3);
   // Завдання на stars зірок з пропозиції (пропозиція — 1 зірка); нова копія, пропозиція не змінюється
@@ -317,6 +329,7 @@
     const lines = [];
     for (const quest of q.active) {
       if (quest.kind !== "kill" || !targetOf(quest.target).match(enemyId)) continue;
+      if (quest.solo && !RPG.isSolo?.(save)) continue;   // соло-завдання — лише коли в групі один герой
       if (quest.have < quest.need) {
         quest.have++;
         lines.push(`${questTitle(quest)}: ${quest.have}/${quest.need}`);
@@ -1307,8 +1320,9 @@
       }
       if (where) lines.push(`Де: ${where}`);
       if (st >= QUEST_STARS.hardFrom && quest.kind === "kill") lines.push("Бої на локації завдання — «Важкий бій», поки завдання взяте");
+      if (quest.solo) lines.push(SOLO_HINT);
       lines.push(`Нагорода: ${describeReward(quest.reward)}`);
-      out.push({ key: "guild:" + quest.id, local: guildLocal(quest), title: questTitle(quest), stars: st, lines,
+      out.push({ key: "guild:" + quest.id, local: guildLocal(quest), title: questTitle(quest), stars: st, solo: !!quest.solo, lines,
         where: GUILD_PLACE, ready: isComplete(save, quest) });
     }
     for (const b of state(save).bounties) {
@@ -1475,7 +1489,7 @@
     QUEST_MAX_ACTIVE: MAX_ACTIVE, QUEST_MAX_ACTIVE_PRO: MAX_ACTIVE_PRO, QUEST_MAX_SAME: MAX_SAME, questMaxActive: maxActive, questSameCount: sameCount,
     questState: state, fillOffers, questTitle, questProgress, isQuestComplete: isComplete,
     describeReward, acceptQuest, abandonQuest, turnInQuest, questOnKill, questWhere, questTopWorld: topWorld,
-    QUEST_STARS, questStars: starsOf, questMaxStars: maxStars, starQuest, questLocs, questEncounter, questLeaderAt,
+    QUEST_STARS, SOLO_QUEST, SOLO_HINT, questStars: starsOf, questMaxStars: maxStars, starQuest, questLocs, questEncounter, questLeaderAt,
     EXPLORE, storyState, isCentralOpen, isHiringOpen, CENTRAL_MIN_LEVEL, exploreInfo, describeExploreReward, startExplore, turnInExplore,
     NORTH_PEASANT_LEVEL, canPassNorth,
     SHAMAN, shamanState, shamanDue, shamanMeet, shamanInfo, shamanAdvance, shamanRite, shamanSign, shamanCheckpoint, shamanTaskDef,

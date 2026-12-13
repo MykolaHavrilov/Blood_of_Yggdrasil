@@ -4,6 +4,7 @@
 // Перший (головний) герой — save.character / save.equipment / save.battleQueue.
 // Напарники — save.party: [{ id, character, equipment, battleQueue }], до 5 штук
 // (разом з головним — до 6). Інвентар, скриня, золото, локація — СПІЛЬНІ.
+// Залишені в гостьовій кімнаті дому — house.guests (той самий вигляд; розділ «Гостьова кімната» нижче).
 //
 // memberSave(save, i) повертає «вигляд» сейву для i-го героя (0 — головний):
 //   у нього свої character / equipment / battleQueue, а все інше (inventory,
@@ -108,7 +109,7 @@
   }
 
   function takenNames(save) {
-    return new Set(partyMembers(save).map(ms => ms.character.name));
+    return new Set([...partyMembers(save).map(ms => ms.character.name), ...allGuests(save).map(g => g.character.name)]);
   }
 
   // Номер шестигодинного проміжку за місцевим часом (0:00–6:00, 6:00–12:00, …)
@@ -359,7 +360,112 @@
     return out;
   }
 
+  // ---------- Гостьова кімната (етап 5 плану «Тактика і друга група»; рішення користувача 2026-12-13) ----------
+  // Добудова власного дому (character.js → buildGuestRoom): house.guests — до GUEST_ROOM_SIZE напарників (той самий вигляд,
+  // що в save.party). Герой лишається з речами, навичками й поведінкою; чекає в домі, де його залишили — забрати можна,
+  // лише прийшовши в цей дім, без повторного внеску, якщо в групі менше MAX_PARTY. Досвіду в кімнаті немає;
+  // здоров'я й мана відновлюються, як у домі (restGuests — за часом, коли кімнату відкривають чи героя забирають).
+  // «Вирушити самотужки» (goSolo) лишає в кімнаті всіх напарників — їхні id у house.soloIds; «Зібрати групу» (gatherGroup)
+  // повертає їх. Соло — коли в групі один герой (isSolo): так рахуються соло-доручення й соло-завдання Артеміди.
+  const GUEST_ROOM_SIZE = 10;
+  const isSolo = save => partySize(rootOf(save)) === 1;
+  function rootOf(save) { let r = save; while (r && r.memberIndex) r = Object.getPrototypeOf(r); return r; }
+  function allGuests(save) {
+    return (rootOf(save).houses || []).flatMap(h => (Array.isArray(h.guests) ? h.guests : []));
+  }
+  // Дім з гостьовою кімнатою, у якому зараз група, або null
+  function guestRoomHere(save) {
+    const h = RPG.houseHere?.(rootOf(save));
+    return h?.guest ? h : null;
+  }
+  function guestsOf(h) {
+    h.guests ??= [];
+    return h.guests;
+  }
+  // «Вигляд» гостя для calcStats і відновлення: як memberSave, але в домі кімнати й поза данжем
+  function guestView(save, h, g) {
+    const view = Object.create(save);
+    view.character = g.character;
+    view.equipment = g.equipment;
+    view.battleQueue = g.battleQueue;
+    view.location = { map: RPG.HOUSES?.[h.key]?.loc || save.location.map };
+    view.dungeon = null;
+    return view;
+  }
+  // Відпочинок у кімнаті: відновлення HP і MP за час з останнього разу (полеглих не лікує — лише Храм)
+  function restGuests(save, h, now = Date.now()) {
+    let changed = false;
+    for (const g of guestsOf(h)) changed = RPG.applyRegen(guestView(save, h, g), now) || changed;
+    return changed;
+  }
+  function guestCheck(save) {
+    const h = guestRoomHere(save);
+    if (!h) return { ok: false, reason: RPG.houseHere?.(rootOf(save)) ? "У цьому домі ще немає гостьової кімнати." : "Гостьова кімната — у власному домі." };
+    return { ok: true, h };
+  }
+  // Залишити напарника index (1…) у кімнаті цього дому
+  function leaveGuest(save, index) {
+    const c = guestCheck(save);
+    if (!c.ok) return c;
+    const m = partyState(save)[index - 1];
+    if (!index || !m) return { ok: false, reason: "Такого героя в групі немає." };
+    if (RPG.isAway?.(memberSave(save, index))) return { ok: false, reason: `${m.character.name} в експедиції — залишити можна, коли повернеться.` };
+    if (guestsOf(c.h).length >= GUEST_ROOM_SIZE) return { ok: false, reason: `У кімнаті немає місця (${GUEST_ROOM_SIZE} із ${GUEST_ROOM_SIZE}).` };
+    save.party.splice(index - 1, 1);
+    guestsOf(c.h).push(m);
+    return { ok: true, name: m.character.name };
+  }
+  // Забрати гостя id з кімнати цього дому в групу
+  function takeGuest(save, id) {
+    const c = guestCheck(save);
+    if (!c.ok) return c;
+    const list = guestsOf(c.h), i = list.findIndex(g => g.id === id);
+    if (i < 0) return { ok: false, reason: "Цього героя в кімнаті немає." };
+    if (partySize(save) >= MAX_PARTY) return { ok: false, reason: `Група вже повна (${MAX_PARTY} героїв).` };
+    restGuests(save, c.h);
+    const [g] = list.splice(i, 1);
+    partyState(save).push(g);
+    if (c.h.soloIds) c.h.soloIds = c.h.soloIds.filter(x => x !== id);
+    return { ok: true, name: g.character.name };
+  }
+  // «Вирушити самотужки»: усі напарники — у кімнату цього дому
+  function goSolo(save) {
+    const c = guestCheck(save);
+    if (!c.ok) return c;
+    const team = partyState(save);
+    if (!team.length) return { ok: false, reason: "У групі й так лише ви." };
+    const away = team.map((_, i) => memberSave(save, i + 1)).filter(ms => RPG.isAway?.(ms));
+    if (away.length) return { ok: false, reason: `${away.map(ms => ms.character.name).join(", ")} в експедиції — самотужки можна, коли повернуться.` };
+    const free = GUEST_ROOM_SIZE - guestsOf(c.h).length;
+    if (team.length > free) return { ok: false, reason: `У кімнаті лише ${free} вільних місць, а напарників — ${team.length}.` };
+    const moved = team.splice(0, team.length);
+    guestsOf(c.h).push(...moved);
+    c.h.soloIds = [...(c.h.soloIds || []), ...moved.map(m => m.id)];
+    return { ok: true, names: moved.map(m => m.character.name) };
+  }
+  // «Зібрати групу»: повертає лишених кнопкою «Вирушити самотужки» (по черзі, поки є місце в групі)
+  function gatherGroup(save) {
+    const c = guestCheck(save);
+    if (!c.ok) return c;
+    const ids = (c.h.soloIds || []).filter(id => guestsOf(c.h).some(g => g.id === id));
+    if (!ids.length) { delete c.h.soloIds; return { ok: false, reason: "Тут немає напарників, лишених для соло." }; }
+    if (partySize(save) >= MAX_PARTY) return { ok: false, reason: `Група вже повна (${MAX_PARTY} героїв).` };
+    restGuests(save, c.h);
+    const names = [];
+    for (const id of ids) {
+      if (partySize(save) >= MAX_PARTY) break;
+      const list = guestsOf(c.h), i = list.findIndex(g => g.id === id);
+      const [g] = list.splice(i, 1);
+      partyState(save).push(g);
+      names.push(g.character.name);
+    }
+    c.h.soloIds = ids.filter(id => guestsOf(c.h).some(g => g.id === id));
+    if (!c.h.soloIds.length) delete c.h.soloIds;
+    return { ok: true, names, left: c.h.soloIds?.length || 0 };
+  }
+
   Object.assign(RPG, { PARTY_EXP_BONUS, DEATH_BAG_MS, deathBag, takeFromDeathBag, hardcoreResolve,
+    GUEST_ROOM_SIZE, isSolo, allGuests, guestRoomHere, guestView, restGuests, leaveGuest, takeGuest, goSolo, gatherGroup,
     RECRUIT_GEAR, gearText, MAX_PARTY, HIRE_COSTS, HIRE_PROF_FEE, HIRE_LEVEL_FEE, HIRE_FREE_LEVELS, HIRE_MIN_LEVEL, BOARD_HOURS, RECRUIT_PEASANT_MAX,
     partyState, partySize, memberSave, partyMembers, aliveMembers, isMemberDead: isDead, applyRegenAll,
     nextHireCost, hireCost, boardState, boardNextAt, canHire, hireMember, dismissMember

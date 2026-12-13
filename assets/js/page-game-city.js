@@ -648,6 +648,9 @@
         `За кожного нового члена групи Мерія бере внесок. У групі може бути до ${RPG.MAX_PARTY} героїв.`));
 
       box.append(el("h3", null, `Ваша група: ${size} / ${RPG.MAX_PARTY}`));
+      // Гостьова кімната (party.js): хто чекає в домах — для довідки; забирають у тому домі, де залишили
+      const waiting = (save.houses || []).filter(h => h.guests?.length).map(h => `«${h.name}» — ${h.guests.map(g => g.character.name).join(", ")}`);
+      if (waiting.length) box.append(noteP(`У гостьових кімнатах чекають: ${waiting.join("; ")}. Забрати їх можна в тому домі, де залишили.`));
       RPG.partyMembers(save).forEach((ms, i) => {
         const r = el("div", "shop-row");
         const dead = RPG.isMemberDead(ms);
@@ -658,7 +661,8 @@
         r.append(whoEl);
         if (i > 0) {
           r.append(button("Відпустити", "wf wf-secondary", async () => {
-            if (!confirm(`Відпустити ${ms.character.name}? ${RPG.gw(ms, "Його", "Її")} речі перейдуть у спільний інвентар, внесок не повертається.`)) return;
+            if (!confirm(`Відпустити ${ms.character.name}? ${RPG.gw(ms, "Його", "Її")} речі перейдуть у спільний інвентар, внесок не повертається.` +
+              " (Щоб піти соло без утрат, напарника можна залишити в гостьовій кімнаті власного дому.)")) return;
             const res = RPG.dismissMember(save, i);
             await RPG.saveGame(save);
             showMsg(msg, res.ok ? `${res.name} покидає групу. ${RPG.gw(ms, "Його", "Її")} речі — в інвентарі.` : res.reason, !res.ok);

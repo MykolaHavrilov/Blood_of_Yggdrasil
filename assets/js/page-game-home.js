@@ -172,6 +172,7 @@
         fg.append(er);
       }
       box.append(fg);
+      box.append(guestRoomPanel(key, h));
       // Бібліотека: усі знайдені за сюжетом і куплені книги (data/books.js → LIBRARY)
       if (RPG.libraryBooks) {
         const lib = el("div", "stack house-build house-library");
@@ -197,6 +198,81 @@
       }));
       box.append(row);
       place.append(box);
+    }
+
+    // Гостьова кімната (character.js → buildGuestRoom, party.js → leaveGuest / takeGuest / goSolo / gatherGroup)
+    function guestRoomPanel(key, h) {
+      const gr = el("div", "stack house-build guest-room");
+      const cost = RPG.houseCost(key, "guest");
+      const about = `Гостьова кімната — тут напарники чекають на групу: до ${RPG.GUEST_ROOM_SIZE} героїв, зі своїми речами, навичками й поведінкою. ` +
+        "Так можна вирушити соло, не відпускаючи напарників.";
+      const done = async (r, text) => {
+        if (!r.ok) { showMsg(msg, r.reason, true); return; }
+        await RPG.saveGame(save);
+        showMsg(msg, text);
+        renderAll();
+      };
+      if (!h?.guest) {
+        const mats = Object.keys(cost.mats).length;
+        gr.append(el("p", null, about + (mats ? ` Двалін збудує її за ${fmtNum(cost.gold)} золота й матеріали:` : ` Добудова — ${fmtNum(cost.gold)} золота.`)));
+        if (mats) gr.append(costList(cost));
+        const b = button(mats ? "Збудувати гостьову кімнату" : `Збудувати гостьову кімнату за ${fmtNum(cost.gold)} золота`, "wf wf-button", async () =>
+          done(RPG.buildGuestRoom(save, key), `Гостьову кімнату збудовано! −${fmtNum(cost.gold)} золота${mats ? " й матеріали" : ""}.`));
+        b.disabled = !costReady(cost);
+        gr.append(b);
+        return gr;
+      }
+      RPG.restGuests(save, h);
+      const guests = h.guests || [];
+      gr.append(el("strong", null, `Гостьова кімната: ${guests.length} / ${RPG.GUEST_ROOM_SIZE}`));
+      gr.append(el("p", "house-soon", "Тут герої не отримують досвіду, але відпочивають: здоров'я й мана відновлюються, як у домі. " +
+        "Забрати їх можна лише в цьому домі."));
+      const mates = RPG.partyMembers(save).slice(1);
+      const soloLeft = (h.soloIds || []).filter(id => guests.some(g => g.id === id)).length;
+      const row = el("div", "row guest-room-actions");
+      if (mates.length) row.append(button("Вирушити самотужки", "wf wf-button", async () =>
+        done(RPG.goSolo(save), "Напарники лишаються в гостьовій кімнаті — ви вирушаєте соло. Повернути їх — «Зібрати групу» тут же.")));
+      if (soloLeft) {
+        const b = button("Зібрати групу", "wf wf-button", async () => {
+          const r = RPG.gatherGroup(save);
+          await done(r, r.ok ? `До групи повертаються: ${r.names.join(", ")}.` + (r.left ? ` Ще ${r.left} чекають — у групі немає місця.` : "") : "");
+        });
+        b.disabled = RPG.partySize(save) >= RPG.MAX_PARTY;
+        row.append(b);
+      }
+      if (row.childNodes.length) gr.append(row);
+      const heroLine = (ch, extra) => {
+        const who = el("span", "shop-name");
+        who.append(ch.name + " ", RPG.ui.classEmblem(ch.classId), `, рівень ${ch.level}`, ...(extra ? [el("small", "guest-state", extra)] : []));
+        return who;
+      };
+      if (mates.length) {
+        gr.append(el("small", "guest-head", "У групі:"));
+        mates.forEach((ms, k) => {
+          const r = el("div", "shop-row guest-row");
+          r.append(heroLine(ms.character, RPG.isAway?.(ms) ? "в експедиції" : ""));
+          const b = button("Залишити", "wf wf-secondary", async () =>
+            done(RPG.leaveGuest(save, k + 1), `${ms.character.name} лишається в гостьовій кімнаті.`));
+          b.disabled = guests.length >= RPG.GUEST_ROOM_SIZE || !!RPG.isAway?.(ms);
+          r.append(b);
+          gr.append(r);
+        });
+      }
+      if (guests.length) {
+        gr.append(el("small", "guest-head", "У кімнаті:"));
+        for (const g of guests) {
+          const ch = g.character, st = RPG.calcStats(RPG.guestView(save, h, g));
+          const fallen = ch.dead || ch.hp <= 0;
+          const r = el("div", "shop-row guest-row");
+          r.append(heroLine(ch, fallen ? (RPG.gw({ character: ch }, "полеглий", "полегла") + " — відродити можна в Храмі")
+            : `здоров'я ${Math.floor(ch.hp)}/${st.hp} · мана ${Math.floor(ch.mp)}/${st.mp}`));
+          const b = button("Забрати", "wf wf-button", async () => done(RPG.takeGuest(save, g.id), `${ch.name} знову в групі.`));
+          b.disabled = RPG.partySize(save) >= RPG.MAX_PARTY;
+          r.append(b);
+          gr.append(r);
+        }
+      } else if (!mates.length) gr.append(el("p", "house-soon", "Кімната порожня. Напарників наймають на Дошці оголошень біля Мерії."));
+      return gr;
     }
 
     // ---------- Кузня: кування і переплавка (craft.js, data/recipes.js) ----------
