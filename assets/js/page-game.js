@@ -595,6 +595,11 @@
       const b = box?.bfBox;
       t.hidden = !!b && (p.r < b.r0 || p.r > b.r1 || p.c < b.c0 || p.c > b.c1);   // лабіринт: поза показаною зоною
       const q = v.map(p), k = v.scale || 1;
+      if (t.bfFig) {                                  // анімована фігура (figures.js): обличчям у бік руху, нижчі — поверх вищих
+        if (t.bfLast) RPG.figure.face(t, q.col - v.map(t.bfLast).col);   // напрям — у тій самій проєкції (зона могла змінитись)
+        t.bfLast = { r: p.r, c: p.c };
+        t.style.zIndex = 10 + q.row;
+      }
       t.style.width = (k * 100 / v.cols) + "%";
       t.style.height = (k * 100 / v.rows) + "%";
       t.style.left = ((q.col - (k - 1) / 2) * 100 / v.cols) + "%";
@@ -606,11 +611,16 @@
       m.parentElement.hidden = !maxMp;
       if (maxMp) m.style.width = Math.max(0, Math.min(100, mp / maxMp * 100)) + "%";
       t.classList.toggle("is-dead", hp <= 0);
+      if (t.bfFig) { if (hp <= 0) RPG.figure.play(t, "dead"); else if (t.bfFig.now === "dead") RPG.figure.play(t, "idle"); }
       const label = `${t.dataset.name} — HP ${Math.max(0, Math.round(hp))} / ${Math.round(maxHp)}` + (maxMp ? `, MP ${Math.round(mp)} / ${Math.round(maxMp)}` : "");
       t.title = label;
       t.setAttribute("aria-label", label);
     }
-    const heroTokenFor = ms => fieldToken("hero", ms.character.name, RPG.heroSpriteStyle(ms.character.classId, RPG.heroGender(ms)));
+    const heroTokenFor = ms => {
+      const t = fieldToken("hero", ms.character.name, RPG.heroSpriteStyle(ms.character.classId, RPG.heroGender(ms)));
+      RPG.figure?.attach(t, ms.character.classId, RPG.heroGender(ms));   // анімована фігура (лише на полі бою — game.css)
+      return t;
+    };
     const foeTokenFor = (f, e) => fieldToken("enemy", e.name + weaponText(e), RPG.enemySpriteStyle(f.id),
       (f.champion ? "is-champion" : "") + (e.boss ? " is-boss" : ""));
 
@@ -664,6 +674,7 @@
         tokenBars(t, h.hp, maxStats[k].hp, h.mp, maxStats[k].mp);
         const was = prev?.heroes?.[k];
         if (was && was.hp !== h.hp) RPG.fx.hit(t, h.hp - was.hp, ev.crit ? "crit" : "");
+        if (t.bfFig && was && h.hp < was.hp && h.hp > 0) RPG.figure.play(t, "hit");
       });
       (ev.enemies || []).forEach((st, i) => {
         const t = fieldTokens.enemy[i];
@@ -680,6 +691,12 @@
       const a = pick(ev.actor), tg = pick(ev.target);
       if (a) { a.classList.add("is-acting"); RPG.fx.act(a); }
       if (tg && tg !== a) tg.classList.add("is-target");
+      // Анімовані фігури: той, хто б'є, повертається до цілі й замахується; ціль-герой дивиться на нападника
+      const col = t => (t?.bfP && fieldBox?.bfView ? fieldBox.bfView.map(t.bfP).col : null);
+      if (a && tg && tg !== a && col(a) !== null && col(tg) !== null) {
+        if (a.bfFig) { RPG.figure.face(a, col(tg) - col(a)); if (ev.actor.side !== ev.target.side) RPG.figure.play(a, "attack"); }
+        if (tg.bfFig && ev.actor.side !== ev.target.side) RPG.figure.face(tg, col(a) - col(tg));
+      }
     }
 
     // ---------- Вікно розстановки героїв ----------

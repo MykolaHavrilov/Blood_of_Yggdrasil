@@ -904,6 +904,39 @@ main > a.location { display: flex; margin-bottom: 10px; }
 .bfield.bf-big .bf-face { border-radius: 2px; }
 .bf-unit .fx-crit { font-size: 1.35rem; }
 
+/* ---------- Анімовані фігури героїв (figures.js; прототип 3D-моделей Meshy) ----------
+   Лише на полі бою (#bfield); у вікні розстановки й деінде — портрет, як раніше.
+   Кадр спрайта — квадрат 160×160 (у листі кадри в рядок), ноги — на 72 % його висоти. Іконка .bf-unit — 1,3 клітинки,
+   фігура — 320 % іконки (≈ 4,2 клітинки), ноги стають на 70 % висоти іконки (над смужками HP / MP). */
+.bf-fig { display: none; }
+#bfield.bf-big { overflow: visible; }                 /* голова верхнього ряду може заходити на край поля */
+#bfield .bf-unit.has-fig .bf-face { visibility: hidden; }
+#bfield .bf-fig {
+  display: block;
+  position: absolute;
+  z-index: 1;
+  width: 320%;
+  height: 320%;
+  left: -110%;
+  top: calc(70% - .72 * 320%);
+  background-repeat: no-repeat;
+  pointer-events: none;
+}
+#bfield .bf-unit.has-fig::before {                     /* тінь під ногами */
+  content: "";
+  position: absolute;
+  left: 12%; right: 12%; top: 56%; height: 26%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(0, 0, 0, .5), rgba(0, 0, 0, 0));
+  pointer-events: none;
+}
+#bfield .bf-unit.has-fig .bf-bars { position: relative; z-index: 2; }
+#bfield .bf-unit.has-fig.fig-left .bf-fig { transform: scaleX(-1); }
+#bfield .bf-unit.has-fig.is-dead { opacity: .9; filter: grayscale(.55) brightness(.85); }
+#bfield .bf-unit.has-fig.is-acting .bf-fig { filter: drop-shadow(0 0 2px rgba(242, 193, 78, .95)); }
+#bfield .bf-unit.has-fig.is-target .bf-fig { filter: drop-shadow(0 0 2px rgba(229, 72, 59, .95)); }
+@keyframes bf-fig { from { background-position: 0% 0; } to { background-position: 100% 0; } }
+
 /* ---------- Краї поля бою: дерева / скелі / стіни / вода (game.js → frameField, LOCATIONS → edge) ----------
    Рамка .bf-frame обгортає поле; чотири смуги .bf-edge лежать у її відступах. Візерунки — вбудовані SVG-плитки
    (вигляд згори), розмір плитки = товщина краю. Темний ліс (.is-dark) — приглушені, похмуріші кольори. */

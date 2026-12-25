@@ -52,6 +52,7 @@
 | `game-common.js` | спільні помічники всіх екранів → `RPG.ui` |
 | `game-main.js`, `menu.js` | запуск екрана за `data-page`; логіка меню |
 | `page-game.js` | екран «Локація»: запуск, герой, швидкий доступ і **бій** — прохід лабіринту (поле зони, черга дій, данж) |
+| `figures.js` | анімовані фігури героїв на полі бою: спрайт-листи `images/heroes3d/` (рендер 3D-моделей Meshy), стійка / удар / поранення / смерть, поворот до цілі; поки лише Селянин і Селянка |
 | `page-game-home.js` | Домівка, власний дім, кузня, Спальний район |
 | `page-game-places.js` | брами, Корінь Іггдрасиля, Храм, двір Відреченого, розмови з NPC, Шинок |
 | `page-game-shop.js` | купівля й продаж у торговця |
@@ -67,7 +68,7 @@
 `books`, `artifacts`, `profsets`, `npcs`, `chronicle`, `worlds`, `mazes`, `routes` (згенерований — руками не правити).
 
 **`assets/`:** `css/` — `main.css` (основа), `game.css` (ігрові екрани), `theme.css` (оформлення); `images/` — `.webp` за теками
-(`items`, `enemies`, `heroes`, `skills`, `locations`, `map`, `npc`, `ui`, `book`); `fonts/`, `icons/`.
+(`items`, `enemies`, `heroes`, `heroes3d`, `skills`, `locations`, `map`, `npc`, `ui`, `book`); `fonts/`, `icons/`.
 
 ## Інструменти (`H:\Game_NEW\tools`, поза текою гри)
 

@@ -3,7 +3,7 @@
 // а без інтернету — з кешу. Картинки: спершу кеш.
 // Оновлення гри (новий CACHE) НЕ качає все заново: при встановленні файли, вміст яких не змінився
 // (звірка з HASHES — відбитком SHA-1), копіюються зі старого кешу; з сервера беруться лише нові й змінені.
-const CACHE = "rpg-game-v314";
+const CACHE = "rpg-game-v315";
 const PRECACHE = [
   "./",
   "./assets/css/game.css",
@@ -62,6 +62,14 @@ const PRECACHE = [
   "./assets/images/heroes/hero_patriarch_f.webp",
   "./assets/images/heroes/hero_bishop.webp",
   "./assets/images/heroes/hero_bishop_f.webp",
+  "./assets/images/heroes3d/hero3d_peasant_m_idle.webp",
+  "./assets/images/heroes3d/hero3d_peasant_m_attack.webp",
+  "./assets/images/heroes3d/hero3d_peasant_m_hit.webp",
+  "./assets/images/heroes3d/hero3d_peasant_m_dead.webp",
+  "./assets/images/heroes3d/hero3d_peasant_f_idle.webp",
+  "./assets/images/heroes3d/hero3d_peasant_f_attack.webp",
+  "./assets/images/heroes3d/hero3d_peasant_f_hit.webp",
+  "./assets/images/heroes3d/hero3d_peasant_f_dead.webp",
   "./assets/images/items/icon_rune_alatyr.webp",
   "./assets/images/items/icon_rune_algiz.webp",
   "./assets/images/items/icon_rune_ansuz.webp",
@@ -931,6 +939,7 @@ const PRECACHE = [
   "./assets/js/travel.js",
   "./assets/js/dungeon.js",
   "./assets/js/game-common.js",
+  "./assets/js/figures.js",
   "./assets/js/page-menu.js",
   "./assets/js/page-game.js",
   "./assets/js/page-character.js",
@@ -1070,7 +1079,7 @@ const PRECACHE = [
 // Відбитки вмісту файлів гри (перші 10 знаків SHA-1). Пише tools/release.js (для GitHub — tools/sync-github.js з файлів клону).
 // Руками не правити: застарілий відбиток означає лише, що файл завантажиться з сервера заново.
 const HASHES = {
-  "./assets/css/game.css": "8a34a412d1",
+  "./assets/css/game.css": "428e0ff0f4",
   "./assets/css/main.css": "f9b8701ab5",
   "./assets/css/theme.css": "9270846655",
   "./assets/fonts/alegreya-sans-400.woff": "180d1ae835",
@@ -1418,6 +1427,14 @@ const HASHES = {
   "./assets/images/heroes/hero_berserker_f.webp": "e19c263219",
   "./assets/images/heroes/hero_bishop.webp": "c3e85616a6",
   "./assets/images/heroes/hero_bishop_f.webp": "ca764477c9",
+  "./assets/images/heroes3d/hero3d_peasant_m_idle.webp": "4f3cabab46",
+  "./assets/images/heroes3d/hero3d_peasant_m_attack.webp": "bebcf667a4",
+  "./assets/images/heroes3d/hero3d_peasant_m_hit.webp": "071d633f0e",
+  "./assets/images/heroes3d/hero3d_peasant_m_dead.webp": "cda88c2ceb",
+  "./assets/images/heroes3d/hero3d_peasant_f_idle.webp": "ad415a9042",
+  "./assets/images/heroes3d/hero3d_peasant_f_attack.webp": "303f0a8ea4",
+  "./assets/images/heroes3d/hero3d_peasant_f_hit.webp": "618fe6698e",
+  "./assets/images/heroes3d/hero3d_peasant_f_dead.webp": "4b48dec099",
   "./assets/images/heroes/hero_hunter.webp": "e0897b87be",
   "./assets/images/heroes/hero_hunter_f.webp": "23a3fe5e8e",
   "./assets/images/heroes/hero_knight.webp": "69bc08fc7c",
@@ -2479,7 +2496,7 @@ const HASHES = {
   "./assets/js/bestiary.js": "449150d423",
   "./assets/js/character.js": "e20724c9cc",
   "./assets/js/commissions.js": "bb4446c85c",
-  "./assets/js/core.js": "ea099e5fa6",
+  "./assets/js/core.js": "8507820f6c",
   "./assets/js/craft.js": "ab76162dfc",
   "./assets/js/craftknow.js": "0e2a651f24",
   "./assets/js/data/artifacts.js": "9e8ba8ef76",
@@ -2501,6 +2518,7 @@ const HASHES = {
   "./assets/js/data/worlds.js": "1c1c651c4d",
   "./assets/js/dungeon.js": "b7c87a1815",
   "./assets/js/expedition.js": "b238c87dc3",
+  "./assets/js/figures.js": "8f5b25655e",
   "./assets/js/game-common.js": "eb3b042868",
   "./assets/js/game-main.js": "9baed12f14",
   "./assets/js/gearscore.js": "258568607a",
@@ -2524,7 +2542,7 @@ const HASHES = {
   "./assets/js/page-game-home.js": "7966749aa4",
   "./assets/js/page-game-places.js": "0ac172200b",
   "./assets/js/page-game-shop.js": "852528f96c",
-  "./assets/js/page-game.js": "29fd681a3f",
+  "./assets/js/page-game.js": "de822f3b00",
   "./assets/js/page-inventory.js": "9ca48e3a32",
   "./assets/js/page-maps.js": "9d59eab81b",
   "./assets/js/page-menu.js": "8a334b2a50",
@@ -2541,7 +2559,7 @@ const HASHES = {
   "./manifest.webmanifest": "128ea6a72d",
   "./pages/about.html": "cd6a982e57",
   "./pages/character.html": "32f5beb017",
-  "./pages/game.html": "0d498513b4",
+  "./pages/game.html": "630745fd35",
   "./pages/inventory.html": "02e60c90cc",
   "./pages/load.html": "3b46f45128",
   "./pages/maps.html": "83a4f11aba",
