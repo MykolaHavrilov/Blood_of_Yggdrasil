@@ -1079,7 +1079,7 @@ const PRECACHE = [
 // Відбитки вмісту файлів гри (перші 10 знаків SHA-1). Пише tools/release.js (для GitHub — tools/sync-github.js з файлів клону).
 // Руками не правити: застарілий відбиток означає лише, що файл завантажиться з сервера заново.
 const HASHES = {
-  "./assets/css/game.css": "428e0ff0f4",
+  "./assets/css/game.css": "32ac21368d",
   "./assets/css/main.css": "f9b8701ab5",
   "./assets/css/theme.css": "9270846655",
   "./assets/fonts/alegreya-sans-400.woff": "180d1ae835",
