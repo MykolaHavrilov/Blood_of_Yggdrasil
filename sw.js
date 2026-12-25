@@ -3,7 +3,7 @@
 // а без інтернету — з кешу. Картинки: спершу кеш.
 // Оновлення гри (новий CACHE) НЕ качає все заново: при встановленні файли, вміст яких не змінився
 // (звірка з HASHES — відбитком SHA-1), копіюються зі старого кешу; з сервера беруться лише нові й змінені.
-const CACHE = "rpg-game-v315";
+const CACHE = "rpg-game-v316";
 const PRECACHE = [
   "./",
   "./assets/css/game.css",
@@ -2568,7 +2568,7 @@ const HASHES = {
   "./assets/js/bestiary.js": "449150d423",
   "./assets/js/character.js": "e20724c9cc",
   "./assets/js/commissions.js": "bb4446c85c",
-  "./assets/js/core.js": "8507820f6c",
+  "./assets/js/core.js": "77259f86c9",
   "./assets/js/craft.js": "ab76162dfc",
   "./assets/js/craftknow.js": "0e2a651f24",
   "./assets/js/data/artifacts.js": "9e8ba8ef76",
@@ -2590,8 +2590,8 @@ const HASHES = {
   "./assets/js/data/worlds.js": "1c1c651c4d",
   "./assets/js/dungeon.js": "b7c87a1815",
   "./assets/js/expedition.js": "b238c87dc3",
-  "./assets/js/figures.js": "6dcc41d55b",
-  "./assets/js/game-common.js": "f64ce5789f",
+  "./assets/js/figures.js": "168e82bbc9",
+  "./assets/js/game-common.js": "b76caf4c69",
   "./assets/js/game-main.js": "9baed12f14",
   "./assets/js/gearscore.js": "258568607a",
   "./assets/js/groups.js": "1f1a063e15",
@@ -2630,9 +2630,9 @@ const HASHES = {
   "./index.html": "2054476733",
   "./manifest.webmanifest": "128ea6a72d",
   "./pages/about.html": "cd6a982e57",
-  "./pages/character.html": "32f5beb017",
+  "./pages/character.html": "2bafc26b23",
   "./pages/game.html": "630745fd35",
-  "./pages/inventory.html": "02e60c90cc",
+  "./pages/inventory.html": "16c1258b57",
   "./pages/load.html": "3b46f45128",
   "./pages/maps.html": "83a4f11aba",
   "./pages/new-game.html": "5b190bee18",

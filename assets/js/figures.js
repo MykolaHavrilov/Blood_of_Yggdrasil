@@ -1,6 +1,7 @@
 // ============================================================
-// figures.js — анімовані фігури героїв (прототип, гілка battle-3d-preview): поле бою і картка героя на «Локації».
-// Підключається ПІСЛЯ ui.js і ДО game-common.js / page-game.js (лише pages/game.html).
+// figures.js — анімовані фігури героїв: поле бою і картка героя («Локація», «Персонаж», «Інвентар»).
+// Підключається ПІСЛЯ ui.js і ДО game-common.js (pages/game.html, character.html, inventory.html);
+// без нього (інші сторінки) game-common.js → renderHeroDoll малює героя, як раніше, лялькою з іконками зброї.
 //
 // Фігури відрендерені з 3D-моделей Meshy (спрощені до 20 000 трикутників, ріґ Mixamo, анімації бібліотеки Meshy):
 // Combat Stance, Left Slash, Hit Reaction, Dead, Archery Shot (лук), Charged Spell Cast (посох).
@@ -15,7 +16,8 @@
 // RPG.figure.attach(token, classId, g, eq)  — додати фігуру до іконки поля (.bf-unit); true, якщо додано
 // RPG.figure.play(token, name)              — "idle" | "attack" | "hit" | "dead" (удар — за зброєю: лук, посох, інше)
 // RPG.figure.face(token, dx)                — dx < 0 — повернути ліворуч, dx > 0 — праворуч
-// RPG.figure.card(box, save)                — фігурка в картці героя (#hero-img); false — фігури немає (тоді лялька)
+// RPG.figure.card(box, save)                — фігурка в картці героя (#hero-img); false — фігури немає (тоді лялька).
+//                                             Ті самі клас, стать і речі — анімацію не перезапускає (оновлення смужок, клік по речі)
 // ============================================================
 (function (RPG) {
   "use strict";

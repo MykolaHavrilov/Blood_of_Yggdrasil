@@ -1598,7 +1598,7 @@
 
   // Збирає героя з шарів: [речі за спиною] → основа → [зброя] → [кулаки поверх руків'я]
   function renderHeroDoll(box, save) {
-    if (RPG.figure?.card(box, save)) { renderHeroGs(box, save); return; }   // анімована фігурка (figures.js — сторінка «Локація»)
+    if (RPG.figure?.card(box, save)) { renderHeroGs(box, save); return; }   // анімована фігурка (figures.js: «Локація», «Персонаж», «Інвентар»)
     const doll = RPG.heroDoll(save);
     box.textContent = "";
     box.removeAttribute("style");
