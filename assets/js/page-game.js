@@ -618,7 +618,7 @@
     }
     const heroTokenFor = ms => {
       const t = fieldToken("hero", ms.character.name, RPG.heroSpriteStyle(ms.character.classId, RPG.heroGender(ms)));
-      RPG.figure?.attach(t, ms.character.classId, RPG.heroGender(ms));   // анімована фігура (лише на полі бою — game.css)
+      RPG.figure?.attach(t, ms.character.classId, RPG.heroGender(ms), ms.equipment);   // анімована фігура зі зброєю в руках (лише на полі бою — game.css)
       return t;
     };
     const foeTokenFor = (f, e) => fieldToken("enemy", e.name + weaponText(e), RPG.enemySpriteStyle(f.id),
